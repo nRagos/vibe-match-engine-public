@@ -50,7 +50,7 @@ IF NOT "%JAVA_HOME%" == "" (
 
 SET WRAPPER_DIR=%MAVEN_PROJECTBASEDIR%.mvn\wrapper
 SET WRAPPER_JAR=%WRAPPER_DIR%\maven-wrapper.jar
-SET WRAPPER_LAUNCHER=org.apache.maven.wrapper.MavenWrapperMain
+SET MAVEN_WRAPPER_LAUNCHER=org.apache.maven.wrapper.MavenWrapperMain
 
 FOR /F "usebackq tokens=1,2 delims==" %%A IN ("%WRAPPER_DIR%\maven-wrapper.properties") DO (
   IF "%%A" == "wrapperUrl" SET WRAPPER_URL=%%B
