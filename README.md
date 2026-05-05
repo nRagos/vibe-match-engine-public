@@ -24,16 +24,8 @@ If any are missing, install from:
 
 ### 2. Clone the Repository
 
-HTTPS:
-
 ```bash
-git clone https://github.com/<org>/vibe-match.git
-```
-
-SSH:
-
-```bash
-git clone git@github.com:<org>/vibe-match.git
+git clone https://github.com/Karabo-Motsileng/vibe-match-engine.git
 ```
 
 ### 3. Configure Git Identity (repo-level only)
