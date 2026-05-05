@@ -1,0 +1,203 @@
+# VibeMatch: Spring Boot Application Guide
+
+This document explains the purpose, structure, and behaviour of the VibeMatch Spring Boot backend. It is written to understand how the application fits into the broader system, how it is organised internally, and what each layer is responsible for. Where work has not yet been implemented, this is labelled clearly as tentative.
+
+---
+
+## 1. What VibeMatch Is and What This Application Solves
+
+VibeMatch is a platform that matches brand campaigns with content creators based on emotional alignment rather than surface-level metrics such as follower counts or engagement rates. The premise is that a brand campaign carries an intended emotional profile, and a content creator carries an observable emotional profile derived from their published content. The system computes a Vibe Match Score that expresses how closely a creator's emotional output aligns with a campaign's emotional intent.
+
+The broader VibeMatch system involves several components: a React frontend, this Spring Boot backend, a FastAPI microservice that performs emotion extraction, a PostgreSQL database, Amazon S3 for content storage, and Elasticsearch for rapid scoring across large creator populations.
+
+This Spring Boot application is the central orchestrator of that system. It is responsible for:
+
+- Receiving requests from the React frontend and enforcing authentication
+- Managing campaign and creator data through a structured persistence layer
+- Coordinating with the FastAPI service to obtain emotional metadata about creator content
+- Consolidating emotional data into creator profiles and computing Vibe Match Scores
+- Serving results back to the frontend in a controlled and consistent format
+
+The application does not perform emotion extraction itself. It does not interact with creator content directly for analysis purposes. Those responsibilities belong to FastAPI. The Spring Boot backend calls FastAPI, receives the results, and acts on them.
+
+---
+
+## 2. Project Structure and Package Responsibilities
+
+The application follows a standard layered architecture. All application code lives under `src/main/java/com/vibematch/` and is organised into six packages.
+
+### controller/
+
+This package contains the REST controllers that serve as the entry point for all HTTP traffic from the React frontend. Every endpoint is versioned under `/api/v1/`. Controllers in this package are responsible only for receiving requests, delegating to the appropriate service, and returning responses. They contain no business logic. The controller layer is the boundary between the outside world and the application internals.
+
+### service/
+
+This package contains the core business logic of the application. It is the most significant layer in the codebase. Responsibilities that will live here include:
+
+- Processing campaign metadata submitted by a Brand Manager
+- Orchestrating calls to the FastAPI service to retrieve emotional data for creator content
+- Consolidating multiple pieces of emotional data into a coherent creator emotional profile
+- Running the Vibe Match scoring algorithm, which computes how closely a creator's emotional profile aligns with a campaign's target emotional profile
+- Applying heuristics such as recency bias, where more recent content is weighted more heavily when building a creator's emotional profile
+
+The scoring algorithm and the heuristics applied to emotional data before scoring are the intellectual core of the VibeMatch product. All of that logic lives in this package.
+
+### repository/
+
+This package contains Spring Data JPA repository interfaces. Each repository corresponds to a JPA entity in the model package and provides the methods used to read from and write to the PostgreSQL database. The service layer calls repositories; repositories do not call services. No SQL is written manually here unless a query cannot be expressed through standard Spring Data conventions, in which case JPQL or a named query may be used. This is to be confirmed during implementation.
+
+### model/
+
+This package contains the JPA entity classes that map directly to PostgreSQL tables. The key domain concepts that will be represented here include:
+
+- Campaigns, carrying the emotional profile defined by a Brand Manager
+- Campaign emotional profiles, expressing the target emotional signature for a campaign
+- Creators, representing the content creators in the system
+- Creator emotional profiles, consolidating the emotional data extracted from a creator's content
+- Vibe Match results, recording the computed score for a given creator-campaign pairing
+
+Lombok will be used in this package for reducing boilerplate. Specifically, `@Getter` and `@Setter` will be applied separately rather than using `@Data`. This is a deliberate choice: `@Data` generates `equals`, `hashCode`, and `toString` methods that can cause problems with lazy-loaded JPA collections, leading to unintended database queries or stack overflows during serialisation.
+
+### dto/
+
+This package contains Data Transfer Objects. These are plain classes used to carry data between the frontend and the backend without exposing JPA entity internals directly. Exposing entities directly over HTTP is a common source of problems, including accidental serialisation of lazy-loaded collections and tight coupling between the database schema and the API contract. DTOs decouple the two. The mapping between entities and DTOs will be handled in the service layer. The exact mapping strategy is to be confirmed.
+
+### config/
+
+This package contains application configuration classes. The primary concern here is Spring Security, which will be configured to enforce JWT-based authentication across protected endpoints. Any application-level beans that do not belong naturally in another package will also be declared here.
+
+---
+
+## 3. How a Request Flows Through the System
+
+To make the layered architecture concrete, consider the example of a Brand Manager creating a new campaign.
+
+1. **Frontend to controller:** The React frontend sends an HTTP POST request to an endpoint under `/api/v1/`. The request includes the campaign details and the target emotional profile the Brand Manager has defined. The controller receives the request, validates the incoming data using the DTO for campaign creation, and passes it to the relevant service.
+
+2. **Controller to service:** The service receives the campaign data. It applies any business rules relevant to campaign creation, such as validating that the emotional profile is complete and within acceptable parameters. It then prepares the data for persistence.
+
+3. **Service to repository:** The service calls the campaign repository to persist the new campaign and its associated emotional profile as JPA entities. The repository translates this into an INSERT operation against the PostgreSQL database.
+
+4. **Database confirmation:** PostgreSQL stores the campaign. The repository returns the persisted entity to the service.
+
+5. **Service to controller:** The service maps the persisted entity to a response DTO and returns it to the controller.
+
+6. **Controller to frontend:** The controller wraps the DTO in an HTTP response with the appropriate status code and returns it to the React frontend.
+
+At no point in this flow does any layer reach across to another layer other than its immediate neighbour. Controllers call services, services call repositories, repositories talk to the database. This separation is what makes the codebase testable and maintainable.
+
+---
+
+## 4. Communication with FastAPI
+
+The VibeMatch system includes a separate FastAPI microservice that is responsible for extracting emotions from creator content. This is not part of this Spring Boot project. Spring Boot communicates with FastAPI over HTTP.
+
+### What Spring Boot sends
+
+When the system needs to build or update a creator's emotional profile, the Spring Boot service layer makes an outbound HTTP call to FastAPI. It sends a reference to the creator content to be analysed, which may include video, audio, or caption data retrieved from Amazon S3. The exact request format is to be confirmed.
+
+### What Spring Boot expects back
+
+FastAPI returns structured emotional metadata describing the emotions detected in the content. This may include emotion labels, confidence scores, and audience-level emotional signals derived from comment analysis via OpenAI. The Spring Boot service receives this response and processes it to update the creator's emotional profile in PostgreSQL.
+
+### Why emotion extraction lives outside Spring Boot
+
+The decision to place emotion extraction in a dedicated FastAPI service rather than inside Spring Boot reflects the nature of the work involved. Emotion extraction from video, audio, and text is a machine-learning-heavy task. Python has a significantly richer ecosystem for machine learning than Java, and FastAPI is well suited to serving ML model inference. Keeping this responsibility separate also means that the two services can be scaled, deployed, and updated independently.
+
+The Spring Boot application must not attempt to perform emotion extraction itself. Its role in this interaction is to orchestrate the call, receive the result, and act on it.
+
+### OpenAI and comment analysis
+
+OpenAI is used within the FastAPI layer to analyse creator engagement data, specifically audience comments, and extract the emotions that a creator's content evokes in their audience. This is distinct from direct analysis of the content itself. Spring Boot receives the consolidated output of this analysis as part of the emotional metadata returned by FastAPI. Spring Boot does not call OpenAI directly.
+
+---
+
+## 5. Amazon S3 and Elasticsearch
+
+### Amazon S3
+
+Amazon S3 is used to temporarily store scraped creator content, including videos and captions, before that content is processed for emotion extraction. Spring Boot's role in relation to S3 is to manage references to content stored there and to coordinate the handoff of content references to FastAPI when emotion extraction is needed. Spring Boot does not store content directly into S3 itself during the initial scraping phase. The exact scraping pipeline and upload mechanism are to be confirmed.
+
+### Elasticsearch
+
+Elasticsearch is used to support rapid computation of Vibe Match Scores across a large population of creators. Once emotional profiles and scores have been computed and stored, querying PostgreSQL for ranked results across thousands of creators would be slow. Elasticsearch provides the indexing and retrieval performance needed to make that ranking fast at scale.
+
+Spring Boot's role is to index relevant data into Elasticsearch when creator profiles or scores are updated, and to query Elasticsearch when the frontend requests a ranked list of creators for a campaign. The internal logic for constructing and running those queries will live in the service layer. The configuration for the Elasticsearch client will live in the config package.
+
+---
+
+## 6. Database Management
+
+The database is PostgreSQL 16, running locally via Docker Compose on port 5432. The database name is `vibematch`. Connection details, including the URL, username, and password, are loaded from environment variables defined in a `.env` file at the project root. The `.env` file must never be committed to version control. The `.env.example` file in the repository provides a template showing which variables are required.
+
+### Why ddl-auto is set to validate
+
+The `spring.jpa.hibernate.ddl-auto` property in `application.yml` is set to `validate`. This means that when the application starts, Hibernate checks that the database schema matches the entity definitions. If there is a mismatch, the application will fail to start.
+
+This is the correct setting for a collaborative team environment. Settings such as `create-drop` or `update` allow Hibernate to modify the schema automatically, which is convenient during solo development but dangerous on a shared database. A developer on one machine could unintentionally alter the schema for the entire team.
+
+### What this means for the team
+
+Every time a new JPA entity is added or an existing entity is changed, the corresponding database schema change must be applied manually to the PostgreSQL database. The team should use a migration tool to manage this. The migration strategy, including which tool to use, is to be confirmed. Until a migration tool is in place, schema changes must be communicated to the full team and applied consistently across all local environments.
+
+---
+
+## 7. Security
+
+Spring Security is included in the project and will be configured to enforce JWT-based authentication. All configuration for this will live in the `config/` package.
+
+The intent is that protected endpoints under `/api/v1/` will require a valid JWT to be present in the request. The JWT will be validated on each request by a filter that sits in the Spring Security filter chain. Unauthenticated requests to protected resources will be rejected.
+
+The specific endpoints that will be protected, the token issuance flow, and the roles or authorities model are all tentative and to be confirmed during implementation.
+
+The `/actuator/health` endpoint is not a business endpoint. It exists to confirm that the application is running correctly and returns `{"status":"UP"}` when the application and its dependencies are healthy. This endpoint may be left unauthenticated for operational convenience, but that decision is to be confirmed.
+
+---
+
+## 8. Testing
+
+The test code lives under `src/test/java/com/vibematch/` and is organised into two directories mirroring the main source structure.
+
+### Unit tests (service/)
+
+Unit tests for service classes live in `src/test/java/com/vibematch/service/`. These tests use `@ExtendWith(MockitoExtension.class)` to run with Mockito, which means the Spring application context is not loaded. Dependencies of the service under test are provided as mocks. This makes unit tests fast and focused. Each test exercises a specific piece of business logic in isolation, without hitting the database or making real HTTP calls.
+
+The minimum required test coverage across service classes is 70%. This threshold applies to the service layer specifically because that is where the business logic, including the Vibe Match scoring algorithm, lives.
+
+### Integration tests (integration/)
+
+Integration tests live in `src/test/java/com/vibematch/integration/`. These tests use `@SpringBootTest`, which loads the full Spring application context. Integration tests verify that components wire together correctly and that the application behaves as expected end to end. These tests are slower than unit tests and are intended to catch issues that only appear when the full context is running.
+
+### Repository tests
+
+Repository tests use `@DataJpaTest`, which loads only the JPA slice of the application context. These tests run against an in-memory H2 database, which is included in the `pom.xml` at test scope only. This means H2 is never present in the production build. Repository tests verify that queries behave correctly and that entity mappings are valid, without requiring a running PostgreSQL instance.
+
+---
+
+## 9. Tentative First Areas of Work
+
+The following describes, at a conceptual level, the areas the team will need to address first. None of this has been implemented yet. Class names, method signatures, and endpoint paths will be determined during implementation.
+
+### Database schema and migration setup (tentative)
+
+Before any entity can be persisted, the PostgreSQL schema must be defined and a migration approach agreed upon. The first task will be to define the tables for the core domain concepts: campaigns, campaign emotional profiles, creators, creator emotional profiles, and Vibe Match results. These tables must be created in the local Docker-based PostgreSQL instance and must match the JPA entity definitions that the team writes.
+
+### Core JPA entities (tentative)
+
+Once the schema is in place, the corresponding JPA entity classes need to be written in the `model/` package. Lombok annotations must be applied correctly, using `@Getter` and `@Setter` separately rather than `@Data`.
+
+### Campaign management (tentative)
+
+The first end-to-end feature will likely be campaign creation and retrieval. This involves writing a DTO for the campaign request and response, a service method to validate and persist campaign data, a repository interface for campaign access, and a controller to expose the relevant endpoints under `/api/v1/`.
+
+### Creator emotional profile pipeline (tentative)
+
+The pipeline for building creator emotional profiles is the most complex area of the application. It involves calling FastAPI with content references, receiving emotional metadata, and consolidating that data into a persistent creator profile. This will require coordination between the service layer, the repository layer, and the outbound HTTP client used to call FastAPI.
+
+### Vibe Match scoring (tentative)
+
+Once campaigns and creator emotional profiles exist, the scoring algorithm can be implemented in the service layer. This will compute a score for each creator-campaign pairing and store the result. The integration with Elasticsearch for fast retrieval of ranked results will follow once the core scoring logic is validated.
+
+### Security configuration (tentative)
+
+JWT authentication needs to be configured in the `config/` package. This includes defining which endpoints require authentication, writing the JWT validation filter, and wiring it into the Spring Security filter chain.
