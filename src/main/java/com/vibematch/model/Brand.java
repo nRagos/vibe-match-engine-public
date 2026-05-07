@@ -28,6 +28,10 @@ import com.vibematch.model.enums.CampaignStatus;
  * through the VibeMatch creator matching system. Active campaigns are defined as any
  * campaign not in the ARCHIVED state.
  * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-05
  */
 @Entity
 @Table(name = "brands")
