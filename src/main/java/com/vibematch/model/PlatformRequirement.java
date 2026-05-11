@@ -85,6 +85,10 @@ import java.util.List;
  * deleted) is configured on the {@code Campaign} side of this relationship using
  * {@code CascadeType.ALL} and {@code orphanRemoval = true}. No cascade is declared
  * here on the {@code @ManyToOne} side.</p>
+ * 
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-09
  */
 @Entity
 @Table(

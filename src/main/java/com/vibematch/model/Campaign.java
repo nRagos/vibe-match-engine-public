@@ -38,8 +38,8 @@ import com.vibematch.model.enums.Platform;
  * The aggregate root representing a brand's marketing campaign for creator discovery 
  * and partnership.
  * <p>
- * A Campaign brings together strategic intent, quantitative filtering criteria 
- * (CreatorRequirements, TargetAudience), qualitative emotional matching targets 
+ * A Campaign brings together strategic intent, quantitative filtering criteria
+ * (PlatformRequirement), qualitative emotional matching targets
  * (EmotionalProfile), and financial constraints (Budget). It manages the campaign's 
  * lifecycle from initial submission through to archiving, with state transitions 
  * managed by dedicated methods on this class.
@@ -229,12 +229,6 @@ public class Campaign {
     @CollectionTable(name = "campaign_keywords")
     @Column(name = "keyword")
     private Set<String> keywords;
-
-    /**
-     * The demographic profile of the intended audience.
-     */
-    @Embedded
-    private TargetAudience targetAudience;
 
     /**
      * The financial allocation for this campaign.
