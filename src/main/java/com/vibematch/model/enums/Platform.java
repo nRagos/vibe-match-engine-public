@@ -11,13 +11,15 @@ import lombok.Getter;
  */
 @Getter
 public enum Platform {
-    TIKTOK("TikTok"),
-    INSTAGRAM("Instagram"),
-    YOUTUBE("YouTube");
+    TIKTOK("TikTok", "Followers"),
+    INSTAGRAM("Instagram", "Followers"),
+    YOUTUBE("YouTube", "Subscribers");
 
     private final String displayName;
+    private final String followerTerm;
 
-    Platform(String displayName) {
+    Platform(String displayName, String followerTerm) {
         this.displayName = displayName;
+        this.followerTerm = followerTerm;
     }
 }
