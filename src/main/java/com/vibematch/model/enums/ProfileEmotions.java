@@ -5,7 +5,7 @@ package com.vibematch.model.enums;
  * <p>
  * These enum values are used as the controlled set of keys inside EmotionVector, ensuring
  * that campaign and creator profiles use the same standardised emotional language when
- * calculating emotional alignment.
+ * calculating emotional alignment. This is based on psychological emotional theory.
  * </p>
  *
  * @author Gabriel Chetty
