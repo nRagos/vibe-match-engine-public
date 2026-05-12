@@ -4,7 +4,6 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
-import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -40,7 +39,7 @@ import com.vibematch.model.enums.Platform;
  * <p>
  * A Campaign brings together strategic intent, quantitative filtering criteria
  * (PlatformRequirement), qualitative emotional matching targets
- * (EmotionalProfile), and financial constraints (Budget). It manages the campaign's 
+ * (EmotionalProfile). It manages the campaign's
  * lifecycle from initial submission through to archiving, with state transitions 
  * managed by dedicated methods on this class.
  * </p>
@@ -229,12 +228,6 @@ public class Campaign {
     @CollectionTable(name = "campaign_keywords")
     @Column(name = "keyword")
     private Set<String> keywords;
-
-    /**
-     * The financial allocation for this campaign.
-     */
-    @Embedded
-    private Budget budget;
 
     /**
      * The campaign launch date.
