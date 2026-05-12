@@ -33,7 +33,7 @@ public class EmotionalProfile {
     /**
      * The unique identifier for this emotional profile.
      */
-    private String ProfileID;
+    private String profileID;
 
     /**
      * Identifies whether this profile belongs to a campaign or a creator.
@@ -41,12 +41,12 @@ public class EmotionalProfile {
      * Expected values may include "CAMPAIGN" or "CREATOR".
      * </p>
      */
-    private String OwnerType;
+    private String ownerType;
 
     /**
      * The identifier of the campaign or creator that owns this emotional profile.
      */
-    private String OwnerID;
+    private String ownerID;
 
     /**
      * The emotional model or framework used to define the profile.
@@ -55,7 +55,7 @@ public class EmotionalProfile {
      * especially if the VibeMatch team changes or refines the emotion categories later.
      * </p>
      */
-    private String EmotionalModel;
+    private String emotionalModel;
 
     /**
      * The weighted set of emotions that make up the profile.
@@ -65,7 +65,7 @@ public class EmotionalProfile {
      * sadness, or anger.
      * </p>
      */
-    private EmotionVector Emotions;
+    private EmotionVector emotions;
 
     /**
      * The emotional arc representing how the profile's emotions shift over time.
@@ -75,7 +75,7 @@ public class EmotionalProfile {
      * campaign to follow.
      * </p>
      */
-    private EmotionalArc Shift;
+    private EmotionalArc shift;
 
     /**
      * The system's confidence in the accuracy of this emotional profile.
@@ -84,12 +84,12 @@ public class EmotionalProfile {
      * emotional evidence.
      * </p>
      */
-    private float ConfidenceScore;
+    private double confidenceScore;
 
     /**
      * When this emotional profile was created.
      */
-    private Instant CreatedAt;
+    private Instant createdAt;
 
     /**
      * When this emotional profile was last updated.
@@ -105,14 +105,7 @@ public class EmotionalProfile {
      *
      * @param emo the new emotion vector to assign to this profile
      */
-    public void UpdateEmotionWeights(EmotionVector emo) {}
+    public void updateEmotionWeights(EmotionVector emo) {}
 
-    /**
-     * Applies internal heuristic rules to refine the emotional profile.
-     * <p>
-     * Heuristics may include recency weighting, outlier filtering, or other project-specific
-     * rules used to make the profile more aligned with human judgement of "vibe".
-     * </p>
-     */
-    public void ApplyHeuristics() {}
+   
 }
