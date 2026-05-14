@@ -1,5 +1,24 @@
 package com.vibematch.model;
 
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.util.*;
 
 import com.vibematch.model.enums.ProfileEmotions;
@@ -17,11 +36,20 @@ import com.vibematch.model.enums.ProfileEmotions;
  * @version 1.0
  * @since 2026-05-08
  */
+@Entity
+@Table(name = "emotional_arcs")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class EmotionalArc {
 
     /**
      * The unique identifier for this emotional arc.
      */
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     /**
@@ -31,7 +59,11 @@ public class EmotionalArc {
      * opening, middle, or closing emotional movement.
      * </p>
      */
-    private List<EmotionalArcSegment> segments;
+    @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
+    @JoinColumn(name = "emotional_arc_id")
+    @OrderColumn(name = "segment_order")
+    @Builder.Default
+    private List<EmotionalArcSegment> segments = new ArrayList<>();
 
     /**
      * The overall shape of the emotional arc.
@@ -40,11 +72,14 @@ public class EmotionalArc {
      * spiking, or mixed.
      * </p>
      */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     private ArcShape arcShape;
 
     /**
      * The strongest emotion detected across the emotional arc.
      */
+    @Enumerated(EnumType.STRING)
     private ProfileEmotions peakEmotion;
 
     /**
