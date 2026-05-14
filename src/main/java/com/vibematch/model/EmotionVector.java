@@ -1,8 +1,26 @@
 package com.vibematch.model;
 
-import java.util.*;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.UUID;
 
 import com.vibematch.model.enums.ProfileEmotions;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.MapKeyEnumerated;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
 
 /**
  * Represents a weighted vector of emotions used within an EmotionalProfile.
@@ -16,7 +34,18 @@ import com.vibematch.model.enums.ProfileEmotions;
  * @version 1.0
  * @since 2026-05-08
  */
+@Entity
+@Table(name = "emotion_vectors")
+@Getter
+@Setter
 public class EmotionVector {
+
+    /**
+     * The unique identifier for this emotion vector.
+     */
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     /**
      * The map of supported profile emotions to their numerical weights.
@@ -25,13 +54,61 @@ public class EmotionVector {
      * preventing invalid string-based emotion labels from being stored.
      * </p>
      */
-    private EnumMap<ProfileEmotions, Double> emotionWeights;
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "emotion_vector_weights",
+            joinColumns = @JoinColumn(name = "emotion_vector_id")
+    )
+    @MapKeyColumn(name = "emotion", nullable = false)
+    @MapKeyEnumerated(EnumType.STRING)
+    @Column(name = "weight", nullable = false)
+    private Map<ProfileEmotions, Double> emotionWeights;
 
     /**
      * Creates an empty emotion vector backed by an EnumMap of ProfileEmotions.
      */
     public EmotionVector() {
         emotionWeights = new EnumMap<>(ProfileEmotions.class);
+    }
+
+    /**
+     * Creates an emotion vector from raw emotion scores.
+     * <p>
+     * Each score is converted into a value between 0.0 and 1.0 based on its percentage of
+     * the total provided score, ensuring that all emotion weights add up to 1.0.
+     * </p>
+     *
+     * @param joy the raw joy score
+     * @param trust the raw trust score
+     * @param anticipation the raw anticipation score
+     * @param sadness the raw sadness score
+     * @param anger the raw anger score
+     * @throws IllegalArgumentException if any provided score is negative
+     */
+    public EmotionVector(double joy, double trust, double anticipation, double sadness, double anger) {
+        ProfileEmotions[] emotions = {
+                ProfileEmotions.JOY,
+                ProfileEmotions.TRUST,
+                ProfileEmotions.ANTICIPATION,
+                ProfileEmotions.SADNESS,
+                ProfileEmotions.ANGER
+        };
+
+        double[] scores = { joy, trust, anticipation, sadness, anger };
+
+        emotionWeights = new EnumMap<>(ProfileEmotions.class);
+
+        double total = 0;
+        for (double score : scores) {
+            if (score < 0) {
+                throw new IllegalArgumentException("Emotion scores cannot be negative");
+            }
+            total += score;
+        }
+
+        for (int i = 0; i < emotions.length; i++) {
+            emotionWeights.put(emotions[i], total == 0 ? 0.0 : scores[i] / total);
+        }
     }
 
     /**
@@ -90,28 +167,6 @@ public class EmotionVector {
     }
 
     /**
-     * Normalises the emotion vector so that all emotion weights add up to 1.0.
-     * <p>
-     * This ensures that emotional profiles can be compared fairly even when the original
-     * emotion scores come from different sources or scales.
-     * </p>
-     */
-    public void normalise() {
-        double total = emotionWeights.values()
-                .stream()
-                .mapToDouble(Double::doubleValue)
-                .sum();
-
-        if (total == 0) {
-            return;
-        }
-
-        for (ProfileEmotions emotion : emotionWeights.keySet()) {
-            emotionWeights.put(emotion, emotionWeights.get(emotion) / total);
-        }
-    }
-
-    /**
      * Determines the dominant emotion in the vector.
      * <p>
      * The dominant emotion is the emotion with the highest assigned weight and can be used
@@ -128,21 +183,5 @@ public class EmotionVector {
                 .orElse(null);
     }
 
-    /**
-     * Determines whether the emotion vector is valid for comparison.
-     * <p>
-     * A valid vector should have weights that add up to approximately 1.0, allowing for a
-     * small tolerance to account for decimal rounding.
-     * </p>
-     *
-     * @return true if the weights add up to approximately 1.0, false otherwise
-     */
-    public boolean isValid() {
-        double total = emotionWeights.values()
-                .stream()
-                .mapToDouble(Double::doubleValue)
-                .sum();
 
-        return Math.abs(total - 1.0) < 0.01;
-    }
 }
