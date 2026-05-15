@@ -19,7 +19,12 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.MapKeyEnumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
@@ -38,6 +43,9 @@ import lombok.Setter;
 @Table(name = "emotion_vectors")
 @Getter
 @Setter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Builder
 public class EmotionVector {
 
     /**
@@ -57,19 +65,17 @@ public class EmotionVector {
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
             name = "emotion_vector_weights",
-            joinColumns = @JoinColumn(name = "emotion_vector_id")
+            joinColumns = @JoinColumn(name = "emotion_vector_id"),
+            uniqueConstraints = @UniqueConstraint(
+                    name = "uq_emotion_vector_emotion",
+                    columnNames = { "emotion_vector_id", "emotion" }
+            )
     )
     @MapKeyColumn(name = "emotion", nullable = false)
     @MapKeyEnumerated(EnumType.STRING)
     @Column(name = "weight", nullable = false)
-    private Map<ProfileEmotions, Double> emotionWeights;
-
-    /**
-     * Creates an empty emotion vector backed by an EnumMap of ProfileEmotions.
-     */
-    public EmotionVector() {
-        emotionWeights = new EnumMap<>(ProfileEmotions.class);
-    }
+    @Builder.Default
+    private Map<ProfileEmotions, Double> emotionWeights = new EnumMap<>(ProfileEmotions.class);
 
     /**
      * Creates an emotion vector from raw emotion scores.
@@ -83,9 +89,10 @@ public class EmotionVector {
      * @param anticipation the raw anticipation score
      * @param sadness the raw sadness score
      * @param anger the raw anger score
+     * @return a new EmotionVector with normalised emotion weights
      * @throws IllegalArgumentException if any provided score is negative
      */
-    public EmotionVector(double joy, double trust, double anticipation, double sadness, double anger) {
+    public static EmotionVector of(double joy, double trust, double anticipation, double sadness, double anger) {
         ProfileEmotions[] emotions = {
                 ProfileEmotions.JOY,
                 ProfileEmotions.TRUST,
@@ -96,8 +103,6 @@ public class EmotionVector {
 
         double[] scores = { joy, trust, anticipation, sadness, anger };
 
-        emotionWeights = new EnumMap<>(ProfileEmotions.class);
-
         double total = 0;
         for (double score : scores) {
             if (score < 0) {
@@ -106,9 +111,11 @@ public class EmotionVector {
             total += score;
         }
 
+        EmotionVector vector = EmotionVector.builder().build();
         for (int i = 0; i < emotions.length; i++) {
-            emotionWeights.put(emotions[i], total == 0 ? 0.0 : scores[i] / total);
+            vector.emotionWeights.put(emotions[i], total == 0 ? 0.0 : scores[i] / total);
         }
+        return vector;
     }
 
     /**
@@ -154,13 +161,11 @@ public class EmotionVector {
      */
     public double getHighestWeight() {
         double highest = 0;
-        ProfileEmotions highestEmo;
 
         for (ProfileEmotions emo : emotionWeights.keySet()) {
             double e = emotionWeights.get(emo);
             if (e > highest) {
                 highest = e;
-                highestEmo = emo;
             }
         }
         return highest;

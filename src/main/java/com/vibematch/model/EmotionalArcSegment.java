@@ -3,13 +3,12 @@ package com.vibematch.model;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -94,19 +93,11 @@ public class EmotionalArcSegment {
     private EmotionVector emotionVector;
 
     /**
-     * The dominant emotion for this segment.
-     * <p>
-     * This value may be calculated from the segment's EmotionVector.
-     * </p>
+     * The parent emotional arc this segment belongs to.
      */
-    @Enumerated(EnumType.STRING)
-    private ProfileEmotions dominantEmotion;
-
-    /**
-     * The intensity of the strongest emotional signal in this segment.
-     */
-    @Column(nullable = false)
-    private double intensity;
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "emotional_arc_id", nullable = false)
+    private EmotionalArc arc;
 
     /**
      * The system's confidence in the emotional analysis for this segment.
@@ -124,14 +115,14 @@ public class EmotionalArcSegment {
     }
 
     /**
-     * Calculates the emotional intensity of this segment.
+     * Gets the emotional intensity of this segment.
      * <p>
      * The intensity is based on the highest emotion weight in the segment's EmotionVector.
      * </p>
      *
      * @return the highest emotion weight for this segment
      */
-    public double calculateIntensity() {
+    public double getIntensity() {
         return emotionVector.getHighestWeight();
     }
 }

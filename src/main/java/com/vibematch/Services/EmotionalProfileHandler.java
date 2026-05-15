@@ -366,7 +366,7 @@ public class EmotionalProfileHandler {
     }
 
     private static EmotionVector toEmotionVector(Map<ProfileEmotions, Double> scores) {
-        EmotionVector vector = new EmotionVector();
+        EmotionVector vector = EmotionVector.builder().build();
         for (ProfileEmotions emotion : ProfileEmotions.values()) {
             vector.setWeight(emotion, scores.getOrDefault(emotion, 0.0));
         }
