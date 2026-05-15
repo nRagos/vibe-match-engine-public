@@ -88,7 +88,7 @@ public class EmotionalArcSegment {
     /**
      * The weighted emotion vector for this specific segment.
      */
-    @OneToOne(cascade = CascadeType.ALL, optional = false, fetch = FetchType.EAGER)
+    @OneToOne(cascade = CascadeType.ALL, optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "emotion_vector_id", nullable = false)
     private EmotionVector emotionVector;
 

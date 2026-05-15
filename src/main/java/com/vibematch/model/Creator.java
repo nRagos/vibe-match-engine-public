@@ -153,7 +153,7 @@ public class Creator {
      * pipeline after the creator registers. A creator can exist in the system without an
      * emotional profile until that pipeline completes.</p>
      */
-    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @JoinColumn(name = "emotional_profile_id")
     private EmotionalProfile emotionalProfile;
 

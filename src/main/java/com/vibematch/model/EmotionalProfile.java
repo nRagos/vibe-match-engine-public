@@ -68,7 +68,7 @@ public class EmotionalProfile {
      * sadness, or anger.
      * </p>
      */
-    @OneToOne(cascade = CascadeType.ALL, optional = false, fetch = FetchType.EAGER)
+    @OneToOne(cascade = CascadeType.ALL, optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "emotion_vector_id", nullable = false)
     private EmotionVector emotions;
 
@@ -80,7 +80,7 @@ public class EmotionalProfile {
      * campaign to follow.
      * </p>
      */
-    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @JoinColumn(name = "emotional_arc_id")
     private EmotionalArc shift;
 

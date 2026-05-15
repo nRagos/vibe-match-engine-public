@@ -58,8 +58,8 @@ public class EmotionalArc {
      * opening, middle, or closing emotional movement.
      * </p>
      */
-    @OneToMany(mappedBy = "arc", cascade = CascadeType.ALL, 
-               fetch = FetchType.EAGER, orphanRemoval = true)
+    @OneToMany(mappedBy = "arc", cascade = CascadeType.ALL,
+               fetch = FetchType.LAZY, orphanRemoval = true)
     @OrderColumn(name = "segment_order")
     @Builder.Default
     private List<EmotionalArcSegment> segments = new ArrayList<>();
