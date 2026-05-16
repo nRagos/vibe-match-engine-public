@@ -1,0 +1,438 @@
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+
+:root {
+  --text: #6b6375;
+  --text-h: #08060d;
+  --bg: #fff;
+  --border: #e5e4e7;
+  --code-bg: #f4f3ec;
+  --accent: #aa3bff;
+  --accent-bg: rgba(170, 59, 255, 0.1);
+  --accent-border: rgba(170, 59, 255, 0.5);
+  --social-bg: rgba(244, 243, 236, 0.5);
+  --shadow:
+    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+
+  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, Consolas, monospace;
+
+
+  /*  custom colours that  I made for cards (TEST)   */
+ --card-coral:   #D96A48;
+  --card-amber:   #D9A030;
+  --card-teal:    #3A9A7A;
+  --card-sage:    #7A9E60;
+  --card-slate:   #474560;
+  --card-purple:  #9880BC;
+
+  /* custom font colours---high saturation */
+  --text-desert: #d38d00;
+  --text-crimson: #8c0000;
+  --text-ocean: #007a8c;
+  --text-forest: #007b0c;
+  --text-vibe: #9000ff;
+
+  /* custom UI colours */
+  --input-bg: #fdf6e7;
+  --container-bg: #f8f4ee;
+
+  /*custom Shadow element (TEST) */
+  --custom-shadow: 0.5px 0.5px 0 rgba(0, 0, 0, 0.719);
+
+
+/* custom fonts that I got for the stuff (TEST */
+--custom-heading: "Bricolage Grotesque", sans-serif;
+--custom-body: "DM Sans", sans-serif;
+--custom-badge: "IBM Plex Mono", monospace;
+
+  font: 18px/145% var(--sans);
+  letter-spacing: 0.18px;
+  color-scheme: light dark;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  @media (max-width: 1024px) {
+    font-size: 16px;
+  }
+}
+/* I am creating a custom exit button style here wish me luck (TEST) */
+/* I ended up having claude finish this but i got close fr */
+.exit-button {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 3px solid #1F2330;
+    background-color: #fff;
+    box-shadow: 4px 4px 0px #1F2330;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    color: #1F2330;
+    font-weight: 700;
+} 
+
+
+
+
+/*@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #9ca3af;
+    --text-h: #f3f4f6;
+    --bg: #16171d;
+    --border: #2e303a;
+    --code-bg: #1f2028;
+    --accent: #c084fc;
+    --accent-bg: rgba(192, 132, 252, 0.15);
+    --accent-border: rgba(192, 132, 252, 0.5);
+    --social-bg: rgba(47, 48, 58, 0.5);
+    --shadow:
+      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+  }
+
+  #social .button-icon {
+    filter: invert(1) brightness(2);
+  }
+}
+*/
+
+body {
+  margin: 0;
+}
+
+#root {
+  width: 1126px;
+  max-width: 100%;
+  margin: 0 auto;
+  text-align: center;
+  border-inline: 1px solid var(--border);
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+h1,
+h2 {
+  font-family: var(--heading);
+  font-weight: 500;
+  color: var(--text-h);
+}
+
+h1 {
+  font-size: 56px;
+  letter-spacing: -1.68px;
+  margin: 32px 0;
+  @media (max-width: 1024px) {
+    font-size: 36px;
+    margin: 20px 0;
+  }
+}
+h2 {
+  font-size: 24px;
+  line-height: 118%;
+  letter-spacing: -0.24px;
+  margin: 0 0 8px;
+  @media (max-width: 1024px) {
+    font-size: 20px;
+  }
+}
+p {
+  margin: 0;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+code,
+.counter {
+  font-family: var(--mono);
+  display: inline-flex;
+  border-radius: 4px;
+  color: var(--text-h);
+}
+
+code {
+  font-size: 15px;
+  line-height: 135%;
+  padding: 4px 8px;
+  background: var(--code-bg);
+}
+
+.form-container {
+    background-color: var(--container-bg);
+    border: 3px solid #1F2330;
+    border-radius: 16px;
+    box-shadow: 5px 5px 0 #1F2330;
+    padding: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    text-align: left;
+    color: #1F2330;
+}
+
+.form-label {
+    display: block;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    font-weight: 500;
+    color: #1F2330;
+    margin-bottom: 0.4rem;
+}
+
+.form-input {
+    display: block;
+    width: 100%;
+    padding: 0.6rem 0.8rem;
+    border: 2px solid #1F2330;
+    border-radius: 10px;
+    background-color: var(--input-bg);
+    color: #1F2330;
+    font-family: var(--custom-body);
+    font-size: 15px;
+    box-sizing: border-box;
+    color-scheme: light;
+}
+
+.pill {
+    padding: 0.5rem 1rem;
+    border: 2px solid #1F2330;
+    border-radius: 999px;
+    background-color: var(--container-bg);
+    color: #1F2330;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.pill-active {
+    padding: 0.5rem 1rem;
+    border: 2px solid #1F2330;
+    border-radius: 999px;
+    background-color: #1F2330;
+    color: #fff;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+/* primary action button - yellow, used for next/submit */
+.btn-primary {
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 0.8rem 1.5rem;
+    border: 2px solid #1F2330;
+    border-radius: 12px;
+    background-color: #F4B628;
+    color: #1F2330;
+    cursor: pointer;
+    box-shadow: 3px 3px 0 #1F2330;
+}
+
+/* secondary action button - blue, used for cancel/back */
+.btn-secondary {
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 0.8rem 1.5rem;
+    border: 2px solid #1F2330;
+    border-radius: 12px;
+    background-color: #28bef4;
+    color: #1F2330;
+    cursor: pointer;
+}
+
+/* wrapper stretches to fill whatever flex row it's inside */
+.slider-wrapper {
+    flex: 1;
+}
+
+/* dual handle range slider styles (used for follower count) */
+.slider-root {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 24px;
+    margin: 0.5rem 0;
+}
+
+/* the grey background track */
+.slider-track {
+    position: relative;
+    flex-grow: 1;
+    height: 6px;
+    background-color: #d9d4cc;
+    border-radius: 999px;
+    border: 1.5px solid #1F2330;
+}
+
+/* the yellow filled section between the two handles */
+.slider-range {
+    position: absolute;
+    height: 100%;
+    background-color: #F4B628;
+    border-radius: 999px;
+}
+
+/* the draggable handle */
+.slider-thumb {
+    display: block;
+    width: 22px;
+    height: 22px;
+    background-color: #fff;
+    border: 3px solid #1F2330;
+    border-radius: 50%;
+    box-shadow: 2px 2px 0 #1F2330;
+    cursor: grab;
+}
+
+.slider-thumb:focus {
+    outline: none;
+}
+
+/* shows the min and max values below the slider */
+.slider-values {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    color: #1F2330;
+    margin-top: 0.25rem;
+}
+
+/* vibe axis sliders in step 2 */
+.vibe-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.vibe-slider-label {
+    font-family: var(--custom-heading);
+    font-weight: 700;
+    font-size: 15px;
+    color: #1F2330;
+    width: 120px;
+    text-align: right;
+}
+
+.vibe-slider {
+    flex: 1;
+    accent-color: #F4B628;
+    cursor: pointer;
+    appearance: none;
+    height: 6px;
+    background-color: #d9d4cc;
+    border-radius: 999px;
+    border: 1.5px solid #1F2330;
+}
+
+/* the draggable thumb - chrome/safari */
+.vibe-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    background-color: #fff;
+    border: 3px solid #1F2330;
+    border-radius: 50%;
+    box-shadow: 2px 2px 0 #1F2330;
+    cursor: grab;
+}
+
+/* the draggable thumb - firefox */
+.vibe-slider::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    background-color: #fff;
+    border: 3px solid #1F2330;
+    border-radius: 50%;
+    box-shadow: 2px 2px 0 #1F2330;
+    cursor: grab;
+}
+
+.vibe-slider-value {
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    color: #1F2330;
+    width: 30px;
+    text-align: left;
+}
+
+.vibe-divider {
+    border: none;
+    border-top: 1px dashed #ccc;
+    margin: 0.5rem 0;
+}
+
+/* individual file row in the upload list */
+.file-item {
+    background-color: var(--container-bg);
+    border: 2px solid #1F2330;
+    border-radius: 12px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    text-align: left;
+}
+
+/* grey track behind the progress fill */
+.progress-track {
+    width: 100%;
+    height: 6px;
+    background-color: #d9d4cc;
+    border-radius: 999px;
+    border: 1.5px solid #1F2330;
+    overflow: hidden;
+}
+
+/* yellow fill that grows as the file uploads */
+.progress-fill {
+    height: 100%;
+    background-color: #F4B628;
+    border-radius: 999px;
+    transition: width 0.3s ease;
+}
+
+/* view campaign grid maker */
+.campaign-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+}
+
+@media (max-width: 1024px) {
+    .campaign-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 600px) {
+    .campaign-grid { grid-template-columns: 1fr; }
+}
+
+
+/* the REAL campaign card no more of that soft stuff */
+.campaign-card {
+    border: 3px solid #1F2330;
+    border-radius: 16px;
+    box-shadow: 5px 5px 0 #1F2330;
+    padding: 1.5rem;
+    text-align: left;
+    cursor: pointer;
+}
