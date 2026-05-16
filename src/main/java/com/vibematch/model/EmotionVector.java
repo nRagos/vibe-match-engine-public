@@ -86,15 +86,44 @@ public class EmotionVector {
      * @throws IllegalArgumentException if any provided score is negative
      */
     public EmotionVector(double joy, double trust, double anticipation, double sadness, double anger) {
+        this(joy, trust, 0.0, 0.0, sadness, 0.0, anger, anticipation);
+    }
+
+    /**
+     * Creates an emotion vector from raw scores for Plutchik's eight primary emotions.
+     *
+     * @param joy the raw joy score
+     * @param trust the raw trust score
+     * @param fear the raw fear score
+     * @param surprise the raw surprise score
+     * @param sadness the raw sadness score
+     * @param disgust the raw disgust score
+     * @param anger the raw anger score
+     * @param anticipation the raw anticipation score
+     * @throws IllegalArgumentException if any provided score is negative
+     */
+    public EmotionVector(
+            double joy,
+            double trust,
+            double fear,
+            double surprise,
+            double sadness,
+            double disgust,
+            double anger,
+            double anticipation
+    ) {
         ProfileEmotions[] emotions = {
                 ProfileEmotions.JOY,
                 ProfileEmotions.TRUST,
-                ProfileEmotions.ANTICIPATION,
+                ProfileEmotions.FEAR,
+                ProfileEmotions.SURPRISE,
                 ProfileEmotions.SADNESS,
-                ProfileEmotions.ANGER
+                ProfileEmotions.DISGUST,
+                ProfileEmotions.ANGER,
+                ProfileEmotions.ANTICIPATION
         };
 
-        double[] scores = { joy, trust, anticipation, sadness, anger };
+        double[] scores = { joy, trust, fear, surprise, sadness, disgust, anger, anticipation };
 
         emotionWeights = new EnumMap<>(ProfileEmotions.class);
 
