@@ -18,7 +18,7 @@ const MOCK_CREATORS = [
             { name: "Instagram", handle: "@jordanlee", followers: 125000 },
             { name: "TikTok", handle: "@jordan.lee", followers: 340000 },
         ],
-        emotions: { excitement: 85, playfulness: 70, edginess: 90, serenity: 15, empowerment: 75, warmth: 30, joy: 50, anger: 65, sadness: 10, intensity: 80, inspiration: 55, seriousness: 20 },
+        emotionalProfile: { excitement: 85, playfulness: 70, edginess: 90, serenity: 15, empowerment: 75, warmth: 30, joy: 50, anger: 65, sadness: 10, intensity: 80, inspiration: 55, seriousness: 20 },
         vibeMatchScore: 87,
     },
     {
@@ -31,7 +31,7 @@ const MOCK_CREATORS = [
             { name: "Instagram", handle: "@amaraosei", followers: 89000 },
             { name: "YouTube", handle: "@amara.osei", followers: 210000 },
         ],
-        emotions: { excitement: 70, playfulness: 80, edginess: 50, serenity: 40, empowerment: 90, warmth: 75, joy: 80, anger: 20, sadness: 35, intensity: 60, inspiration: 80, seriousness: 30 },
+        emotionalProfile: { excitement: 70, playfulness: 80, edginess: 50, serenity: 40, empowerment: 90, warmth: 75, joy: 80, anger: 20, sadness: 35, intensity: 60, inspiration: 80, seriousness: 30 },
         vibeMatchScore: 74,
     },
     {
@@ -43,7 +43,7 @@ const MOCK_CREATORS = [
         platforms: [
             { name: "TikTok", handle: "@kai.nkm", followers: 670000 },
         ],
-        emotions: { excitement: 95, playfulness: 85, edginess: 80, serenity: 10, empowerment: 65, warmth: 20, joy: 70, anger: 75, sadness: 5, intensity: 90, inspiration: 45, seriousness: 10 },
+        emotionalProfile: { excitement: 95, playfulness: 85, edginess: 80, serenity: 10, empowerment: 65, warmth: 20, joy: 70, anger: 75, sadness: 5, intensity: 90, inspiration: 45, seriousness: 10 },
         vibeMatchScore: 92,
     },
     {
@@ -56,7 +56,7 @@ const MOCK_CREATORS = [
             { name: "Instagram", handle: "@sofiareyes", followers: 450000 },
             { name: "Substack", handle: "@sofia.reyes", followers: 12000 },
         ],
-        emotions: { excitement: 60, playfulness: 55, edginess: 30, serenity: 70, empowerment: 80, warmth: 90, joy: 75, anger: 15, sadness: 45, intensity: 40, inspiration: 85, seriousness: 50 },
+        emotionalProfile: { excitement: 60, playfulness: 55, edginess: 30, serenity: 70, empowerment: 80, warmth: 90, joy: 75, anger: 15, sadness: 45, intensity: 40, inspiration: 85, seriousness: 50 },
         vibeMatchScore: 68,
     },
 ];
@@ -67,9 +67,10 @@ export default function CreatorShortlistPage() {
     const campaign = location.state.campaign;
 
     // derive top vibes from emotion scores
+    const ep = campaign.emotionalProfile ?? {};
     const topVibes = EMOTION_KEYS
-        .filter(k => campaign[k] > 0)
-        .sort((a, b) => campaign[b] - campaign[a])
+        .filter(k => ep[k] > 0)
+        .sort((a, b) => ep[b] - ep[a])
         .slice(0, 2)
         .map(k => k.toUpperCase());
 
@@ -88,7 +89,7 @@ export default function CreatorShortlistPage() {
                 <p>Creators Matched: {MOCK_CREATORS.length}</p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.5rem" }}>
                     {EMOTION_KEYS.map(k => (
-                        <span key={k} className="pill">{k.toUpperCase()}: {campaign[k]}</span>
+                        <span key={k} className="pill">{k.toUpperCase()}: {ep[k] ?? 0}</span>
                     ))}
                 </div>
             </Container>

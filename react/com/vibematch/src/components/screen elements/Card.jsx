@@ -31,11 +31,11 @@ export function GeneralCard({ title, content, backgroundColor }) {
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
-export function CampaignCard({ campaignName, brand, launchDate, color, onClick, status = "NEW", creators = "—", ...emotions }) {
+export function CampaignCard({ campaignName, brand, launchDate, color, onClick, status = "NEW", creators = "—", emotionalProfile = {} }) {
     // derive the top 2 emotions by score to show as vibe pills
     const topVibes = EMOTION_KEYS
-        .filter(k => emotions[k] > 0)
-        .sort((a, b) => emotions[b] - emotions[a])
+        .filter(k => emotionalProfile[k] > 0)
+        .sort((a, b) => emotionalProfile[b] - emotionalProfile[a])
         .slice(0, 2)
         .map(k => k.toUpperCase());
 
@@ -62,7 +62,7 @@ export function CampaignCard({ campaignName, brand, launchDate, color, onClick, 
 
 export function CreatorCard({ creator, onClick }) {
     // top 2 emotions by score
-    const topVibes = Object.entries(creator.emotions)
+    const topVibes = Object.entries(creator.emotionalProfile ?? {})
         .filter(([, v]) => v > 0)
         .sort(([, a], [, b]) => b - a)
         .slice(0, 2)

@@ -8,6 +8,9 @@ target/
 # Upload server
 iteration-1-upload-server/node_modules/
 
+# Claude Code worktrees
+react/com/vibematch/.claude/
+
 # React frontend (react/com/vibematch)
 react/com/vibematch/node_modules/
 react/com/vibematch/dist/

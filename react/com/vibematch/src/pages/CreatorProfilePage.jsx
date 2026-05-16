@@ -18,8 +18,8 @@ export default function CreatorProfilePage() {
     }
 
     const topVibes = EMOTION_KEYS
-        .filter(k => creator.emotions[k] > 0)
-        .sort((a, b) => creator.emotions[b] - creator.emotions[a])
+        .filter(k => creator.emotionalProfile[k] > 0)
+        .sort((a, b) => creator.emotionalProfile[b] - creator.emotionalProfile[a])
         .slice(0, 3)
         .map(k => k.toUpperCase());
 
@@ -127,13 +127,13 @@ export default function CreatorProfilePage() {
                                     {k}
                                 </span>
                                 <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", fontWeight: "700" }}>
-                                    {creator.emotions[k]}
+                                    {creator.emotionalProfile[k]}
                                 </span>
                             </div>
                             <div className="progress-track">
                                 <div
                                     className="progress-fill"
-                                    style={{ width: `${creator.emotions[k]}%` }}
+                                    style={{ width: `${creator.emotionalProfile[k]}%` }}
                                 />
                             </div>
                         </div>

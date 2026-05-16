@@ -16,9 +16,7 @@ const MOCK_CAMPAIGNS = [
         region: "Global",
         followerRange: [10000, 500000],
         platforms: ["Instagram", "TikTok"],
-        excitement: 80, playfulness: 60, edginess: 90, serenity: 10,
-        empowerment: 70, warmth: 20, joy: 55, anger: 70, sadness: 10,
-        intensity: 75, inspiration: 40, seriousness: 15,
+        emotionalProfile: { excitement: 80, playfulness: 60, edginess: 90, serenity: 10, empowerment: 70, warmth: 20, joy: 55, anger: 70, sadness: 10, intensity: 75, inspiration: 40, seriousness: 15 },
     },
     {
         id: 2,
@@ -30,9 +28,7 @@ const MOCK_CAMPAIGNS = [
         region: "Europe",
         followerRange: [50000, 1000000],
         platforms: ["YouTube", "Instagram"],
-        excitement: 90, playfulness: 75, edginess: 40, serenity: 20,
-        empowerment: 85, warmth: 60, joy: 80, anger: 30, sadness: 15,
-        intensity: 70, inspiration: 80, seriousness: 10,
+        emotionalProfile: { excitement: 90, playfulness: 75, edginess: 40, serenity: 20, empowerment: 85, warmth: 60, joy: 80, anger: 30, sadness: 15, intensity: 70, inspiration: 80, seriousness: 10 },
     },
     {
         id: 3,
@@ -44,9 +40,7 @@ const MOCK_CAMPAIGNS = [
         region: "USA",
         followerRange: [100000, 2000000],
         platforms: ["Instagram", "Substack"],
-        excitement: 30, playfulness: 20, edginess: 10, serenity: 90,
-        empowerment: 80, warmth: 70, joy: 65, anger: 10, sadness: 50,
-        intensity: 25, inspiration: 75, seriousness: 60,
+        emotionalProfile: { excitement: 30, playfulness: 20, edginess: 10, serenity: 90, empowerment: 80, warmth: 70, joy: 65, anger: 10, sadness: 50, intensity: 25, inspiration: 75, seriousness: 60 },
     },
 ];
 
