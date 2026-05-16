@@ -7,3 +7,7 @@ target/
 .claude/
 fastapi-service/venv/
 fastapi-service/temp_output/
+fastapi-service/__pycache__/
+fastapi-service/app/__pycache__/
+fastapi-service/app/services/__pycache__/
+fastapi-service/app/routers/__pycache__/
