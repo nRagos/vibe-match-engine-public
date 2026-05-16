@@ -130,7 +130,7 @@ class ContentSeparator:
         return frame_records
 
     def _extract_audio(self, video_path: str, output_dir: Path) -> str:
-        audio_output = str(output_dir / "audio.wav")
+        audio_output = str((output_dir / "audio.wav").resolve())
         clip = VideoFileClip(video_path)
         clip.audio.write_audiofile(audio_output, logger=None)
         clip.close()

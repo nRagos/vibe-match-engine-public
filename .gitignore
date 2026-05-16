@@ -6,3 +6,4 @@ target/
 .mvn/apache-maven-3.9.9/
 .claude/
 fastapi-service/venv/
+fastapi-service/temp_output/
