@@ -14,11 +14,11 @@ import org.springframework.context.annotation.Configuration;
  */
 @Getter
 @Setter
-@Configuration
 @ConfigurationProperties(prefix = "hume")
 public class HumeApiProperties {
     private String apiKey;
     private String baseUrl = "https://api.hume.ai";
     private int jobTimeoutSeconds = 300;
     private long initialPollIntervalMs = 2000;
+    private String callbackUrl; // null = polling mode, set for webhook mode
 }
