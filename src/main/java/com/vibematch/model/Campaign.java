@@ -132,7 +132,7 @@ public class Campaign {
      * The emotional profile defining the campaign's target "vibe".
      * This is a cascade delete relationship: deleting a campaign deletes its emotional profile.
      */
-    @OneToOne(cascade = CascadeType.ALL, optional = false, fetch = FetchType.EAGER)
+    @OneToOne(cascade = CascadeType.ALL, optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "emotional_profile_id", nullable = false)
     private EmotionalProfile targetEmotionalProfile;
 

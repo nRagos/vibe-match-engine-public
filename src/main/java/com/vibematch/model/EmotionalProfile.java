@@ -1,15 +1,26 @@
 package com.vibematch.model;
 
+import java.time.Instant;
+import java.util.UUID;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.Instant;
-
 /**
- * Represents the shared emotional profile used by both campaigns and creators in the
+ * Represents the shared (plutchik) emotional profile used by both campaigns and creators in the
  * VibeMatch system.
  * <p>
  * For campaigns, this profile defines the target emotional identity or "vibe" that the
@@ -23,6 +34,8 @@ import java.time.Instant;
  * @version 1.0
  * @since 2026-05-08
  */
+@Entity
+@Table(name = "emotional_profiles")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -33,20 +46,9 @@ public class EmotionalProfile {
     /**
      * The unique identifier for this emotional profile.
      */
-    private String profileID;
-
-    /**
-     * Identifies whether this profile belongs to a campaign or a creator.
-     * <p>
-     * Expected values may include "CAMPAIGN" or "CREATOR".
-     * </p>
-     */
-    private String ownerType;
-
-    /**
-     * The identifier of the campaign or creator that owns this emotional profile.
-     */
-    private String ownerID;
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     /**
      * The emotional model or framework used to define the profile.
@@ -55,6 +57,7 @@ public class EmotionalProfile {
      * especially if the VibeMatch team changes or refines the emotion categories later.
      * </p>
      */
+    @Column(nullable = false)
     private String emotionalModel;
 
     /**
@@ -65,6 +68,8 @@ public class EmotionalProfile {
      * sadness, or anger.
      * </p>
      */
+    @OneToOne(cascade = CascadeType.ALL, optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "emotion_vector_id", nullable = false)
     private EmotionVector emotions;
 
     /**
@@ -75,16 +80,9 @@ public class EmotionalProfile {
      * campaign to follow.
      * </p>
      */
+    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @JoinColumn(name = "emotional_arc_id")
     private EmotionalArc shift;
-
-    /**
-     * The system's confidence in the accuracy of this emotional profile.
-     * <p>
-     * A higher score indicates that the profile is based on stronger or more complete
-     * emotional evidence.
-     * </p>
-     */
-    private double confidenceScore;
 
     /**
      * When this emotional profile was created.
@@ -105,7 +103,10 @@ public class EmotionalProfile {
      *
      * @param emo the new emotion vector to assign to this profile
      */
-    public void updateEmotionWeights(EmotionVector emo) {}
+    public void updateEmotionWeights(EmotionVector emo) {
+        this.emotions = emo;
+        this.updatedAt = Instant.now();
+    }
 
    
 }

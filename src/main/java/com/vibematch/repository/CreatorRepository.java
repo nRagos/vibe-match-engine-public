@@ -1,0 +1,107 @@
+package com.vibematch.repository;
+
+import com.vibematch.model.Creator;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Spring Data JPA repository for {@link Creator} entities.
+ * <p>
+ * Provides lookup methods by name and content category, a profile-ID lookup for
+ * reverse navigation from the emotional profile service, and two JOIN FETCH methods
+ * that load the lazy emotional profile graph in a single query to avoid N+1 problems
+ * in the service and matching layers.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-15
+ */
+@Repository
+public interface CreatorRepository extends JpaRepository<Creator, UUID> {
+
+    /**
+     * Returns the creator whose {@code name} exactly matches the given value.
+     *
+     * @param name the creator's full name or public handle
+     * @return the matching creator, or empty if none exists
+     */
+    @Query("SELECT c FROM Creator c WHERE c.name = :name")
+    Optional<Creator> findByName(@Param("name") String name);
+
+    /**
+     * Returns all creators who have the given string in their {@code contentCategories}
+     * collection.
+     * <p>
+     * {@code DISTINCT} is used because a single creator row can match multiple times if
+     * the collection join produces duplicate rows.
+     * </p>
+     *
+     * @param category the content category to filter by (e.g. {@code "fashion"})
+     * @return distinct creators tagged with the given category
+     */
+    @Query("SELECT DISTINCT c FROM Creator c JOIN c.contentCategories cat WHERE cat = :category")
+    List<Creator> findByContentCategory(@Param("category") String category);
+
+    /**
+     * Returns the creator whose {@code emotionalProfile.id} matches the given UUID.
+     * <p>
+     * Used by the emotional profile service to resolve the owning creator from a
+     * profile identifier without requiring a bidirectional relationship on the entity.
+     * </p>
+     *
+     * @param emotionalProfileId the UUID of the creator's emotional profile
+     * @return the owning creator, or empty if none exists
+     */
+    @Query("SELECT c FROM Creator c WHERE c.emotionalProfile.id = :emotionalProfileId")
+    Optional<Creator> findByEmotionalProfileId(@Param("emotionalProfileId") UUID emotionalProfileId);
+
+    /**
+     * Returns a creator with its {@code emotionalProfile} and the profile's
+     * {@code emotions} vector fully initialised, loaded in a single query.
+     * <p>
+     * Both joins are {@code LEFT JOIN FETCH} because {@code emotionalProfile} is nullable
+     * — a creator can exist before the AI analysis pipeline has completed. Inner joins
+     * would silently exclude such creators.
+     * </p>
+     *
+     * @param id the UUID of the creator to load
+     * @return the creator with its emotional profile and emotion vector populated,
+     *         or empty if not found
+     */
+    @Query("SELECT c FROM Creator c " +
+           "LEFT JOIN FETCH c.emotionalProfile ep " +
+           "LEFT JOIN FETCH ep.emotions " +
+           "WHERE c.id = :id")
+    Optional<Creator> findByIdWithEmotionalProfile(@Param("id") UUID id);
+
+    /**
+     * Returns a creator with its complete emotional object graph fully initialised,
+     * loaded in a single query.
+     * <p>
+     * The graph includes: {@code emotionalProfile}, its {@code emotions} vector,
+     * its {@code shift} arc, the arc's ordered {@code segments}, and each segment's
+     * {@code emotionVector}. All five joins are {@code LEFT JOIN FETCH} because
+     * {@code emotionalProfile} and {@code shift} are nullable and {@code segments}
+     * may be empty — inner joins would silently exclude creators or profiles with
+     * incomplete data.
+     * </p>
+     *
+     * @param id the UUID of the creator to load
+     * @return the creator with its full emotional graph populated, or empty if not found
+     */
+    @Query("SELECT c FROM Creator c " +
+           "LEFT JOIN FETCH c.emotionalProfile ep " +
+           "LEFT JOIN FETCH ep.emotions " +
+           "LEFT JOIN FETCH ep.shift s " +
+           "LEFT JOIN FETCH s.segments seg " +
+           "LEFT JOIN FETCH seg.emotionVector " +
+           "WHERE c.id = :id")
+    Optional<Creator> findByIdWithFullGraph(@Param("id") UUID id);
+}

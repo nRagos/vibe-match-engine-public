@@ -1,5 +1,22 @@
 package com.vibematch.model;
 
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.util.*;
 
 import com.vibematch.model.enums.ProfileEmotions;
@@ -16,11 +33,20 @@ import com.vibematch.model.enums.ProfileEmotions;
  * @version 1.0
  * @since 2026-05-08
  */
+@Entity
+@Table(name = "emotional_arc_segments")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class EmotionalArcSegment {
 
     /**
      * The unique identifier for this emotional arc segment.
      */
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     /**
@@ -30,6 +56,7 @@ public class EmotionalArcSegment {
      * 1.0 represents the end.
      * </p>
      */
+    @Column(nullable = false)
     private double startPosition;
 
     /**
@@ -39,6 +66,7 @@ public class EmotionalArcSegment {
      * 1.0 represents the end.
      * </p>
      */
+    @Column(nullable = false)
     private double endPosition;
 
     /**
@@ -60,24 +88,21 @@ public class EmotionalArcSegment {
     /**
      * The weighted emotion vector for this specific segment.
      */
+    @OneToOne(cascade = CascadeType.ALL, optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "emotion_vector_id", nullable = false)
     private EmotionVector emotionVector;
 
     /**
-     * The dominant emotion for this segment.
-     * <p>
-     * This value may be calculated from the segment's EmotionVector.
-     * </p>
+     * The parent emotional arc this segment belongs to.
      */
-    private ProfileEmotions dominantEmotion;
-
-    /**
-     * The intensity of the strongest emotional signal in this segment.
-     */
-    private double intensity;
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "emotional_arc_id", nullable = false)
+    private EmotionalArc arc;
 
     /**
      * The system's confidence in the emotional analysis for this segment.
      */
+    @Column(nullable = false)
     private double confidenceScore;
 
     /**
@@ -90,14 +115,14 @@ public class EmotionalArcSegment {
     }
 
     /**
-     * Calculates the emotional intensity of this segment.
+     * Gets the emotional intensity of this segment.
      * <p>
      * The intensity is based on the highest emotion weight in the segment's EmotionVector.
      * </p>
      *
      * @return the highest emotion weight for this segment
      */
-    public double calculateIntensity() {
+    public double getIntensity() {
         return emotionVector.getHighestWeight();
     }
 }
