@@ -23,8 +23,16 @@ import lombok.Setter;
 public class HumeJobStatus {
     @JsonProperty("job_id")
     private String jobId;
-    private String state;
+    private State state;
     private String message;
-    @JsonProperty("ended_timestamp_ms")
-    private Long endedTimestampMs;
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class State {
+        private String status;
+        @JsonProperty("ended_timestamp_ms")
+        private Long endedTimestampMs;
+    }
 }

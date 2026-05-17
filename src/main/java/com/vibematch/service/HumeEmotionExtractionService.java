@@ -50,7 +50,7 @@ public class HumeEmotionExtractionService {
         java.io.File videoFile = Objects.requireNonNull(videoPath.toFile(), "video file must not be null");
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new FileSystemResource(videoFile));
-        body.add("models", "{\"face\":{},\"prosody\":{},\"language\":{}}");
+        body.add("json", "{\"models\":{\"face\":{},\"prosody\":{},\"language\":{}}}");
 
         HumeBatchJobResponse response = humeClient.post()
                 .uri("/v0/batch/jobs")
@@ -79,11 +79,12 @@ public class HumeEmotionExtractionService {
                     .retrieve()
                     .body(HumeJobStatus.class);
 
-            log.info("Job {} state: {}", jobId, status != null ? status.getState() : "null");
+            String stateStr = (status != null && status.getState() != null) ? status.getState().getStatus() : "null";
+            log.info("Job {} state: {}", jobId, stateStr);
 
-            if (status != null && (
-                    "COMPLETED".equalsIgnoreCase(status.getState()) ||
-                    "FAILED".equalsIgnoreCase(status.getState()))) {
+            if (status != null && status.getState() != null && (
+                    "COMPLETED".equalsIgnoreCase(stateStr) ||
+                    "FAILED".equalsIgnoreCase(stateStr))) {
                 return status;
             }
 
@@ -117,7 +118,7 @@ public class HumeEmotionExtractionService {
         String jobId = submitLocalFile(videoPath);
         HumeJobStatus status = waitForCompletion(jobId);
 
-        if (!"COMPLETED".equalsIgnoreCase(status.getState())) {
+        if (status.getState() == null || !"COMPLETED".equalsIgnoreCase(status.getState().getStatus())) {
             throw new HumeApiException("Job failed: " + status.getMessage());
         }
 
