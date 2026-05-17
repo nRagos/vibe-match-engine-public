@@ -29,14 +29,14 @@ export default function CreatorProfilePage() {
         <div style={{ position: "relative", padding: "2rem" }}>
             <ExitButton />
 
-            {/* hero — name + score */}
+            {/* big ol name and bio details */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "2rem", flexWrap: "wrap", gap: "1rem" }}>
                 <div>
                     <h1 style={{ margin: 0, fontFamily: "var(--custom-heading)", fontWeight: "900", color: "#1F2330" }}>
                         {creator.name}
                     </h1>
                     <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "#1F2330", marginTop: "0.25rem" }}>
-                        {creator.age} · {creator.gender} · {creator.country}
+                        {creator.age} | {creator.gender} | {creator.country}
                     </p>
                 </div>
                 <div style={{ textAlign: "right" }}>

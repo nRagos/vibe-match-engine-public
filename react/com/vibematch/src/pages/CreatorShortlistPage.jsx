@@ -3,6 +3,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Container from "../components/screen elements/Container";
 import { CreatorCard } from "../components/screen elements/Card";
 import { exportAsTxt, exportAsCsv, exportAsXlsx } from "../utils/exportCreators";
+import { useState, useEffect } from "react";
+import LoadingPage from "./LoadingPage";
+import { fetchCreatorsForCampaign } from "../controllers/campaignController";
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
@@ -65,8 +68,18 @@ export default function CreatorShortlistPage() {
     const location = useLocation();
     const navigate = useNavigate();
     const campaign = location.state.campaign;
+    const [creators, setCreators] = useState([]);
+    const [loading, setLoading] = useState(true);
 
-    // derive top vibes from emotion scores
+    useEffect(() => {
+    fetchCreatorsForCampaign(campaign.id)
+        .then(data => {
+            setCreators(data);
+            setLoading(false);
+        });
+                    }, [campaign.id]);
+
+    // gets top vibes from emotion scores
     const ep = campaign.emotionalProfile ?? {};
     const topVibes = EMOTION_KEYS
         .filter(k => ep[k] > 0)
@@ -74,7 +87,9 @@ export default function CreatorShortlistPage() {
         .slice(0, 2)
         .map(k => k.toUpperCase());
 
+        if (loading) return <LoadingPage />;
     return (
+        
         <div style={{ position: "relative", padding: "2rem" }}>
             <ExitButton />
             <h1>Creator Shortlist</h1>
