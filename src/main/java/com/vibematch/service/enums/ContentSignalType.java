@@ -1,4 +1,4 @@
-package com.vibematch.Services.enums;
+package com.vibematch.service.enums;
 
 /**
  * Weighting rules for the separate emotion extraction outputs available for one content item.

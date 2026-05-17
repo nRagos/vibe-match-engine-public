@@ -1,4 +1,4 @@
-package com.vibematch.Services ;
+package com.vibematch.service ;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,14 +18,14 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.vibematch.Services.dto.FrameEmotionScore;
-import com.vibematch.Services.dto.GeminiEmotionBatchResponse;
-import com.vibematch.Services.dto.GeminiGenerateContentResponse;
-import com.vibematch.Services.dto.PlutchikScores;
-import com.vibematch.Services.dto.VideoEmotionAnalysisResult;
-import com.vibematch.Services.exception.EmotionAnalysisException;
-import com.vibematch.Services.parser.GeminiGenerateContentResponseParser;
-import com.vibematch.Services.support.EmotionScoreNormalizer;
+import com.vibematch.service.dto.FrameEmotionScore;
+import com.vibematch.service.dto.GeminiEmotionBatchResponse;
+import com.vibematch.service.dto.GeminiGenerateContentResponse;
+import com.vibematch.service.dto.PlutchikScores;
+import com.vibematch.service.dto.VideoEmotionAnalysisResult;
+import com.vibematch.service.exception.EmotionAnalysisException;
+import com.vibematch.service.parser.GeminiGenerateContentResponseParser;
+import com.vibematch.service.support.EmotionScoreNormalizer;
 
 @Service
 public class GeminiFrameEmotionAnalysisService {

@@ -139,11 +139,10 @@ public class EmotionVector {
             total += score;
         }
 
-        EmotionVector vector = EmotionVector.builder().build();
+        this.emotionWeights = new EnumMap<>(ProfileEmotions.class);
         for (int i = 0; i < emotions.length; i++) {
-            vector.emotionWeights.put(emotions[i], total == 0 ? 0.0 : scores[i] / total);
+            this.emotionWeights.put(emotions[i], total == 0 ? 0.0 : scores[i] / total);
         }
-        // return vector;
     }
 
     /**

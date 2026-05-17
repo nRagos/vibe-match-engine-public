@@ -1,4 +1,4 @@
-package com.vibematch.Services.support;
+package com.vibematch.service.support;
 
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.enums.ProfileEmotions;
@@ -41,7 +41,7 @@ public class EmotionScoreNormalizer {
     }
 
     public static EmotionVector toNormalisedEmotionVector(Map<ProfileEmotions, Double> scores) {
-        EmotionVector vector = new EmotionVector();
+        EmotionVector vector = EmotionVector.builder().build();
         EnumMap<ProfileEmotions, Double> normalisedScores = normalise(scores);
 
         for (ProfileEmotions emotion : ProfileEmotions.values()) {

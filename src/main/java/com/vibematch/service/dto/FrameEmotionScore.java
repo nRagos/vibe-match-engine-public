@@ -1,4 +1,4 @@
-package com.vibematch.Services.dto;
+package com.vibematch.service.dto;
 
 import java.util.List;
 

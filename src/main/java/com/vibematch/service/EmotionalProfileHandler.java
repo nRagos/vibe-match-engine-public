@@ -1,8 +1,8 @@
-package com.vibematch.Services;
+package com.vibematch.service;
 
-import com.vibematch.Services.dto.ContentEmotionOutput;
-import com.vibematch.Services.dto.VideoEmotionAnalysisResult;
-import com.vibematch.Services.mapper.GeminiEmotionAnalysisMapper;
+import com.vibematch.service.dto.ContentEmotionOutput;
+import com.vibematch.service.dto.VideoEmotionAnalysisResult;
+import com.vibematch.service.mapper.GeminiEmotionAnalysisMapper;
 import com.vibematch.model.Creator;
 import com.vibematch.model.EmotionalProfile;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -1,6 +1,6 @@
-package com.vibematch.Services.dto;
+package com.vibematch.service.dto;
 
-import com.vibematch.Services.support.EmotionScoreNormalizer;
+import com.vibematch.service.support.EmotionScoreNormalizer;
 
 public record PlutchikScores(
         double joy,

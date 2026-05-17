@@ -1,4 +1,4 @@
-package com.vibematch.Services;
+package com.vibematch.service;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -16,8 +16,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
-import com.vibematch.Services.dto.ContentEmotionOutput;
-import com.vibematch.Services.support.EmotionScoreNormalizer;
+import com.vibematch.service.dto.ContentEmotionOutput;
+import com.vibematch.service.support.EmotionScoreNormalizer;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.EmotionalArc;
 import com.vibematch.model.EmotionalArcSegment;
@@ -129,6 +129,7 @@ public class CreatorEmotionalProfileBuilder {
                 .segments(new ArrayList<>(segments))
                 .arcShape(classifyArcShape(segments))
                 .build();
+        emotionalArc.getSegments().forEach(segment -> segment.setArc(emotionalArc));
 
         emotionalArc.setPeakEmotion(calculatePeakEmotion(segments));
         emotionalArc.setPeakIntensity(calculatePeakIntensity(segments));
@@ -177,8 +178,6 @@ public class CreatorEmotionalProfileBuilder {
                     .startPosition(startPosition)
                     .endPosition(endPosition)
                     .emotionVector(vector)
-                    .dominantEmotion(vector.getDominantEmotion())
-                    .intensity(vector.getHighestWeight())
                     .build());
         }
 
@@ -190,8 +189,8 @@ public class CreatorEmotionalProfileBuilder {
             return EmotionalArc.ArcShape.STABLE;
         }
 
-        double first = segments.get(0).calculateIntensity();
-        double last = segments.get(segments.size() - 1).calculateIntensity();
+        double first = segments.get(0).getIntensity();
+        double last = segments.get(segments.size() - 1).getIntensity();
         double peak = calculatePeakIntensity(segments);
         double average = calculateAverageIntensity(segments);
         double volatility = calculateVolatilityScore(segments);
@@ -199,7 +198,7 @@ public class CreatorEmotionalProfileBuilder {
         boolean hasMidArcSpike = segments.stream()
                 .skip(1)
                 .limit(Math.max(0, segments.size() - 2L))
-                .anyMatch(segment -> segment.calculateIntensity() >= peak);
+                .anyMatch(segment -> segment.getIntensity() >= peak);
 
         if (hasMidArcSpike && peak >= average + SPIKE_THRESHOLD) {
             return EmotionalArc.ArcShape.SPIKING;
@@ -222,21 +221,21 @@ public class CreatorEmotionalProfileBuilder {
 
     private ProfileEmotions calculatePeakEmotion(List<EmotionalArcSegment> segments) {
         return segments.stream()
-                .max(Comparator.comparingDouble(EmotionalArcSegment::calculateIntensity))
+                .max(Comparator.comparingDouble(EmotionalArcSegment::getIntensity))
                 .map(EmotionalArcSegment::getDominantEmotion)
                 .orElse(null);
     }
 
     private double calculatePeakIntensity(List<EmotionalArcSegment> segments) {
         return segments.stream()
-                .mapToDouble(EmotionalArcSegment::calculateIntensity)
+                .mapToDouble(EmotionalArcSegment::getIntensity)
                 .max()
                 .orElse(0.0);
     }
 
     private double calculateAverageIntensity(List<EmotionalArcSegment> segments) {
         return segments.stream()
-                .mapToDouble(EmotionalArcSegment::calculateIntensity)
+                .mapToDouble(EmotionalArcSegment::getIntensity)
                 .average()
                 .orElse(0.0);
     }
@@ -248,8 +247,8 @@ public class CreatorEmotionalProfileBuilder {
 
         double totalChange = 0.0;
         for (int index = 1; index < segments.size(); index++) {
-            double previous = segments.get(index - 1).calculateIntensity();
-            double current = segments.get(index).calculateIntensity();
+            double previous = segments.get(index - 1).getIntensity();
+            double current = segments.get(index).getIntensity();
             totalChange += Math.abs(current - previous);
         }
 

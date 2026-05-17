@@ -1,4 +1,4 @@
-package com.vibematch.Services;
+package com.vibematch.service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,7 +14,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.vibematch.Services.dto.VideoEmotionAnalysisResult;
+import com.vibematch.service.dto.VideoEmotionAnalysisResult;
 
 @Component
 @ConditionalOnProperty(

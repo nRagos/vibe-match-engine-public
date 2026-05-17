@@ -1,4 +1,4 @@
-package com.vibematch.Services.exception;
+package com.vibematch.service.exception;
 
 public class EmotionAnalysisException extends RuntimeException {
     public EmotionAnalysisException(String message) {

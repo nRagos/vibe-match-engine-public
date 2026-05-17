@@ -1,7 +1,7 @@
-package com.vibematch.Services;
+package com.vibematch.service;
 
-import com.vibematch.Services.dto.ContentEmotionOutput;
-import com.vibematch.Services.support.EmotionScoreNormalizer;
+import com.vibematch.service.dto.ContentEmotionOutput;
+import com.vibematch.service.support.EmotionScoreNormalizer;
 import com.vibematch.model.Creator;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.EmotionalProfile;
