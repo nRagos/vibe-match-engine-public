@@ -1,4 +1,4 @@
-package com.vibematch.service.dto;
+package com.vibematch.dto;
 
 import java.util.List;
 import java.util.UUID;

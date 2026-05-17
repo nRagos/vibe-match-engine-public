@@ -1,6 +1,6 @@
-package com.vibematch.service.dto;
+package com.vibematch.dto;
 
-import com.vibematch.service.enums.ContentSignalType;
+import com.vibematch.model.enums.ContentSignalType;
 import com.vibematch.service.support.EmotionScoreNormalizer;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.enums.ProfileEmotions;

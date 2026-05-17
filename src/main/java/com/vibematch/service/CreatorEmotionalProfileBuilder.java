@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
-import com.vibematch.service.dto.ContentEmotionOutput;
+import com.vibematch.dto.ContentEmotionOutput;
 import com.vibematch.service.support.EmotionScoreNormalizer;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.EmotionalArc;

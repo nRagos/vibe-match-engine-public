@@ -14,7 +14,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.vibematch.service.dto.VideoEmotionAnalysisResult;
+import com.vibematch.dto.VideoEmotionAnalysisResult;
 
 @Component
 @ConditionalOnProperty(

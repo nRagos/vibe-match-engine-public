@@ -1,6 +1,6 @@
 package com.vibematch.service.parser;
 
-import com.vibematch.service.dto.GeminiGenerateContentResponse;
+import com.vibematch.dto.GeminiGenerateContentResponse;
 import com.vibematch.service.exception.EmotionAnalysisException;
 
 public class GeminiGenerateContentResponseParser {
