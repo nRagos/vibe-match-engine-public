@@ -5,3 +5,30 @@ target/
 *.iml
 .mvn/apache-maven-3.9.9/
 .claude/
+
+# Upload server
+iteration-1-upload-server/node_modules/
+
+# Claude Code worktrees
+react/com/vibematch/.claude/
+
+# React frontend (react/com/vibematch)
+react/com/vibematch/node_modules/
+react/com/vibematch/dist/
+react/com/vibematch/dist-ssr/
+react/com/vibematch/*.local
+react/com/vibematch/logs/
+react/com/vibematch/*.log
+react/com/vibematch/npm-debug.log*
+react/com/vibematch/yarn-debug.log*
+react/com/vibematch/yarn-error.log*
+react/com/vibematch/pnpm-debug.log*
+react/com/vibematch/lerna-debug.log*
+react/com/vibematch/.DS_Store
+react/com/vibematch/*.suo
+react/com/vibematch/*.ntvs*
+react/com/vibematch/*.njsproj
+react/com/vibematch/*.sln
+react/com/vibematch/*.sw?
+react/com/vibematch/.vscode/*
+!react/com/vibematch/.vscode/extensions.json
