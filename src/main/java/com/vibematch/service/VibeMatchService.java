@@ -1,4 +1,4 @@
-package com.vibematch.Services;
+package com.vibematch.service;
 
 import com.vibematch.model.*;
 import com.vibematch.model.enums.ProfileEmotions;

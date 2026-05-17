@@ -1,4 +1,4 @@
-package com.vibematch.dto;
+package com.vibematch.dto.gemini;
 
 import com.vibematch.service.support.EmotionScoreNormalizer;
 

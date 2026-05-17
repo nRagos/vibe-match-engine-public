@@ -18,11 +18,11 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.vibematch.dto.FrameEmotionScore;
-import com.vibematch.dto.GeminiEmotionBatchResponse;
-import com.vibematch.dto.GeminiGenerateContentResponse;
-import com.vibematch.dto.PlutchikScores;
-import com.vibematch.dto.VideoEmotionAnalysisResult;
+import com.vibematch.dto.gemini.FrameEmotionScore;
+import com.vibematch.dto.gemini.GeminiEmotionBatchResponse;
+import com.vibematch.dto.gemini.GeminiGenerateContentResponse;
+import com.vibematch.dto.gemini.PlutchikScores;
+import com.vibematch.dto.gemini.VideoEmotionAnalysisResult;
 import com.vibematch.service.exception.EmotionAnalysisException;
 import com.vibematch.service.parser.GeminiGenerateContentResponseParser;
 import com.vibematch.service.support.EmotionScoreNormalizer;

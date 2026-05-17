@@ -1,8 +1,8 @@
 package com.vibematch.service.mapper;
 
 import com.vibematch.dto.ContentEmotionOutput;
-import com.vibematch.dto.PlutchikScores;
-import com.vibematch.dto.VideoEmotionAnalysisResult;
+import com.vibematch.dto.gemini.PlutchikScores;
+import com.vibematch.dto.gemini.VideoEmotionAnalysisResult;
 import com.vibematch.model.enums.ContentSignalType;
 import com.vibematch.model.enums.ProfileEmotions;
 import org.springframework.stereotype.Service;
