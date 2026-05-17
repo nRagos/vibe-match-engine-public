@@ -4,3 +4,4 @@ target/
 .idea/
 *.iml
 .mvn/apache-maven-3.9.9/
+sampleData/
