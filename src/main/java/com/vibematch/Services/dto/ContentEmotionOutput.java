@@ -1,15 +1,14 @@
 package com.vibematch.Services.dto;
 
 import com.vibematch.Services.enums.ContentSignalType;
+import com.vibematch.Services.support.EmotionScoreNormalizer;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.enums.ProfileEmotions;
 
 import java.time.Instant;
 import java.util.Collections;
-import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Input contract for one analysed emotional signal from one creator content item.
@@ -32,7 +31,7 @@ public record ContentEmotionOutput(
             throw new IllegalArgumentException("contentImportanceWeight must be a finite non-negative value");
         }
 
-        emotionScores = Collections.unmodifiableMap(normaliseScores(emotionScores));
+        emotionScores = Collections.unmodifiableMap(EmotionScoreNormalizer.normalise(emotionScores));
     }
 
     public static ContentEmotionOutput fromVector(
@@ -67,41 +66,4 @@ public record ContentEmotionOutput(
         );
     }
 
-    private static EnumMap<ProfileEmotions, Double> normaliseScores(Map<ProfileEmotions, Double> scores) {
-        EnumMap<ProfileEmotions, Double> cleanedScores = zeroScoreMap();
-        double total = 0.0;
-
-        if (scores != null) {
-            for (ProfileEmotions emotion : ProfileEmotions.values()) {
-                double score = Optional.ofNullable(scores.get(emotion)).orElse(0.0);
-                validateEmotionScore(emotion, score);
-                cleanedScores.put(emotion, score);
-                total += score;
-            }
-        }
-
-        if (total == 0.0) {
-            return cleanedScores;
-        }
-
-        for (ProfileEmotions emotion : ProfileEmotions.values()) {
-            cleanedScores.put(emotion, cleanedScores.get(emotion) / total);
-        }
-
-        return cleanedScores;
-    }
-
-    private static EnumMap<ProfileEmotions, Double> zeroScoreMap() {
-        EnumMap<ProfileEmotions, Double> scores = new EnumMap<>(ProfileEmotions.class);
-        for (ProfileEmotions emotion : ProfileEmotions.values()) {
-            scores.put(emotion, 0.0);
-        }
-        return scores;
-    }
-
-    private static void validateEmotionScore(ProfileEmotions emotion, double score) {
-        if (Double.isNaN(score) || Double.isInfinite(score) || score < 0.0) {
-            throw new IllegalArgumentException("Invalid score for " + emotion + ": " + score);
-        }
-    }
 }

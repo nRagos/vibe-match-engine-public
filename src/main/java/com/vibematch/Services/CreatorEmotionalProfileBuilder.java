@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 import com.vibematch.Services.dto.ContentEmotionOutput;
+import com.vibematch.Services.support.EmotionScoreNormalizer;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.EmotionalArc;
 import com.vibematch.model.EmotionalArcSegment;
@@ -77,12 +78,13 @@ public class CreatorEmotionalProfileBuilder {
     }
 
     private AggregationResult aggregateOutputs(Collection<ContentEmotionOutput> emotionOutputs) {
-        EnumMap<ProfileEmotions, Double> weightedScores = zeroScoreMap();
+        EnumMap<ProfileEmotions, Double> weightedScores = EmotionScoreNormalizer.zeroScores();
         double totalWeight = 0.0;
         List<ContentEmotionOutput> outputs = new ArrayList<>(safeOutputs(emotionOutputs));
 
         for (ContentEmotionOutput output : outputs) {
-            EnumMap<ProfileEmotions, Double> normalisedOutput = normaliseScores(output.emotionScores());
+            EnumMap<ProfileEmotions, Double> normalisedOutput =
+                    EmotionScoreNormalizer.normalise(output.emotionScores());
             if (!hasEmotionSignal(normalisedOutput)) {
                 continue;
             }
@@ -101,7 +103,7 @@ public class CreatorEmotionalProfileBuilder {
             totalWeight += effectiveWeight;
         }
 
-        EmotionVector emotionVector = toEmotionVector(normaliseScores(weightedScores));
+        EmotionVector emotionVector = EmotionScoreNormalizer.toNormalisedEmotionVector(weightedScores);
 
         return new AggregationResult(
                 emotionVector,
@@ -260,54 +262,8 @@ public class CreatorEmotionalProfileBuilder {
         return Optional.ofNullable(emotionOutputs).orElseGet(Collections::emptyList);
     }
 
-    private static EnumMap<ProfileEmotions, Double> normaliseScores(Map<ProfileEmotions, Double> scores) {
-        EnumMap<ProfileEmotions, Double> cleanedScores = zeroScoreMap();
-        double total = 0.0;
-
-        if (scores != null) {
-            for (ProfileEmotions emotion : ProfileEmotions.values()) {
-                double score = Optional.ofNullable(scores.get(emotion)).orElse(0.0);
-                validateEmotionScore(emotion, score);
-                cleanedScores.put(emotion, score);
-                total += score;
-            }
-        }
-
-        if (total == 0.0) {
-            return cleanedScores;
-        }
-
-        for (ProfileEmotions emotion : ProfileEmotions.values()) {
-            cleanedScores.put(emotion, cleanedScores.get(emotion) / total);
-        }
-
-        return cleanedScores;
-    }
-
     private static boolean hasEmotionSignal(Map<ProfileEmotions, Double> scores) {
         return scores.values().stream().mapToDouble(Double::doubleValue).sum() > 0.0;
-    }
-
-    private static EmotionVector toEmotionVector(Map<ProfileEmotions, Double> scores) {
-        EmotionVector vector = new EmotionVector();
-        for (ProfileEmotions emotion : ProfileEmotions.values()) {
-            vector.setWeight(emotion, scores.getOrDefault(emotion, 0.0));
-        }
-        return vector;
-    }
-
-    private static EnumMap<ProfileEmotions, Double> zeroScoreMap() {
-        EnumMap<ProfileEmotions, Double> scores = new EnumMap<>(ProfileEmotions.class);
-        for (ProfileEmotions emotion : ProfileEmotions.values()) {
-            scores.put(emotion, 0.0);
-        }
-        return scores;
-    }
-
-    private static void validateEmotionScore(ProfileEmotions emotion, double score) {
-        if (Double.isNaN(score) || Double.isInfinite(score) || score < 0.0) {
-            throw new IllegalArgumentException("Invalid score for " + emotion + ": " + score);
-        }
     }
 
     public enum AggregationMethod {

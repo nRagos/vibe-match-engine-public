@@ -1,6 +1,7 @@
 package com.vibematch.Services;
 
 import com.vibematch.Services.dto.ContentEmotionOutput;
+import com.vibematch.Services.support.EmotionScoreNormalizer;
 import com.vibematch.model.Creator;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.EmotionalProfile;
@@ -11,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumMap;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -121,21 +121,6 @@ public class CreatorEmotionalProfileUpdater {
             blendedScores.put(emotion, blendedScore);
         }
 
-        return toNormalisedEmotionVector(blendedScores);
-    }
-
-    private static EmotionVector toNormalisedEmotionVector(Map<ProfileEmotions, Double> scores) {
-        double total = scores.values()
-                .stream()
-                .mapToDouble(Double::doubleValue)
-                .sum();
-        EmotionVector vector = new EmotionVector();
-
-        for (ProfileEmotions emotion : ProfileEmotions.values()) {
-            double score = scores.getOrDefault(emotion, 0.0);
-            vector.setWeight(emotion, total == 0.0 ? 0.0 : score / total);
-        }
-
-        return vector;
+        return EmotionScoreNormalizer.toNormalisedEmotionVector(blendedScores);
     }
 }
