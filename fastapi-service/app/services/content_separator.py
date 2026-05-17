@@ -1,6 +1,7 @@
 import cv2
 import whisper
 import uuid
+import json
 from pathlib import Path
 from moviepy import VideoFileClip
 from dataclasses import dataclass, field
@@ -73,6 +74,16 @@ class ContentSeparator:
             if audio_path:
                 try:
                     transcript, transcript_segments = self._extract_transcript(audio_path)
+                    if transcript:
+                        transcript_data = {
+                            "transcript": transcript,
+                            "segments": transcript_segments
+                        }
+                        transcript_path = str(output_dir / "transcript.json")
+                        Path(transcript_path).write_text(
+                            json.dumps(transcript_data, indent=2),
+                            encoding="utf-8"
+                        )
                 except Exception as e:
                     errors.append(f"Transcript extraction failed: {str(e)}")
 
@@ -80,6 +91,16 @@ class ContentSeparator:
             audio_path = file_path
             try:
                 transcript, transcript_segments = self._extract_transcript(audio_path)
+                if transcript:
+                    transcript_data = {
+                        "transcript": transcript,
+                        "segments": transcript_segments
+                    }
+                    transcript_path = str(output_dir / "transcript.json")
+                    Path(transcript_path).write_text(
+                        json.dumps(transcript_data, indent=2),
+                        encoding="utf-8"
+                    )
             except Exception as e:
                 errors.append(f"Transcript extraction failed: {str(e)}")
 
