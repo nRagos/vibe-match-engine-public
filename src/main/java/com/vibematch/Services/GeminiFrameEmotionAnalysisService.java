@@ -124,8 +124,18 @@ private static Map<String, Object> plutchikScoreSchema() {
             int originalFrameStep,
             double fps
     ) {
+        return analyseFrameFolder(contentId, folderPath, originalFrameStep, fps, Integer.MAX_VALUE);
+    }
+
+    public VideoEmotionAnalysisResult analyseFrameFolder(
+            UUID contentId,
+            Path folderPath,
+            int originalFrameStep,
+            double fps,
+            int maxFrames
+    ) {
         try {
-            List<FrameInput> frames = loadFrameInputs(folderPath, originalFrameStep, fps);
+            List<FrameInput> frames = loadFrameInputs(folderPath, originalFrameStep, fps, maxFrames);
 
             if (frames.isEmpty()) {
                 return new VideoEmotionAnalysisResult(
@@ -165,12 +175,18 @@ private static Map<String, Object> plutchikScoreSchema() {
 
     private List<FrameInput> loadFrameInputs(Path folderPath, int originalFrameStep, double fps)
             throws IOException {
+        return loadFrameInputs(folderPath, originalFrameStep, fps, Integer.MAX_VALUE);
+    }
+
+    private List<FrameInput> loadFrameInputs(Path folderPath, int originalFrameStep, double fps, int maxFrames)
+            throws IOException {
 
         try (Stream<Path> paths = Files.list(folderPath)) {
             List<Path> imagePaths = paths
                     .filter(Files::isRegularFile)
                     .filter(this::isSupportedImage)
                     .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+                    .limit(Math.max(maxFrames, 0))
                     .toList();
 
             List<FrameInput> frames = new ArrayList<>();
@@ -219,12 +235,8 @@ private static Map<String, Object> plutchikScoreSchema() {
                 "contents", List.of(Map.of("parts", parts)),
                 "generationConfig", Map.of(
                         "temperature", 0.1,
-                        "responseFormat", Map.of(
-                                "text", Map.of(
-                                        "mimeType", "application/json",
-                                        "schema", RESPONSE_SCHEMA
-                                )
-                        )
+                        "responseMimeType", "application/json",
+                        "responseSchema", RESPONSE_SCHEMA
                 )
         );
 
