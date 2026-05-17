@@ -67,7 +67,7 @@ public class HumePredictionResult {
     @Getter @Setter @NoArgsConstructor @JsonIgnoreProperties(ignoreUnknown = true)
     public static class FramePrediction {
         private Integer frame;
-        private Double time;
+        private Object time; // I changed this from Double to Object because Hume's API returns {begin, end} when the model is prosody, but a Double timestamp for face/language.
         private List<EmotionScore> emotions;
     }
 
