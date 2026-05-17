@@ -6,6 +6,10 @@ target/
 .mvn/apache-maven-3.9.9/
 sampleData/
 .claude/
+fastapi-service/venv/
+fastapi-service/temp_output/
+__pycache__/
+*.pyc
 
 # Upload server
 iteration-1-upload-server/node_modules/
