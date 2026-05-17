@@ -42,7 +42,14 @@
       "PowerShell(git commit -m \"docs: set real HTTPS clone URL, remove SSH option\")",
       "PowerShell(git commit -m \"docs: add SSH section with note about public keys\")",
       "PowerShell(git add SpringBootExplained.md)",
-      "PowerShell(git commit -m \"docs: add Spring Boot architecture and onboarding guide\")"
+      "PowerShell(git commit -m \"docs: add Spring Boot architecture and onboarding guide\")",
+      "Bash(Get-ChildItem -Recurse -Directory)",
+      "Bash(Select-Object -ExpandProperty FullName)",
+      "PowerShell(cd \"c:\\\\Users\\\\Karabo Motsileng\\\\OneDrive - University of Cape Town\\\\2026\\\\INF4027W\\\\Vibe Match Project\\\\vibe-match-engine\"; Get-ChildItem -File | ForEach-Object { $_.Name })",
+      "PowerShell(cd \"c:\\\\Users\\\\Karabo Motsileng\\\\OneDrive - University of Cape Town\\\\2026\\\\INF4027W\\\\Vibe Match Project\\\\vibe-match-engine\\\\src\\\\main\\\\java\\\\com\\\\vibematch\"; Get-ChildItem -Directory | ForEach-Object { $_.Name })",
+      "PowerShell(cd \"c:\\\\Users\\\\Karabo Motsileng\\\\OneDrive - University of Cape Town\\\\2026\\\\INF4027W\\\\Vibe Match Project\\\\vibe-match-engine\\\\src\\\\main\\\\java\\\\com\\\\vibematch\\\\config\"; Get-ChildItem -File | ForEach-Object { $_.Name })",
+      "PowerShell(cd \"c:\\\\Users\\\\Karabo Motsileng\\\\OneDrive - University of Cape Town\\\\2026\\\\INF4027W\\\\Vibe Match Project\\\\vibe-match-engine\\\\src\\\\main\\\\java\\\\com\\\\vibematch\\\\controller\"; Get-ChildItem -File | ForEach-Object { $_.Name })",
+      "PowerShell(cd \"c:\\\\Users\\\\Karabo Motsileng\\\\OneDrive - University of Cape Town\\\\2026\\\\INF4027W\\\\Vibe Match Project\\\\vibe-match-engine\\\\src\\\\main\\\\java\\\\com\\\\vibematch\\\\dto\"; Get-ChildItem -File | ForEach-Object { $_.Name })"
     ]
   }
 }
