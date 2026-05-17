@@ -54,7 +54,11 @@ public class VibeMatchService {
     // --- Component calculators ---
 
     private double calculateEmotionalAlignment(Creator creator, Campaign campaign) {
-        EmotionVector creatorVec = creator.getEmotionalProfile().getEmotions();
+        EmotionalProfile creatorProfile = creator.getEmotionalProfile();
+        if (creatorProfile == null || creatorProfile.getEmotions() == null) {
+            return 0.0;
+        }
+        EmotionVector creatorVec = creatorProfile.getEmotions();
         EmotionVector campaignVec = campaign.getTargetEmotionalProfile().getEmotions();
 
         double dot = 0, creatorMag = 0, campaignMag = 0;
