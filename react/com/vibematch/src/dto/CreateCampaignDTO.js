@@ -6,7 +6,8 @@ export class CreateCampaignDTO {
         this.brand         = formData.brand;
         this.description   = formData.description;
         this.launchDate    = formData.launchDate;
-        this.budget        = formData.budget ? Number(formData.budget) : null;
+        // budget removed from the campaign builder
+        // this.budget        = formData.budget ? Number(formData.budget) : null;
         this.region        = formData.region;
         this.platforms     = formData.platforms ?? [];
 

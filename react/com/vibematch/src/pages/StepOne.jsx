@@ -34,7 +34,8 @@ export default function StepOne({ formData, setFormData, onNext }) {
         if (formData.description.length > 400) return "Description must be under 400 characters.";
         if (!formData.launchDate) return "Launch date is required.";
         if (new Date(formData.launchDate) < new Date().setHours(0, 0, 0, 0)) return "Launch date must be today or in the future.";
-        if (formData.budget && Number(formData.budget) <= 0) return "Budget must be a positive number.";
+        // budget removed from the campaign builder
+        // if (formData.budget && Number(formData.budget) <= 0) return "Budget must be a positive number.";
         if (formData.platforms.length === 0) return "Please select at least one channel.";
         return null;
     }
@@ -63,10 +64,10 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 {/* full width description textarea */}
                 <TextBox label="Campaign Description" name="description" value={formData.description} onChange={handleChange} placeholder="A few sentences about what we're launching, the audience, and the feeling we want it to give people..." multiline />
 
-                {/* date, budget, region in a row */}
+                {/* date, region in a row — budget removed from the campaign builder */}
                 <div style={{ display: "flex", gap: "1rem" }}>
                     <TextBox label="Launch Date" name="launchDate" value={formData.launchDate} onChange={handleChange} type="date" />
-                    <TextBox label="Budget (R)" name="budget" value={formData.budget} onChange={handleChange} placeholder="T.B.A" type="number" />
+                    {/* <TextBox label="Budget (R)" name="budget" value={formData.budget} onChange={handleChange} placeholder="T.B.A" type="number" /> */}
                     <TextBox label="Region" name="region" value={formData.region} onChange={handleChange} placeholder="Global" />
                 </div>
 
