@@ -15,7 +15,8 @@ export default function NewCampaignPage() {
         brand: '',
         description: '',
         launchDate: '',
-        budget: '',
+        // budget removed from the campaign builder
+        // budget: '',
         region: '',
         followerRange: [0, 1000000], // minmax for the slider
         platforms: [],
