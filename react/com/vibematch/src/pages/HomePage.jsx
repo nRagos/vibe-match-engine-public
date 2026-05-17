@@ -28,7 +28,7 @@ export default function HomePage() {
             </Link>
             <Link to="/customlist">
                 {/* <button>Custom Creator List</button> */}
-                <GeneralCard title="Custom Creator List **COMING SOON**" content="lets view some custom creator lists" backgroundColor="var(--card-teal)" />
+                <GeneralCard title="Custom Creator List " content="**COMING SOON** lets view some custom creator lists" backgroundColor="var(--card-teal)" />
             </Link>
             <Link to="/contentupload">
                 {/* <button>Content Upload</button> */}

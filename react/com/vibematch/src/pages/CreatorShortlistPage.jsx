@@ -88,7 +88,7 @@ export default function CreatorShortlistPage() {
         .map(k => k.toUpperCase());
 
         if (loading) return <LoadingPage />;
-    return (
+    return (             
         
         <div style={{ position: "relative", padding: "2rem" }}>
             <ExitButton />
