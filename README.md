@@ -73,6 +73,22 @@ To stop and wipe all data:
 docker compose down -v
 ```
 
+#### Inspecting the Database
+
+To open a `psql` shell inside the running container:
+
+```bash
+docker exec -it vibe-match-engine-db-1 psql -U postgres -d vibematch
+```
+
+Once inside, use these commands:
+
+| Command | Description |
+|---|---|
+| `\dt` | List all tables |
+| `\d table_name` | Show a table's structure |
+| `\q` | Quit |
+
 ### 6. Run the Application
 
 Use the Maven wrapper:
