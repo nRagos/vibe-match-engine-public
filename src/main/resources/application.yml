@@ -12,9 +12,16 @@ spring:
 server:
   port: 8080
 
+gemini:
+  api-key: ${GEMINI_API_KEY:}
+  model: gemini-2.5-flash
+  max-frames-per-request: 8
+
 hume:
   api-key: ${HUME_API_KEY}
   base-url: https://api.hume.ai
-  job-timeout-seconds: 300                                      # 5 minutes max wait when polling
-  initial-poll-interval-ms: 2000                                # 2s initial, doubles up to 30s cap
-  callback-url: null                                            # optional: our public webhook endpoint
+  job-timeout-seconds: 300 # 5 minutes max wait when polling
+  initial-poll-interval-ms: 2000 # 2s initial, doubles up to 30s cap
+  callback-url:
+    null # optional: our public webhook endpoint
+    # optional: our public webhook endpoint
