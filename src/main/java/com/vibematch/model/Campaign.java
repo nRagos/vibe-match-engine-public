@@ -40,6 +40,10 @@ import com.vibematch.model.enums.CampaignStatus;
  * lifecycle from initial submission through to archiving, with state transitions 
  * managed by dedicated methods on this class.
  * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-06
  */
 @Entity
 @Table(name = "campaigns")

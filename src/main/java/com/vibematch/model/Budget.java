@@ -19,6 +19,10 @@ import java.util.Locale;
  * Budget is embedded directly within the Campaign entity and does not have its own table.
  * It encapsulates the budget amount and the currency in which it is expressed.
  * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-05
  */
 @Embeddable
 @Getter

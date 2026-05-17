@@ -21,6 +21,10 @@ import lombok.Setter;
  * and interests of the intended audience for a campaign. This object is embedded 
  * directly within the Campaign entity and does not have its own table.
  * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-05
  */
 @Embeddable
 @Getter

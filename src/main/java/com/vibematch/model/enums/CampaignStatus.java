@@ -11,6 +11,10 @@ import lombok.Getter;
  * defined order, managed by methods on the Campaign class. State transitions are not set
  * directly on this enum.
  * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-05
  */
 @Getter
 public enum CampaignStatus {
