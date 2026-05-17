@@ -1,4 +1,4 @@
-package com.vibematch.service;
+package com.vibematch.service.hume;
 
 import com.vibematch.config.HumeApiProperties;
 import com.vibematch.dto.hume.*;
@@ -19,8 +19,8 @@ import java.util.Objects;
  * Service class responsible for interacting with Hume's API to extract emotions from video files.
  * This class provides methods to submit a video file for processing, poll for job completion, and retrieve the resulting predictions.
  * It uses Spring's RestClient to make HTTP requests to Hume's API and handles the necessary data transformations.
- * The service is designed to be used within the VibeMatch application to analyze user-uploaded videos and extract emotional insights.
- * 
+ * The service is designed to be used within the VibeMatch application to analyse user-uploaded videos and extract emotional insights.
+ *
  * @author Karabo Motsileng
  * @version 1.0
  * @since 2026-05-16

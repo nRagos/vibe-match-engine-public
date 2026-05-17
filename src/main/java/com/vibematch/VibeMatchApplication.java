@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Profile;
 
 import com.vibematch.config.HumeApiProperties;
 import com.vibematch.dto.hume.HumePredictionResult;
-import com.vibematch.service.HumeEmotionExtractionService;
+import com.vibematch.service.hume.HumeEmotionExtractionService;
 
 import java.nio.file.Path;
 

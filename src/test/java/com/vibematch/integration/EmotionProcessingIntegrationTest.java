@@ -1,8 +1,8 @@
 package com.vibematch.integration;
 
 import com.vibematch.dto.hume.HumePredictionResult;
-import com.vibematch.service.EmotionProcessingService;
-import com.vibematch.service.HumeEmotionExtractionService;
+import com.vibematch.service.hume.EmotionProcessingService;
+import com.vibematch.service.hume.HumeEmotionExtractionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

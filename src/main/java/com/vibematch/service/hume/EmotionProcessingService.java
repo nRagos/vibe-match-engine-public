@@ -1,4 +1,4 @@
-package com.vibematch.service;
+package com.vibematch.service.hume;
 
 import com.vibematch.dto.hume.HumePredictionResult;
 import com.vibematch.dto.hume.HumePredictionResult.*;
@@ -11,11 +11,13 @@ import java.util.stream.Collectors;
 
 /**
  * Service responsible for processing raw emotion prediction results from Hume's API.
+ * <p>
  * It provides functionality to flatten and average emotion scores across all frames and models,
  * resulting in a single emotion profile that represents the overall emotional content of the analyzed media.
  * This service abstracts away the complexity of dealing with multiple models and frames, allowing other
  * components to work with a simplified emotion profile.
- * 
+ * </p>
+ *
  * @author Karabo Motsileng
  * @version 1.0
  * @since 2026-05-16

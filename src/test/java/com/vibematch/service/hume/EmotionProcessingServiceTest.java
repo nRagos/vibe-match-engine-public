@@ -1,4 +1,4 @@
-package com.vibematch.service;
+package com.vibematch.service.hume;
 
 import com.vibematch.dto.hume.HumePredictionResult;
 import com.vibematch.dto.hume.HumePredictionResult.*;
