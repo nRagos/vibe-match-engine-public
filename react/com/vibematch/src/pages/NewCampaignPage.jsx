@@ -1,0 +1,53 @@
+﻿import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ExitButton } from "../components/screen elements/Exit";
+import StepOne from "./StepOne";
+import StepTwo from "./StepTwo";
+import { submitCampaign } from "../controllers/campaignController";
+
+export default function NewCampaignPage() {
+    const navigate = useNavigate();
+
+    const [step, setStep] = useState(1);
+    const [formData, setFormData] = useState({
+        // Step 1: Campaign Details
+        campaignName: '',
+        brand: '',
+        description: '',
+        launchDate: '',
+        // budget removed from the campaign builder
+        // budget: '',
+        region: '',
+        followerRange: [0, 1000000], // minmax for the slider
+        platforms: [],
+        // Step 2: Creator Criteria
+        excitement: 0,
+        serenity: 0,
+        empowerment: 0,
+        playfulness: 0,
+        warmth: 0,
+        joy: 0,
+        anger: 0,
+        sadness: 0,
+        intensity: 0,
+        edginess: 0,
+        inspiration: 0,
+        seriousness: 0,
+    });
+
+    async function handleSubmit() {
+        await submitCampaign(formData);
+        navigate("/contentupload"); // ITERATION 1 - will nav to campaign overview in future
+    }
+
+    return (
+        <div style={{ position: "relative", padding: "2rem" }}>
+            <ExitButton />
+            {step === 1
+                ? <StepOne formData={formData} setFormData={setFormData} onNext={() => setStep(2)} />
+                : <StepTwo formData={formData} setFormData={setFormData} onSubmit={handleSubmit} onBack={() => setStep(1)} />
+            }
+        </div>
+    );
+}
+
