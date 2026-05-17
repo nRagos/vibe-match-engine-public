@@ -14,7 +14,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Facade for emotional profile workflows used by future controllers or ingestion jobs.
+ * Facade for emotional profile workflows used by future controllers or
+ * ingestion jobs.
  */
 @Service
 public class EmotionalProfileHandler {
@@ -25,13 +26,11 @@ public class EmotionalProfileHandler {
     @Autowired
     public EmotionalProfileHandler(
             CreatorEmotionalProfileUpdater updater,
-            GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper
-    ) {
+            GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper) {
         this.updater = Objects.requireNonNull(updater, "updater must not be null");
         this.geminiEmotionAnalysisMapper = Objects.requireNonNull(
                 geminiEmotionAnalysisMapper,
-                "geminiEmotionAnalysisMapper must not be null"
-        );
+                "geminiEmotionAnalysisMapper must not be null");
     }
 
     public EmotionalProfileHandler(CreatorEmotionalProfileUpdater updater) {
@@ -40,32 +39,28 @@ public class EmotionalProfileHandler {
 
     public EmotionalProfile handleCreatorContentUploadAnalysis(
             Creator creator,
-            Collection<ContentEmotionOutput> emotionOutputs
-    ) {
+            Collection<ContentEmotionOutput> emotionOutputs) {
         return updater.updateCreatorEmotionalProfile(creator, emotionOutputs);
     }
 
     public EmotionalProfile handleCreatorProfileUpdate(
             Creator creator,
-            Collection<ContentEmotionOutput> emotionOutputs
-    ) {
+            Collection<ContentEmotionOutput> emotionOutputs) {
         return handleCreatorContentUploadAnalysis(creator, emotionOutputs);
     }
 
     public EmotionalProfile handleGeminiVideoAnalysis(
             Creator creator,
-            VideoEmotionAnalysisResult analysisResult
-    ) {
+            VideoEmotionAnalysisResult analysisResult) {
         return handleGeminiVideoAnalysis(creator, analysisResult, null);
     }
 
     public EmotionalProfile handleGeminiVideoAnalysis(
             Creator creator,
             VideoEmotionAnalysisResult analysisResult,
-            Instant postedAt
-    ) {
-        ContentEmotionOutput visualOutput =
-                geminiEmotionAnalysisMapper.toVisualAnalysisOutput(analysisResult, postedAt);
+            Instant postedAt) {
+        ContentEmotionOutput visualOutput = geminiEmotionAnalysisMapper.toVisualAnalysisOutput(analysisResult,
+                postedAt);
         return handleCreatorContentUploadAnalysis(creator, List.of(visualOutput));
     }
 }

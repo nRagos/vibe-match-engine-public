@@ -1,20 +1,117 @@
 package com.vibematch.repository;
 
-import java.util.UUID;
-
+import com.vibematch.model.Campaign;
+import com.vibematch.model.enums.CampaignStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import com.vibematch.model.Campaign;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Data access layer for {@link Campaign} entities.
+ * Spring Data JPA repository for {@link Campaign} entities.
  * <p>
- * Provides the standard CRUD operations inherited from {@link JpaRepository}
- * (save, findById, findAll, existsById, ...). No custom queries are required
- * by the current campaign-builder API surface.
+ * Provides filtered lookups by brand, status, and creator, as well as a
+ * JOIN FETCH method that loads the full emotional profile graph in a single
+ * query to avoid lazy-loading N+1 problems in the service layer.
  * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-15
  */
 @Repository
 public interface CampaignRepository extends JpaRepository<Campaign, UUID> {
+
+    /**
+     * Returns all campaigns owned by the given brand, ordered from newest to
+     * oldest.
+     *
+     * @param brandId the UUID of the owning brand
+     * @return campaigns belonging to the brand, sorted by {@code createdAt}
+     *         descending
+     */
+    @Query("SELECT c FROM Campaign c WHERE c.brand.id = :brandId ORDER BY c.createdAt DESC")
+    List<Campaign> findByBrandId(@Param("brandId") UUID brandId);
+
+    /**
+     * Returns all campaigns in the given lifecycle status, ordered from newest to
+     * oldest.
+     *
+     * @param status the campaign lifecycle status to filter by
+     * @return campaigns matching the given status, sorted by {@code createdAt}
+     *         descending
+     */
+    @Query("SELECT c FROM Campaign c WHERE c.status = :status ORDER BY c.createdAt DESC")
+    List<Campaign> findByStatus(@Param("status") CampaignStatus status);
+
+    /**
+     * Returns all campaigns owned by the given brand that are in the given
+     * lifecycle status.
+     *
+     * @param brandId the UUID of the owning brand
+     * @param status  the campaign lifecycle status to filter by
+     * @return campaigns matching both the brand and status constraints
+     */
+    @Query("SELECT c FROM Campaign c WHERE c.brand.id = :brandId AND c.status = :status")
+    List<Campaign> findByBrandIdAndStatus(@Param("brandId") UUID brandId,
+            @Param("status") CampaignStatus status);
+
+    /**
+     * Returns all campaigns created by the given user identifier, ordered from
+     * newest to oldest.
+     *
+     * @param createdBy the identifier of the Brand Manager who created the
+     *                  campaigns
+     * @return campaigns created by the specified user, sorted by {@code createdAt}
+     *         descending
+     */
+    @Query("SELECT c FROM Campaign c WHERE c.createdBy = :createdBy ORDER BY c.createdAt DESC")
+    List<Campaign> findByCreatedBy(@Param("createdBy") String createdBy);
+
+    /**
+     * Returns all campaigns that are not in the given status, ordered from newest
+     * to oldest.
+     * <p>
+     * Intended to be called with {@code CampaignStatus.ARCHIVED} so that the
+     * service layer
+     * retrieves only campaigns that are still part of the active lifecycle. The
+     * status value
+     * is passed as a parameter rather than inlined so that Hibernate version
+     * differences
+     * cannot affect enum resolution.
+     * </p>
+     *
+     * @param archivedStatus the status to exclude; callers should pass
+     *                       {@code CampaignStatus.ARCHIVED}
+     * @return campaigns whose status is not equal to {@code archivedStatus}, sorted
+     *         by
+     *         {@code createdAt} descending
+     */
+    @Query("SELECT c FROM Campaign c WHERE c.status <> :archivedStatus ORDER BY c.createdAt DESC")
+    List<Campaign> findActiveCampaigns(@Param("archivedStatus") CampaignStatus archivedStatus);
+
+    /**
+     * Returns a campaign with its {@code targetEmotionalProfile} and the profile's
+     * {@code emotions} vector fully initialised, loaded in a single query.
+     * <p>
+     * Both joins are {@code LEFT JOIN FETCH} because
+     * {@code targetEmotionalProfile.emotions}
+     * is a separate lazy association that must be fetched explicitly; using inner
+     * joins would
+     * risk excluding valid data if any association were null.
+     * </p>
+     *
+     * @param id the UUID of the campaign to load
+     * @return the campaign with its emotional profile graph populated, or empty if
+     *         not found
+     */
+    @Query("SELECT c FROM Campaign c " +
+            "LEFT JOIN FETCH c.targetEmotionalProfile ep " +
+            "LEFT JOIN FETCH ep.emotions " +
+            "WHERE c.id = :id")
+    Optional<Campaign> findByIdWithEmotionalProfile(@Param("id") UUID id);
 }

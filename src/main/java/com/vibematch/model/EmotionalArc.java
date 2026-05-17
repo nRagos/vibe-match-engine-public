@@ -9,7 +9,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
@@ -59,8 +58,8 @@ public class EmotionalArc {
      * opening, middle, or closing emotional movement.
      * </p>
      */
-    @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
-    @JoinColumn(name = "emotional_arc_id")
+    @OneToMany(mappedBy = "arc", cascade = CascadeType.ALL,
+               fetch = FetchType.LAZY, orphanRemoval = true)
     @OrderColumn(name = "segment_order")
     @Builder.Default
     private List<EmotionalArcSegment> segments = new ArrayList<>();
@@ -150,7 +149,7 @@ public class EmotionalArc {
         }
 
         return segments.stream()
-                .mapToDouble(EmotionalArcSegment::calculateIntensity)
+                .mapToDouble(EmotionalArcSegment::getIntensity)
                 .average()
                 .orElse(0.0);
     }
@@ -171,8 +170,8 @@ public class EmotionalArc {
             return ArcShape.STABLE;
         }
 
-        double first = segments.get(0).calculateIntensity();
-        double last = segments.get(segments.size() - 1).calculateIntensity();
+        double first = segments.get(0).getIntensity();
+        double last = segments.get(segments.size() - 1).getIntensity();
 
         if (last > first + 0.15) {
             return ArcShape.RISING;
