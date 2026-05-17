@@ -1,0 +1,42 @@
+package com.vibematch.dto;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/**
+ * Outbound response body for {@code GET /api/v1/campaigns/{id}/creators}.
+ * <p>
+ * Field names match the frontend {@code CreatorProfileDTO}
+ * ({@code react/com/vibematch/src/dto/CreatorProfileDTO.js}). The UI's
+ * {@code getTopVibes()} iterates {@code emotionalProfile} entries, so it is
+ * carried as an open keyed map rather than a fixed-shape object.
+ * </p>
+ */
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class CreatorProfileDTO {
+
+    private String id;
+    private String name;
+    private Integer age;
+    private String gender;
+    private String country;
+    private double vibeMatchScore;
+
+    @Builder.Default
+    private List<CreatorPlatformDTO> platforms = new ArrayList<>();
+
+    @Builder.Default
+    private Map<String, Double> emotionalProfile = new LinkedHashMap<>();
+}

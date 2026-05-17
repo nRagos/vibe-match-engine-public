@@ -25,9 +25,14 @@ public enum ProfileEmotions {
     TRUST,
 
     /**
-     * A forward-looking emotional signal linked to expectation, build-up, or suspense.
+     * A cautious, anxious, threatened, or risk-aware emotional signal.
      */
-    ANTICIPATION,
+    FEAR,
+
+    /**
+     * A startled, amazed, unexpected, or attention-shifting emotional signal.
+     */
+    SURPRISE,
 
     /**
      * A low-energy emotional signal linked to loss, disappointment, or seriousness.
@@ -35,7 +40,17 @@ public enum ProfileEmotions {
     SADNESS,
 
     /**
+     * An aversive emotional signal linked to rejection, distaste, or moral unease.
+     */
+    DISGUST,
+
+    /**
      * A high-intensity negative emotional signal linked to frustration, aggression, or conflict.
      */
-    ANGER
+    ANGER,
+
+    /**
+     * A forward-looking emotional signal linked to expectation, build-up, or suspense.
+     */
+    ANTICIPATION
 }
