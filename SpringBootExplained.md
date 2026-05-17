@@ -142,7 +142,22 @@ Every time a new JPA entity is added or an existing entity is changed, the corre
 
 ---
 
-## 7. Security
+## 7. Running the Application
+
+This project uses the Maven Wrapper, which means you do not need Maven installed globally. All Maven commands are run through `.\mvnw.cmd` in PowerShell instead of `mvn`.
+
+| Instead of | Use |
+|---|---|
+| `mvn spring-boot:run` | `.\mvnw.cmd spring-boot:run` |
+| `mvn clean install` | `.\mvnw.cmd clean install` |
+| `mvn test` | `.\mvnw.cmd test` |
+| `mvn dependency:resolve` | `.\mvnw.cmd dependency:resolve` |
+
+Before running the application, ensure that your `.env` file exists at the project root with the required variables (see `.env.example` for the template), and that the PostgreSQL database is running via Docker Compose (`docker compose up -d`).
+
+---
+
+## 8. Security
 
 Spring Security is included in the project and will be configured to enforce JWT-based authentication. All configuration for this will live in the `config/` package.
 
@@ -154,7 +169,7 @@ The `/actuator/health` endpoint is not a business endpoint. It exists to confirm
 
 ---
 
-## 8. Testing
+## 9. Testing
 
 The test code lives under `src/test/java/com/vibematch/` and is organised into two directories mirroring the main source structure.
 
@@ -174,7 +189,7 @@ Repository tests use `@DataJpaTest`, which loads only the JPA slice of the appli
 
 ---
 
-## 9. Tentative First Areas of Work
+## 10. Tentative First Areas of Work
 
 The following describes, at a conceptual level, the areas the team will need to address first. None of this has been implemented yet. Class names, method signatures, and endpoint paths will be determined during implementation.
 
