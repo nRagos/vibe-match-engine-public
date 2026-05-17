@@ -11,3 +11,7 @@ spring:
     show-sql: false
 server:
   port: 8080
+gemini:
+  api-key: ${GEMINI_API_KEY:}
+  model: gemini-2.5-flash
+  max-frames-per-request: 8

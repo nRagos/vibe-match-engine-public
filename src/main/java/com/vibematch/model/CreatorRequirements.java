@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -112,9 +113,8 @@ public class CreatorRequirements {
      * Evaluates whether a given Creator meets these requirements.
      * <p>
      * Returns true if ALL of the following conditions are met:
-     * - creator.getFollowerCount() >= minFollowerCount
-     * - creator.getEngagementRate() >= minEngagementRate
      * - creator has at least one SocialMediaAccount on a platform in requiredPlatforms
+     * - that account meets minFollowerCount and minEngagementRate
      * - creator's content categories overlap with contentCategories
      * - creator's content is available in at least one required language
      * </p>
@@ -127,32 +127,29 @@ public class CreatorRequirements {
             return false;
         }
 
-        // Check follower count
-        if (creator.getFollowerCount() < minFollowerCount) {
-            return false;
-        }
+        List<SocialMediaAccount> accounts = creator.getSocialMediaAccounts() == null
+                ? List.of()
+                : creator.getSocialMediaAccounts();
 
-        // Check engagement rate
-        if (creator.getEngagementRate().compareTo(minEngagementRate) < 0) {
-            return false;
-        }
-
-        // Check required platforms
-        boolean hasPlatform = creator.getSocialMediaAccounts().stream()
-                .anyMatch(account -> requiredPlatforms.contains(account.getPlatform()));
-        if (!hasPlatform) {
+        boolean hasQualifiedPlatformAccount = accounts.stream()
+                .anyMatch(account -> requiredPlatforms.contains(account.getPlatform())
+                        && account.getFollowerCount() >= minFollowerCount
+                        && account.getEngagementRate().compareTo(minEngagementRate) >= 0);
+        if (!hasQualifiedPlatformAccount) {
             return false;
         }
 
         // Check content categories overlap
-        boolean hasCategoryOverlap = creator.getContentCategories().stream()
+        boolean hasCategoryOverlap = creator.getContentCategories() != null
+                && creator.getContentCategories().stream()
                 .anyMatch(contentCategories::contains);
         if (!hasCategoryOverlap) {
             return false;
         }
 
         // Check language availability
-        boolean hasLanguage = creator.getLanguages().stream()
+        boolean hasLanguage = creator.getLanguages() != null
+                && creator.getLanguages().stream()
                 .anyMatch(languages::contains);
         if (!hasLanguage) {
             return false;
