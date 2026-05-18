@@ -1,6 +1,199 @@
 # vibe-match-engine
 An advanced AI-driven engine designed to optimise partnerships by measuring qualitative emotional resonance and brand-partner alignment, ensuring authentic and high-performing relationships.
 
+## Running the Project From a ZIP File
+
+Use these steps if someone sent you the whole project as a `.zip` file instead of giving you Git access.
+
+### 1. Install Required Software
+
+Install these first:
+
+- **Java JDK 21 or newer:** https://adoptium.net
+- **Node.js LTS:** https://nodejs.org
+- **Docker Desktop:** https://www.docker.com/products/docker-desktop
+- **Git Bash or another terminal:** optional, but useful on Windows
+
+Optional, depending on what you need to run:
+
+- **Maven:** optional because this project includes the Maven wrapper (`mvnw` / `mvnw.cmd`)
+- **Python 3.11:** only needed if you are running the separate `fastapi-service` (not needed just to test our codebase)
+
+Check that the required tools are installed:
+
+```bash
+java -version
+node -v
+npm -v
+docker -v
+```
+
+### 2. Unzip and Open the Project
+
+Unzip the project somewhere easy to find, then open a terminal in the unzipped project folder.
+
+On Windows, the folder should be the one that contains files like:
+
+```text
+README.md
+pom.xml
+mvnw.cmd
+docker-compose.yml
+react/
+src/
+```
+
+### 3. Create the Environment File
+
+Copy `.env.example` to a new file called `.env` in the project root.
+
+On Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+On macOS/Linux/Git Bash:
+
+```bash
+cp .env.example .env
+```
+
+Then open `.env` and fill in any API keys your feature needs. The database defaults are already set for local Docker:
+
+```env
+DB_URL=jdbc:postgresql://localhost:5432/vibematch
+DB_USER=postgres
+DB_PASS=postgres
+HUME_API_KEY=your_hume_api_key_here
+```
+
+If you do not have the Hume or Gemini API keys, the basic app can still start, but AI/emotion-analysis features that need those keys may fail. (I've included my personal api keys as hardcoded)
+
+### 4. Start the Database
+
+Make sure Docker Desktop is running, then start PostgreSQL from the project root:
+
+```bash
+docker compose up -d
+```
+
+This starts a local PostgreSQL database on port `5432`.
+
+### 5. Run the Spring Boot Backend
+
+Open a terminal in the project root and run:
+
+On Windows:
+
+```cmd
+mvnw.cmd spring-boot:run
+```
+
+On macOS/Linux/Git Bash:
+
+```bash
+./mvnw spring-boot:run
+```
+
+The backend runs at:
+
+```text
+http://localhost:8080
+```
+
+To check it is working, open:
+
+```text
+http://localhost:8080/actuator/health
+```
+
+Expected response:
+
+```json
+{"status":"UP"}
+```
+
+### 6. Run the React Frontend
+
+Open a second terminal and go to the React app folder:
+
+```bash
+cd react/com/vibematch
+```
+
+Install the frontend dependencies:
+
+```bash
+npm install
+```
+
+Start the frontend:
+
+```bash
+npm run dev
+```
+
+Open the URL shown in the terminal. It is usually:
+
+```text
+http://localhost:5173
+```
+
+Keep the database, backend, and frontend terminals running while using the app.
+
+### Optional: Run the FastAPI Separation Service
+
+Only do this if you are working on the separate Python content-separation service.
+
+```bash
+cd fastapi-service
+python -m venv venv
+```
+
+Activate the virtual environment.
+
+On Windows PowerShell:
+
+```powershell
+venv\Scripts\Activate.ps1
+```
+
+On macOS/Linux/Git Bash:
+
+```bash
+source venv/bin/activate
+```
+
+Install dependencies and run the service:
+
+```bash
+pip install -r requirements.txt
+uvicorn main:app --reload
+```
+
+The FastAPI service runs at:
+
+```text
+http://localhost:8000
+```
+
+Its API docs are available at:
+
+```text
+http://localhost:8000/docs
+```
+
+### Optional: Run the Legacy Upload Server
+
+Only use this if you specifically need the older `iteration-1-upload-server`.
+
+```bash
+cd iteration-1-upload-server
+npm install
+node index.js
+```
+
 ## Team Setup Guide
 
 Follow these steps after cloning the repository to get your local environment running.
