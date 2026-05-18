@@ -8,7 +8,7 @@ export default function ContentUploadPage() {
             <ExitButton />
             <h1>Upload Creator Content</h1>
             <Container>
-                <p className="form-label">SELECT FILES TO UPLOAD — VIDEO, AUDIO, OR IMAGE</p>
+                <p className="form-label">SELECT FILES OR FOLDERS TO UPLOAD — VIDEO, AUDIO, OR IMAGE</p>
                 <FileUpload />
             </Container>
         </div>

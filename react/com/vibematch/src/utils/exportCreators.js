@@ -1,4 +1,5 @@
-const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","authenticity","intensity","inspiration","seriousness"];
+// matches the 12 vibe axes from StepTwo of the campaign builder
+const EMOTION_KEYS = ["excitement","serenity","empowerment","playfulness","warmth","joy","anger","sadness","intensity","edginess","inspiration","seriousness"];
 
 function triggerDownload(blob, filename) {
     const url = URL.createObjectURL(blob);
@@ -15,7 +16,7 @@ export function exportAsTxt(creators, campaignName = 'campaign') {
             .map(p => `  - ${p.name} ${p.handle} — ${p.followers.toLocaleString()} followers`)
             .join('\n');
         const emotions = EMOTION_KEYS
-            .map(k => `  ${k.toUpperCase()}: ${c.emotions[k]}`)
+            .map(k => `  ${k.toUpperCase()}: ${c.emotionalProfile[k]}`)
             .join('\n');
         return [
             `CREATOR: ${c.name}`,
@@ -52,7 +53,7 @@ export function exportAsCsv(creators, campaignName = 'campaign') {
             `"${c.country}"`,
             c.vibeMatchScore,
             `"${platforms}"`,
-            ...EMOTION_KEYS.map(k => c.emotions[k]),
+            ...EMOTION_KEYS.map(k => c.emotionalProfile[k]),
         ].join(',');
     });
 
@@ -96,7 +97,7 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
             platforms: c.platforms
                 .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
                 .join(' | '),
-            ...EMOTION_KEYS.reduce((acc, k) => ({ ...acc, [k]: c.emotions[k] }), {}),
+            ...EMOTION_KEYS.reduce((acc, k) => ({ ...acc, [k]: c.emotionalProfile[k] }), {}),
         });
     });
 
