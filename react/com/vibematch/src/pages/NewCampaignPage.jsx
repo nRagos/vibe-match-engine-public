@@ -15,7 +15,7 @@ export default function NewCampaignPage() {
         brand: '',
         description: '',
         launchDate: '',
-        // budget removed from the campaign builder
+        // budget removed 
         // budget: '',
         region: '',
         followerRange: [0, 1000000], // minmax for the slider
@@ -41,7 +41,7 @@ export default function NewCampaignPage() {
     }
 
     return (
-        <div style={{ position: "relative", padding: "2rem" }}>
+        <div style={{ position: "relative", padding: "0.01rem"}}>
             <ExitButton />
             {step === 1
                 ? <StepOne formData={formData} setFormData={setFormData} onNext={() => setStep(2)} />
