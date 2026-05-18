@@ -84,7 +84,21 @@
     font-weight: 700;
 } 
 
+.emotion-colours {
+    --excitement: #fcf8b1;
+    --serenity: #a6dffd;
+    --empowerment: #feb7b7;
+    --playfulness: #bcffae;
+    --warmth: #ffd3b6;
+    --joy: #fbeaa8;
+    --anger: #ffc2c2;
+    --sadness: #9daefa;
+    --intensity: #dfb5ff;
+    --edginess: #d7b0b0;
+    --inspiration: #fdb3fd;
+    --seriousness: #a9a9fd;
 
+}
 
 
 /*@media (prefers-color-scheme: dark) {
@@ -283,11 +297,12 @@ code {
     border: 1.5px solid #1F2330;
 }
 
-/* the yellow filled section between the two handles */
+/* the filled section between the two handles — defaults to yellow,
+   StepTwo vibe rows override --slider-colour with the emotion's colour */
 .slider-range {
     position: absolute;
     height: 100%;
-    background-color: #F4B628;
+    background-color: var(--slider-colour, #F4B628);
     border-radius: 999px;
 }
 

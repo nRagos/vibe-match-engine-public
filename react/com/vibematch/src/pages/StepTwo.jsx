@@ -52,8 +52,8 @@ But they cant be within a 20 point range- its the same as having no preference? 
     }
 
     return (
-        <div>
-            <p className="form-label">STEP 2 OF 2 — VIBE</p>
+        <div className="emotion-colours">
+            {/* <p className="form-label">STEP 2 OF 2 — VIBE</p> */}
             <h1>Dial in the feeling.</h1>
 
             <Container>
@@ -61,7 +61,7 @@ But they cant be within a 20 point range- its the same as having no preference? 
 
                 {/* one row per vibe axis — single handle slider from 0 to 100 */}
                 {SLIDERS.map(({ key, label }) => (
-                    <div key={key} className="vibe-slider-row">
+                    <div key={key} className="vibe-slider-row" style={{ "--slider-colour": `var(--${key})` }}>
                         <span className="vibe-slider-label">{label}</span>
                         <Slider
                             min={0}
@@ -73,7 +73,7 @@ But they cant be within a 20 point range- its the same as having no preference? 
                     </div>
                 ))}
 
-                <hr className="vibe-divider" />
+                {/* <hr className="vibe-divider" /> */}
 
                 {/* shows validation error if something is wrong */}
                 {error && <p style={{ color: "red", fontFamily: "var(--custom-badge)", fontSize: "12px" }}>{error}</p>}
