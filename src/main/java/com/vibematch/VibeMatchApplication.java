@@ -19,7 +19,6 @@ import java.nio.file.Path;
 @EnableConfigurationProperties(HumeApiProperties.class)
 public class VibeMatchApplication {
     public static void main(String[] args) {
-        loadDotenv();
         SpringApplication.run(VibeMatchApplication.class, args);
     }
 
