@@ -47,10 +47,10 @@ class EmotionProcessingIntegrationTest {
     void fullPipeline_realVideo_producesValidEmotionProfile() {
 
         System.out.println("\n" + "=".repeat(60));
-        System.out.println("  STAGE 1 — Submitting video to Hume");
+        System.out.println("  STAGE 1 - Submitting video to Hume");
         System.out.println("=".repeat(60));
         System.out.println("  File : " + TEST_VIDEO.toAbsolutePath());
-        System.out.println("  This will take 1–3 minutes. Watch for state updates below.");
+        System.out.println("  This will take 1-3 minutes. Watch for state updates below.");
         System.out.println();
 
         // ── STAGE 1: Send the video to Hume and get raw predictions ─────
@@ -72,7 +72,7 @@ class EmotionProcessingIntegrationTest {
         // ── STAGE 2: Run the real EmotionProcessingService ───────────────
 
         System.out.println("\n" + "=".repeat(60));
-        System.out.println("  STAGE 2 — Processing raw predictions into emotion profile");
+        System.out.println("  STAGE 2 - Processing raw predictions into emotion profile");
         System.out.println("=".repeat(60) + "\n");
 
         Map<String, Double> emotionProfile =

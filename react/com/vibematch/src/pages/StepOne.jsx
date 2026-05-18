@@ -5,7 +5,7 @@ import PillButton from "../components/screen elements/PillButton";
 import Slider from "../components/screen elements/Slider";
 import { useNavigate } from "react-router-dom";
 
-const PLATFORMS = ["Instagram", "TikTok", "YouTube", "Twitch", "Substack", "Pinterest"];
+const PLATFORMS = ["Instagram", "TikTok", "YouTube"];//, "Twitch", "Substack", "Pinterest"];
 
 export default function StepOne({ formData, setFormData, onNext }) {
     const navigate = useNavigate();
@@ -69,9 +69,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                     <TextBox label="Launch Date" name="launchDate" value={formData.launchDate} onChange={handleChange} type="date" />
                     {/* <TextBox label="Budget (R)" name="budget" value={formData.budget} onChange={handleChange} placeholder="T.B.A" type="number" /> */}
                     <TextBox label="Region" name="region" value={formData.region} onChange={handleChange} placeholder="Global" />
-                </div>
-
-                {/* platform pill toggles */}
+                    {/* platform pill toggles */}
                 <div>
                     <label className="form-label">Channels</label>
                     <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.4rem" }}>
@@ -81,7 +79,11 @@ export default function StepOne({ formData, setFormData, onNext }) {
                             </PillButton>
                         ))}
                     </div>
+                    
                 </div>
+                </div>
+
+                
 
                 {/* dual handle slider for follower count range holy moly*/}
                 <Slider

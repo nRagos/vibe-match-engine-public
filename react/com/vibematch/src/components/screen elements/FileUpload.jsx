@@ -1,6 +1,6 @@
 import axios from 'axios';
-import { FileAudio, FileIcon, FileImage, FileText, FileVideo, Plus, Trash2, Upload, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { FileAudio, FileIcon, FileImage, FileText, FileVideo, FolderPlus, Plus, Trash2, Upload, X } from 'lucide-react';
+import { useState } from 'react';
 
 // TODO: update this to the Spring Boot endpoint when the content upload controller is built
 // iteration 1: points to the local Express upload server, not Spring Boot
@@ -18,13 +18,21 @@ export function FileUpload({ creatorId = "" }) {
     const [creatorCsv, setCreatorCsv] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [errors, setErrors] = useState([]);
-    const inputRef = useRef(null);
 
+    // Shared handler for both the file picker and the folder picker.
+    // Folder picks arrive as a flat file list where each file carries a
+    // webkitRelativePath like "MyFolder/sub/clip.mp4".
     function handleFileSelect(e) {
-        if (!e.target.files?.length) return;
+        const picked = e.target.files;
+        if (!picked?.length) return;
 
         const rejected = [];
-        const accepted = [];
+        const candidates = [];
+
+        Array.from(picked).forEach((file) => {
+            // webkitRelativePath is set for folder picks, empty for plain file picks
+            const path = file.webkitRelativePath || file.name;
+            const folder = file.webkitRelativePath ? file.webkitRelativePath.split('/')[0] : null;
 
         Array.from(e.target.files).forEach((file) => {
             if (isCsvFile(file)) {
@@ -36,7 +44,7 @@ export function FileUpload({ creatorId = "" }) {
             } else if (!isAllowedContentType(file)) {
                 rejected.push(`${file.name} — unsupported file type (${file.type || 'unknown'})`);
             } else if (file.size > MAX_FILE_SIZE) {
-                rejected.push(`${file.name} — exceeds 100 MB limit (${formatFileSize(file.size)})`);
+                rejected.push(`${path} — exceeds 100 MB limit (${formatFileSize(file.size)})`);
             } else {
                 accepted.push({
                     kind: 'content',
@@ -56,7 +64,8 @@ export function FileUpload({ creatorId = "" }) {
         const acceptedContent = accepted.filter((item) => item.kind === 'content');
         if (acceptedContent.length) setFiles((prev) => [...prev, ...acceptedContent]);
 
-        if (inputRef.current) inputRef.current.value = '';
+        // reset so picking the same file/folder again still fires onChange
+        e.target.value = '';
     }
 
     async function handleUpload() {
@@ -124,10 +133,13 @@ export function FileUpload({ creatorId = "" }) {
         setErrors([]);
     }
 
+    // distinct top-level folders currently staged
+    const folderCount = new Set(files.map((f) => f.folder).filter(Boolean)).size;
+
     return (
         <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
 
-            {/* file picker + action buttons */}
+            {/* file picker + folder picker + action buttons */}
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                 <>
                     <input
@@ -221,6 +233,7 @@ function FileItem({ file, onRemove, uploading }) {
                     <div style={{ textAlign: "left" }}>
                         <p style={{ fontFamily: "var(--custom-body)", fontWeight: "600", color: "#1F2330", margin: 0 }}>{file.file.name}</p>
                         <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#888", margin: 0 }}>
+                            {file.folder && `${file.folder} • `}
                             {formatFileSize(file.file.size)} • {file.file.type || 'Unknown type'}
                         </p>
                     </div>
