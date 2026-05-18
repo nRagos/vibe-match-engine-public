@@ -13,6 +13,8 @@ import com.vibematch.config.HumeApiProperties;
 import com.vibematch.dto.hume.HumePredictionResult;
 import com.vibematch.service.hume.HumeEmotionExtractionService;
 
+import io.github.cdimascio.dotenv.Dotenv;
+
 import java.nio.file.Path;
 
 @SpringBootApplication
@@ -20,6 +22,18 @@ import java.nio.file.Path;
 public class VibeMatchApplication {
     public static void main(String[] args) {
         SpringApplication.run(VibeMatchApplication.class, args);
+    }
+
+    private static void loadDotenv() {
+        Dotenv dotenv = Dotenv.configure()
+                .ignoreIfMissing()
+                .load();
+
+        dotenv.entries().forEach(entry -> {
+            if (System.getProperty(entry.getKey()) == null && System.getenv(entry.getKey()) == null) {
+                System.setProperty(entry.getKey(), entry.getValue());
+            }
+        });
     }
 
     // TEMPORARY — remove after smoke test passes
