@@ -6,9 +6,27 @@ import org.springframework.stereotype.Service;
 import java.util.EnumMap;
 import java.util.Map;
 
+/**
+ * Maps Hume's fine-grained emotion labels onto VibeMatch's Plutchik emotion axes.
+ * <p>
+ * Hume returns a broader emotion vocabulary than the matching engine uses. This
+ * mapper groups related Hume labels and averages the available scores into the
+ * eight {@link ProfileEmotions} used by creator and campaign emotional profiles.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-18
+ */
 @Service
 public class HumeEmotionAnalysisMapper {
 
+    /**
+     * Converts raw Hume emotion-name scores to Plutchik-axis scores.
+     *
+     * @param humeScores map keyed by Hume emotion label
+     * @return a complete map containing all ProfileEmotions values
+     */
     public Map<ProfileEmotions, Double> toPlutchikScores(Map<String, Double> humeScores) {
         EnumMap<ProfileEmotions, Double> mapped = new EnumMap<>(ProfileEmotions.class);
         for (ProfileEmotions emotion : ProfileEmotions.values()) {
@@ -35,6 +53,9 @@ public class HumeEmotionAnalysisMapper {
         return mapped;
     }
 
+    /**
+     * Averages the available Hume source scores for one target Plutchik emotion.
+     */
     private void putAverage(
             EnumMap<ProfileEmotions, Double> mapped,
             ProfileEmotions target,

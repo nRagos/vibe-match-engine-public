@@ -21,14 +21,12 @@ import com.vibematch.dto.CreatorProfileDTO;
 import com.vibematch.dto.EmotionalProfileDTO;
 import com.vibematch.model.Brand;
 import com.vibematch.model.Campaign;
-import com.vibematch.model.EmotionVector;
 import com.vibematch.model.EmotionalProfile;
 import com.vibematch.model.PlatformRequirement;
 import com.vibematch.model.SocialMediaAccount;
 import com.vibematch.model.VibeMatchScore;
 import com.vibematch.model.enums.CampaignStatus;
 import com.vibematch.model.enums.Platform;
-import com.vibematch.model.enums.ProfileEmotions;
 import com.vibematch.repository.BrandRepository;
 import com.vibematch.repository.CampaignRepository;
 import com.vibematch.repository.CreatorRepository;
@@ -46,8 +44,9 @@ import com.vibematch.service.support.EmotionTheoryMapper;
  *   <li>Fields the UI does not collect ({@code objective}, {@code proposition},
  *       vibe-match threshold) are filled with documented
  *       placeholder defaults so the entity satisfies its non-null constraints.</li>
- *   <li>The UI's twelve "vibe" axes are mapped onto the eight Plutchik emotions of
- *       {@link ProfileEmotions}; axes with no Plutchik equivalent are dropped.</li>
+ *   <li>The UI's twelve "vibe" axes are mapped onto the eight Plutchik emotions
+ *       for matching, while the exact original slider values are preserved for
+ *       campaign display.</li>
  *   <li>Builder platform selections are expanded into per-platform requirements that
  *       share the same follower threshold until the UI captures platform-specific
  *       constraints.</li>
@@ -182,6 +181,7 @@ public class CampaignService {
                 .startDate(parseDate(request.getLaunchDate()))
                 .build();
 
+        applyOriginalCampaignVibes(campaign, request.getEmotionalProfile());
         campaign.setPlatformRequirements(buildPlatformRequirements(request, campaign));
         return campaign;
     }
@@ -244,6 +244,22 @@ public class CampaignService {
                 .build();
     }
 
+    private void applyOriginalCampaignVibes(Campaign campaign, EmotionalProfileDTO vibe) {
+        EmotionalProfileDTO safeVibe = vibe == null ? new EmotionalProfileDTO() : vibe;
+        campaign.setTargetExcitement(clampUiPercent(safeVibe.getExcitement()));
+        campaign.setTargetSerenity(clampUiPercent(safeVibe.getSerenity()));
+        campaign.setTargetEmpowerment(clampUiPercent(safeVibe.getEmpowerment()));
+        campaign.setTargetPlayfulness(clampUiPercent(safeVibe.getPlayfulness()));
+        campaign.setTargetWarmth(clampUiPercent(safeVibe.getWarmth()));
+        campaign.setTargetJoy(clampUiPercent(safeVibe.getJoy()));
+        campaign.setTargetAnger(clampUiPercent(safeVibe.getAnger()));
+        campaign.setTargetSadness(clampUiPercent(safeVibe.getSadness()));
+        campaign.setTargetIntensity(clampUiPercent(safeVibe.getIntensity()));
+        campaign.setTargetEdginess(clampUiPercent(safeVibe.getEdginess()));
+        campaign.setTargetInspiration(clampUiPercent(safeVibe.getInspiration()));
+        campaign.setTargetSeriousness(clampUiPercent(safeVibe.getSeriousness()));
+    }
+
     // --- entity -> DTO -------------------------------------------------------
 
     private CampaignResponseDTO toResponse(Campaign campaign) {
@@ -276,15 +292,53 @@ public class CampaignService {
                         : Math.toIntExact(vibeMatchScoreRepository.countByCampaignIdAndMeetsThresholdTrue(campaign.getId())))
                 .followerMin(followerMin)
                 .followerMax(campaign.getFollowerMax() != null ? campaign.getFollowerMax() : DEFAULT_FOLLOWER_MAX)
-                .emotionalProfile(toEmotionalProfileDTO(campaign.getTargetEmotionalProfile()))
+                .emotionalProfile(toEmotionalProfileDTO(campaign))
                 .build();
     }
 
-    private EmotionalProfileDTO toEmotionalProfileDTO(EmotionalProfile profile) {
+    private EmotionalProfileDTO toEmotionalProfileDTO(Campaign campaign) {
+        EmotionalProfileDTO original = toOriginalCampaignVibes(campaign);
+        if (original != null) {
+            return original;
+        }
+
+        EmotionalProfile profile = campaign.getTargetEmotionalProfile();
         if (profile == null || profile.getEmotions() == null) {
             return new EmotionalProfileDTO();
         }
         return EmotionTheoryMapper.plutchikToCampaignVibes(profile.getEmotions());
+    }
+
+    private EmotionalProfileDTO toOriginalCampaignVibes(Campaign campaign) {
+        if (campaign.getTargetExcitement() == null
+                && campaign.getTargetSerenity() == null
+                && campaign.getTargetEmpowerment() == null
+                && campaign.getTargetPlayfulness() == null
+                && campaign.getTargetWarmth() == null
+                && campaign.getTargetJoy() == null
+                && campaign.getTargetAnger() == null
+                && campaign.getTargetSadness() == null
+                && campaign.getTargetIntensity() == null
+                && campaign.getTargetEdginess() == null
+                && campaign.getTargetInspiration() == null
+                && campaign.getTargetSeriousness() == null) {
+            return null;
+        }
+
+        return EmotionalProfileDTO.builder()
+                .excitement(valueOrZero(campaign.getTargetExcitement()))
+                .serenity(valueOrZero(campaign.getTargetSerenity()))
+                .empowerment(valueOrZero(campaign.getTargetEmpowerment()))
+                .playfulness(valueOrZero(campaign.getTargetPlayfulness()))
+                .warmth(valueOrZero(campaign.getTargetWarmth()))
+                .joy(valueOrZero(campaign.getTargetJoy()))
+                .anger(valueOrZero(campaign.getTargetAnger()))
+                .sadness(valueOrZero(campaign.getTargetSadness()))
+                .intensity(valueOrZero(campaign.getTargetIntensity()))
+                .edginess(valueOrZero(campaign.getTargetEdginess()))
+                .inspiration(valueOrZero(campaign.getTargetInspiration()))
+                .seriousness(valueOrZero(campaign.getTargetSeriousness()))
+                .build();
     }
 
     private CreatorProfileDTO toCreatorProfileDTO(VibeMatchScore score) {
@@ -345,6 +399,17 @@ public class CampaignService {
             return null;
         }
         return LocalDate.parse(value);
+    }
+
+    private static double clampUiPercent(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            return 0.0;
+        }
+        return Math.max(0.0, Math.min(100.0, value));
+    }
+
+    private static double valueOrZero(Double value) {
+        return value == null ? 0.0 : value;
     }
 
 }

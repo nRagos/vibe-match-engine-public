@@ -3,6 +3,8 @@ import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
 import { clampPercent, formatScore, formatPercent } from "../utils/formatters";
 
+const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
+
 export default function CreatorProfilePage() {
     const location = useLocation();
     const { creator, campaign } = location.state ?? {};
@@ -16,11 +18,12 @@ export default function CreatorProfilePage() {
         );
     }
 
-    const emotionEntries = Object.entries(creator.emotionalProfile ?? {})
-        .filter(([, value]) => value > 0)
+    const emotionEntries = EMOTION_KEYS
+        .map((key) => [key, creator.emotionalProfile?.[key] ?? 0])
         .sort(([, a], [, b]) => b - a);
 
     const topVibes = emotionEntries
+        .filter(([, value]) => value > 0)
         .slice(0, 3)
         .map(([key]) => key.toUpperCase());
 

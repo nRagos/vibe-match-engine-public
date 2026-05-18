@@ -140,22 +140,37 @@ public class Creator {
     @Builder.Default
     private List<String> contentCategories = new ArrayList<>();
 
+    /**
+     * Languages the creator commonly uses in content or captions.
+     */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "creator_languages", joinColumns = @JoinColumn(name = "creator_id"))
     @Column(name = "language")
     @Builder.Default
     private List<String> languages = new ArrayList<>();
 
+    /**
+     * Lower bound of the creator's typical audience age range.
+     */
     private Integer audienceMinAge;
 
+    /**
+     * Upper bound of the creator's typical audience age range.
+     */
     private Integer audienceMaxAge;
 
+    /**
+     * Primary locations represented in the creator's audience.
+     */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "creator_audience_locations", joinColumns = @JoinColumn(name = "creator_id"))
     @Column(name = "location")
     @Builder.Default
     private List<String> audienceLocations = new ArrayList<>();
 
+    /**
+     * Interests inferred or supplied for the creator's audience.
+     */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "creator_audience_interests", joinColumns = @JoinColumn(name = "creator_id"))
     @Column(name = "interest")

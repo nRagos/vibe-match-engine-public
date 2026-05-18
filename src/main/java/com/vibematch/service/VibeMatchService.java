@@ -12,16 +12,47 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.*;
 
+/**
+ * Service responsible for calculating and persisting creator-to-campaign match scores.
+ * <p>
+ * The current scoring model combines emotional alignment, content category overlap,
+ * and platform compatibility into one weighted score. The resulting
+ * {@link VibeMatchScore} is stored as the canonical score for the creator/campaign
+ * pair and is updated on recalculation.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-18
+ */
 @Service
 @RequiredArgsConstructor
 public class VibeMatchService {
 
+    /** Weight assigned to cosine similarity between Plutchik emotion vectors. */
     private static final double WEIGHT_EMOTIONAL = 0.60;
+
+    /** Weight assigned to overlap between creator and campaign content categories. */
     private static final double WEIGHT_CATEGORY = 0.25;
+
+    /** Weight assigned to platform requirement compatibility. */
     private static final double WEIGHT_PLATFORM = 0.15;
 
     private final VibeMatchScoreRepository vibeMatchScoreRepository;
 
+    /**
+     * Calculates, stores, and returns the current score for a creator/campaign pair.
+     * <p>
+     * If both entities already have identifiers and a score exists for that pair,
+     * the existing row is updated. Otherwise a new score is created. This preserves
+     * the uniqueness contract enforced by {@code uq_score_creator_campaign}.
+     * </p>
+     *
+     * @param creator the creator being scored
+     * @param campaign the campaign the creator is being scored against
+     * @return the persisted VibeMatchScore
+     * @throws NullPointerException if either argument is null
+     */
     @Transactional
     @SuppressWarnings("null") // for Objects.requireNonNull after save
     public VibeMatchScore calculateAndSave(Creator creator, Campaign campaign) {
@@ -56,8 +87,9 @@ public class VibeMatchService {
                 "Repository save returned null for VibeMatchScore");
     }
 
-    // --- Component calculators ---
-
+    /**
+     * Calculates emotional alignment using cosine similarity over Plutchik axes.
+     */
     private double calculateEmotionalAlignment(Creator creator, Campaign campaign) {
         EmotionalProfile creatorProfile = creator.getEmotionalProfile();
         EmotionalProfile campaignProfile = campaign.getTargetEmotionalProfile();
@@ -84,6 +116,10 @@ public class VibeMatchService {
         return dot / (Math.sqrt(creatorMag) * Math.sqrt(campaignMag));
     }
 
+    /**
+     * Calculates category overlap using Jaccard similarity.
+     * Campaigns without category restrictions are treated as a perfect category match.
+     */
     private double calculateCategoryOverlap(Creator creator, Campaign campaign) {
         Set<String> creatorCats = new HashSet<>(safeList(creator.getContentCategories()));
         Set<String> campaignCats = new HashSet<>(safeList(campaign.getContentCategories()));
@@ -100,6 +136,9 @@ public class VibeMatchService {
         return union.isEmpty() ? 0.0 : (double) intersection.size() / union.size();
     }
 
+    /**
+     * Calculates the fraction of campaign platform requirements satisfied by the creator.
+     */
     private double calculatePlatformCompatibility(Creator creator, Campaign campaign) {
         List<PlatformRequirement> requirements = safeList(campaign.getPlatformRequirements());
         if (requirements.isEmpty())
@@ -112,12 +151,16 @@ public class VibeMatchService {
         return (double) met / requirements.size();
     }
 
-    // --- Utility ---
-
+    /**
+     * Converts a double score to the database scale used by persisted scores.
+     */
     private BigDecimal toBigDecimal(double value) {
         return BigDecimal.valueOf(value).setScale(4, RoundingMode.HALF_UP);
     }
 
+    /**
+     * Returns an existing score only when both aggregate roots have persisted IDs.
+     */
     private Optional<VibeMatchScore> findExistingScore(Creator creator, Campaign campaign) {
         if (creator.getId() == null || campaign.getId() == null) {
             return Optional.empty();
@@ -125,6 +168,9 @@ public class VibeMatchService {
         return vibeMatchScoreRepository.findByCreatorIdAndCampaignId(creator.getId(), campaign.getId());
     }
 
+    /**
+     * Treats nullable lists from entities or DTOs as empty lists for scoring.
+     */
     private <T> List<T> safeList(List<T> values) {
         return values == null ? List.of() : values;
     }

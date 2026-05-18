@@ -13,6 +13,19 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 
+/**
+ * REST controller for uploading creator content into the emotion analysis pipeline.
+ * <p>
+ * The endpoint accepts the media file plus either an existing creator identifier or
+ * a creator CSV. Validation here is intentionally thin: request shape errors are
+ * mapped to HTTP 400, while analysis and persistence work is delegated to
+ * {@link ContentUploadService}.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-18
+ */
 @RestController
 @RequestMapping("/api/v1/content")
 @CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
@@ -24,6 +37,14 @@ public class ContentUploadController {
         this.contentUploadService = contentUploadService;
     }
 
+    /**
+     * Uploads one content file and optionally links it to a creator for profile updating.
+     *
+     * @param file image or video file to store and analyse
+     * @param creatorId optional existing creator identifier
+     * @param creatorCsv optional creator CSV used when no existing creator is selected
+     * @return upload and analysis result for the UI
+     */
     @PostMapping("/upload")
     public ContentUploadResponseDTO uploadContent(
             @RequestParam("file") MultipartFile file,

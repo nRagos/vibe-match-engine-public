@@ -24,9 +24,25 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Imports a creator profile from the CSV uploaded alongside content.
+ * <p>
+ * The importer currently reads the first data row only, allowing the content upload
+ * workflow to create or update exactly one creator at a time. Header names are
+ * normalised so the frontend can provide friendly column labels without tightly
+ * coupling to Java field names.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-18
+ */
 @Service
 public class CreatorCsvImportService {
 
+    /**
+     * Parses entries such as "Instagram @handle (12000)" from the Platforms column.
+     */
     private static final Pattern PLATFORM_PATTERN =
             Pattern.compile("(?i)^\\s*(instagram|tiktok|youtube)\\s+(@?[\\w.\\-]+)\\s*(?:\\(([^)]*)\\))?.*$");
 
@@ -36,6 +52,13 @@ public class CreatorCsvImportService {
         this.creatorRepository = creatorRepository;
     }
 
+    /**
+     * Creates or updates a creator from the first row of the supplied CSV.
+     *
+     * @param csvFile multipart CSV file containing a header row and one creator row
+     * @return the persisted creator
+     * @throws IllegalArgumentException if the CSV cannot be read or lacks required data
+     */
     public Creator importCreator(MultipartFile csvFile) {
         if (csvFile == null || csvFile.isEmpty()) {
             throw new IllegalArgumentException("Creator CSV is empty");
@@ -63,6 +86,9 @@ public class CreatorCsvImportService {
         return creatorRepository.save(creator);
     }
 
+    /**
+     * Finds an existing creator by explicit ID first, then by name.
+     */
     private Optional<Creator> resolveCreator(Map<String, String> row, String name) {
         String idValue = value(row, "creatorid", "id");
         if (!idValue.isBlank()) {
@@ -74,6 +100,9 @@ public class CreatorCsvImportService {
                 .flatMap(existing -> creatorRepository.findByIdWithFullGraph(existing.getId()));
     }
 
+    /**
+     * Applies non-platform profile fields when the CSV supplies values for them.
+     */
     private void applyOptionalCreatorFields(Creator creator, Map<String, String> row) {
         setIfPresent(value(row, "bio", "description"), creator::setBio);
         setIfPresent(value(row, "profileimageurl", "imageurl", "avatarurl"), creator::setProfileImageUrl);
@@ -102,6 +131,9 @@ public class CreatorCsvImportService {
         parseInteger(value(row, "audiencemaxage", "maxage")).ifPresent(creator::setAudienceMaxAge);
     }
 
+    /**
+     * Replaces the creator's social accounts when the CSV includes platform entries.
+     */
     private void applyPlatforms(Creator creator, String platformsValue) {
         List<SocialMediaAccount> accounts = parsePlatforms(platformsValue);
         if (accounts.isEmpty()) {
@@ -112,6 +144,9 @@ public class CreatorCsvImportService {
         accounts.forEach(creator::addSocialMediaAccount);
     }
 
+    /**
+     * Converts the pipe-delimited Platforms column into SocialMediaAccount entities.
+     */
     private List<SocialMediaAccount> parsePlatforms(String platformsValue) {
         List<SocialMediaAccount> accounts = new ArrayList<>();
         if (platformsValue == null || platformsValue.isBlank()) {
@@ -144,6 +179,9 @@ public class CreatorCsvImportService {
         return accounts;
     }
 
+    /**
+     * Builds a public account URL from the platform and username where possible.
+     */
     private String accountUrl(String platform, String username) {
         String cleanUsername = username.startsWith("@") ? username.substring(1) : username;
         return switch (platform) {
@@ -154,6 +192,9 @@ public class CreatorCsvImportService {
         };
     }
 
+    /**
+     * Extracts a numeric follower count from freeform platform text.
+     */
     private long parseFollowerCount(String value) {
         if (value == null || value.isBlank()) {
             return 0L;
@@ -162,6 +203,9 @@ public class CreatorCsvImportService {
         return digits.isBlank() ? 0L : Long.parseLong(digits);
     }
 
+    /**
+     * Reads the header row and first creator row into a normalised key/value map.
+     */
     private Map<String, String> firstRow(MultipartFile csvFile) {
         try {
             List<List<String>> rows = parseCsv(new String(csvFile.getBytes(), StandardCharsets.UTF_8));
@@ -183,6 +227,9 @@ public class CreatorCsvImportService {
         }
     }
 
+    /**
+     * Minimal CSV parser that supports quoted values and escaped quotes.
+     */
     private List<List<String>> parseCsv(String csv) {
         List<List<String>> rows = new ArrayList<>();
         List<String> row = new ArrayList<>();
@@ -219,16 +266,25 @@ public class CreatorCsvImportService {
         return rows;
     }
 
+    /**
+     * Adds a row only when at least one cell contains data.
+     */
     private void addNonEmptyRow(List<List<String>> rows, List<String> row) {
         if (row.stream().anyMatch(value -> !value.isBlank())) {
             rows.add(row);
         }
     }
 
+    /**
+     * Normalises CSV headers so labels such as "Creator Name" and "creator_name" match.
+     */
     private String normalizeHeader(String header) {
         return header == null ? "" : header.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
+    /**
+     * Returns the first nonblank value for any accepted header alias.
+     */
     private String value(Map<String, String> row, String... keys) {
         for (String key : keys) {
             String value = row.getOrDefault(key, "");
@@ -239,6 +295,9 @@ public class CreatorCsvImportService {
         return "";
     }
 
+    /**
+     * Splits pipe- or semicolon-delimited values while preserving first-seen casing.
+     */
     private List<String> splitList(String value) {
         if (value == null || value.isBlank()) {
             return List.of();
@@ -254,6 +313,9 @@ public class CreatorCsvImportService {
         return new ArrayList<>(deduped.values());
     }
 
+    /**
+     * Parses an integer from a mostly numeric CSV cell.
+     */
     private Optional<Integer> parseInteger(String value) {
         if (value == null || value.isBlank()) {
             return Optional.empty();
@@ -261,6 +323,9 @@ public class CreatorCsvImportService {
         return Optional.of(Integer.parseInt(value.replaceAll("[^0-9-]", "")));
     }
 
+    /**
+     * Applies a string setter only when the CSV cell is present.
+     */
     private void setIfPresent(String value, java.util.function.Consumer<String> setter) {
         if (value != null && !value.isBlank()) {
             setter.accept(value);

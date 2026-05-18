@@ -13,13 +13,31 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Maps Gemini visual-analysis DTOs into the shared content emotion contract.
+ * <p>
+ * Gemini already returns Plutchik-aligned scores, so this mapper primarily clamps
+ * the values, copies metadata, and packages the result as a
+ * {@link ContentEmotionOutput} for the profile update pipeline.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-18
+ */
 @Service
 public class GeminiEmotionAnalysisMapper {
 
+    /**
+     * Converts a video analysis result using default timestamp and importance values.
+     */
     public ContentEmotionOutput toVisualAnalysisOutput(VideoEmotionAnalysisResult analysisResult) {
         return toVisualAnalysisOutput(analysisResult, null, 1.0);
     }
 
+    /**
+     * Converts a video analysis result with a supplied post timestamp.
+     */
     public ContentEmotionOutput toVisualAnalysisOutput(
             VideoEmotionAnalysisResult analysisResult,
             Instant postedAt
@@ -27,6 +45,9 @@ public class GeminiEmotionAnalysisMapper {
         return toVisualAnalysisOutput(analysisResult, postedAt, 1.0);
     }
 
+    /**
+     * Converts a video analysis result into the shared profile-update input format.
+     */
     public ContentEmotionOutput toVisualAnalysisOutput(
             VideoEmotionAnalysisResult analysisResult,
             Instant postedAt,
@@ -44,10 +65,16 @@ public class GeminiEmotionAnalysisMapper {
         );
     }
 
+    /**
+     * Converts an image analysis result using default timestamp and importance values.
+     */
     public ContentEmotionOutput toVisualAnalysisOutput(ImageEmotionAnalysisResult analysisResult) {
         return toVisualAnalysisOutput(analysisResult, null, 1.0);
     }
 
+    /**
+     * Converts an image analysis result with a supplied post timestamp.
+     */
     public ContentEmotionOutput toVisualAnalysisOutput(
             ImageEmotionAnalysisResult analysisResult,
             Instant postedAt
@@ -55,6 +82,9 @@ public class GeminiEmotionAnalysisMapper {
         return toVisualAnalysisOutput(analysisResult, postedAt, 1.0);
     }
 
+    /**
+     * Converts an image analysis result into the shared profile-update input format.
+     */
     public ContentEmotionOutput toVisualAnalysisOutput(
             ImageEmotionAnalysisResult analysisResult,
             Instant postedAt,
@@ -72,6 +102,9 @@ public class GeminiEmotionAnalysisMapper {
         );
     }
 
+    /**
+     * Converts Plutchik score DTO values into the ProfileEmotions enum map.
+     */
     public Map<ProfileEmotions, Double> toEmotionScores(PlutchikScores scores) {
         PlutchikScores safeScores = scores == null
                 ? new PlutchikScores(0, 0, 0, 0, 0, 0, 0, 0)

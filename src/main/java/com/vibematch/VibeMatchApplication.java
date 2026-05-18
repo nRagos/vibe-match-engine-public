@@ -15,14 +15,35 @@ import com.vibematch.service.hume.HumeEmotionExtractionService;
 
 import java.nio.file.Path;
 
+/**
+ * Spring Boot entry point for the VibeMatch engine.
+ * <p>
+ * The application enables typed configuration for external emotion-analysis clients
+ * and exposes the backend services used by the campaign builder, content upload
+ * flow, and matching engine.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-05
+ */
 @SpringBootApplication
 @EnableConfigurationProperties(HumeApiProperties.class)
 public class VibeMatchApplication {
+    /**
+     * Starts the Spring application context.
+     */
     public static void main(String[] args) {
         SpringApplication.run(VibeMatchApplication.class, args);
     }
 
-    // TEMPORARY — remove after smoke test passes
+    /**
+     * Development-only Hume smoke test that verifies configured API access against a local file.
+     * <p>
+     * This bean is active only under the {@code dev} profile and should be removed once
+     * the manual provider smoke test is no longer needed.
+     * </p>
+     */
     @Bean
     @Profile("dev")
     public CommandLineRunner humeTest(HumeEmotionExtractionService humeService) {

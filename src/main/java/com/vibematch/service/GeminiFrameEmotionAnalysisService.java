@@ -29,6 +29,19 @@ import com.vibematch.service.exception.EmotionAnalysisException;
 import com.vibematch.service.parser.GeminiGenerateContentResponseParser;
 import com.vibematch.service.support.EmotionScoreNormalizer;
 
+/**
+ * Client service for Gemini-based visual emotion analysis.
+ * <p>
+ * This service sends either sampled video frames or a single image to Gemini and
+ * requests structured JSON containing Plutchik emotion scores. Returned scores are
+ * clamped and normalised at the boundary so downstream profile-building code receives
+ * predictable values.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-18
+ */
 @Service
 public class GeminiFrameEmotionAnalysisService {
 
@@ -42,6 +55,9 @@ public class GeminiFrameEmotionAnalysisService {
     private final String model;
     private final int maxFramesPerRequest;
 
+    /**
+     * Response schema passed to Gemini to force structured frame-level emotion output.
+     */
     private static final Map<String, Object> FRAME_RESPONSE_SCHEMA = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -71,6 +87,9 @@ public class GeminiFrameEmotionAnalysisService {
             "required", List.of("frames", "aggregateScores", "warnings")
     );
 
+    /**
+     * Response schema passed to Gemini for single-image emotion analysis.
+     */
     private static final Map<String, Object> IMAGE_RESPONSE_SCHEMA = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -150,6 +169,15 @@ public class GeminiFrameEmotionAnalysisService {
                 .build();
     }
 
+    /**
+     * Analyses all supported frame images in a folder.
+     *
+     * @param contentId identifier for the uploaded content being analysed
+     * @param folderPath directory containing sampled image frames
+     * @param originalFrameStep frame interval used when sampling the original video
+     * @param fps source video frames per second
+     * @return frame-level and aggregate emotion scores
+     */
     public VideoEmotionAnalysisResult analyseFrameFolder(
             UUID contentId,
             Path folderPath,
@@ -159,6 +187,9 @@ public class GeminiFrameEmotionAnalysisService {
         return analyseFrameFolder(contentId, folderPath, originalFrameStep, fps, Integer.MAX_VALUE);
     }
 
+    /**
+     * Analyses supported frame images in a folder, capped at {@code maxFrames}.
+     */
     public VideoEmotionAnalysisResult analyseFrameFolder(
             UUID contentId,
             Path folderPath,
@@ -205,6 +236,13 @@ public class GeminiFrameEmotionAnalysisService {
         }
     }
 
+    /**
+     * Analyses a single supported image file and returns Plutchik emotion scores.
+     *
+     * @param contentId identifier for the uploaded content being analysed
+     * @param imagePath path to a supported image file
+     * @return image-level emotion scores and quality metadata
+     */
     public ImageEmotionAnalysisResult analyseImage(UUID contentId, Path imagePath) {
         Objects.requireNonNull(contentId, "contentId must not be null");
         Objects.requireNonNull(imagePath, "imagePath must not be null");
@@ -239,11 +277,17 @@ public class GeminiFrameEmotionAnalysisService {
         }
     }
 
+    /**
+     * Loads frame files and reconstructs their approximate timestamps from sampling metadata.
+     */
     private List<FrameInput> loadFrameInputs(Path folderPath, int originalFrameStep, double fps)
             throws IOException {
         return loadFrameInputs(folderPath, originalFrameStep, fps, Integer.MAX_VALUE);
     }
 
+    /**
+     * Loads up to {@code maxFrames} supported frame images from the folder.
+     */
     private List<FrameInput> loadFrameInputs(Path folderPath, int originalFrameStep, double fps, int maxFrames)
             throws IOException {
 
@@ -276,6 +320,9 @@ public class GeminiFrameEmotionAnalysisService {
         }
     }
 
+    /**
+     * Sends one batch of frame images to Gemini and deserialises the structured response.
+     */
     private GeminiEmotionBatchResponse callGemini(List<FrameInput> frames) throws IOException {
         List<Map<String, Object>> parts = new ArrayList<>();
 
@@ -302,6 +349,9 @@ public class GeminiFrameEmotionAnalysisService {
         return objectMapper.readValue(jsonText, GeminiEmotionBatchResponse.class);
     }
 
+    /**
+     * Sends a single image to Gemini and deserialises the structured response.
+     */
     private GeminiImageEmotionResponse callGeminiForImage(Path imagePath) throws IOException {
         List<Map<String, Object>> parts = List.of(
                 Map.of("text", buildImagePrompt(imagePath)),
@@ -318,6 +368,9 @@ public class GeminiFrameEmotionAnalysisService {
         return objectMapper.readValue(jsonText, GeminiImageEmotionResponse.class);
     }
 
+    /**
+     * Calls Gemini's generateContent endpoint and extracts the JSON text payload.
+     */
     private String generateJson(List<Map<String, Object>> parts, Map<String, Object> responseSchema)
             throws IOException {
         Map<String, Object> requestBody = Map.of(
@@ -342,6 +395,9 @@ public class GeminiFrameEmotionAnalysisService {
         return GeminiGenerateContentResponseParser.extractText(geminiResponse);
     }
 
+    /**
+     * Requires configuration text so API calls fail at startup rather than mid-analysis.
+     */
     private static String requireText(String value, String propertyName, String environmentVariableName) {
         if (StringUtils.hasText(value)) {
             return value.trim();
@@ -354,6 +410,9 @@ public class GeminiFrameEmotionAnalysisService {
         throw new IllegalStateException(message);
     }
 
+    /**
+     * Builds the prompt used for batch frame analysis.
+     */
     private String buildFramePrompt(List<FrameInput> frames) {
         return """
         You are analysing sampled frames from a creator video for the VibeMatch system.
@@ -378,6 +437,9 @@ public class GeminiFrameEmotionAnalysisService {
         """.formatted(buildFrameMetadataText(frames));
     }
 
+    /**
+     * Builds the prompt used for single-image analysis.
+     */
     private String buildImagePrompt(Path imagePath) {
         return """
         You are analysing one creator content image for the VibeMatch system.
@@ -402,6 +464,9 @@ public class GeminiFrameEmotionAnalysisService {
         """.formatted(imagePath.getFileName().toString());
     }
 
+    /**
+     * Formats frame IDs, indexes, and timestamps for inclusion in the prompt.
+     */
     private String buildFrameMetadataText(List<FrameInput> frames) {
         StringBuilder builder = new StringBuilder();
 
@@ -435,12 +500,18 @@ public class GeminiFrameEmotionAnalysisService {
                 .toList();
     }
 
+    /**
+     * Provides a zero-valued score object when Gemini omits scores.
+     */
     private PlutchikScores safeScores(PlutchikScores scores) {
         return scores == null
                 ? new PlutchikScores(0, 0, 0, 0, 0, 0, 0, 0)
                 : scores;
     }
 
+    /**
+     * Produces a confidence-weighted average of frame emotion scores.
+     */
     private PlutchikScores aggregateScores(List<FrameEmotionScore> frames) {
         if (frames.isEmpty()) {
             return new PlutchikScores(0, 0, 0, 0, 0, 0, 0, 0);
@@ -483,6 +554,9 @@ public class GeminiFrameEmotionAnalysisService {
         ).clamp();
     }
 
+    /**
+     * Restricts analysis to image formats accepted by the inline Gemini request.
+     */
     private boolean isSupportedImage(Path path) {
         String filename = path.getFileName().toString().toLowerCase();
 
@@ -492,6 +566,9 @@ public class GeminiFrameEmotionAnalysisService {
                 || filename.endsWith(".webp");
     }
 
+    /**
+     * Infers the MIME type from the image extension used in the upload/frame folder.
+     */
     private String detectMimeType(Path path) {
         String filename = path.getFileName().toString().toLowerCase();
 
@@ -500,6 +577,9 @@ public class GeminiFrameEmotionAnalysisService {
         return "image/jpeg";
     }
 
+    /**
+     * Splits a list into fixed-size batches for Gemini requests.
+     */
     private <T> List<List<T>> partition(List<T> list, int size) {
         List<List<T>> batches = new ArrayList<>();
 
@@ -510,6 +590,9 @@ public class GeminiFrameEmotionAnalysisService {
         return batches;
     }
 
+    /**
+     * Internal representation of one sampled frame sent to Gemini.
+     */
     private record FrameInput(
             String frameId,
             int frameIndex,

@@ -23,6 +23,25 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Application service for storing uploaded content and feeding it into emotion analysis.
+ * <p>
+ * The upload endpoint supports two flows:
+ * </p>
+ * <ul>
+ *   <li>Attach the upload to an existing creator by {@code creatorId}.</li>
+ *   <li>Create or update a creator from an accompanying CSV before analysis.</li>
+ * </ul>
+ * <p>
+ * Image uploads are analysed with Gemini and video uploads are analysed with Hume.
+ * The resulting Plutchik emotion scores are folded into the creator's aggregate
+ * {@link com.vibematch.model.EmotionalProfile}.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-18
+ */
 @Service
 public class ContentUploadService {
 
@@ -63,6 +82,14 @@ public class ContentUploadService {
         return uploadAndAnalyse(file, creatorId, null);
     }
 
+    /**
+     * Stores an uploaded file, analyses supported media types, and updates the creator profile.
+     *
+     * @param file uploaded image or video content
+     * @param creatorId optional existing creator identifier
+     * @param creatorCsv optional one-row creator CSV used to create or update a creator
+     * @return upload status and analysis summary for the frontend
+     */
     @Transactional
     public ContentUploadResponseDTO uploadAndAnalyse(MultipartFile file, UUID creatorId, MultipartFile creatorCsv) {
         Objects.requireNonNull(file, "file must not be null");
@@ -102,6 +129,9 @@ public class ContentUploadService {
                 "File uploaded. Only image and video files are analysed.");
     }
 
+    /**
+     * Resolves the creator to update, preferring an uploaded CSV over an existing ID.
+     */
     private Creator resolveCreator(UUID creatorId, MultipartFile creatorCsv) {
         if (creatorCsv != null && !creatorCsv.isEmpty()) {
             return creatorCsvImportService.importCreator(creatorCsv);
@@ -115,6 +145,9 @@ public class ContentUploadService {
                 .orElseThrow(() -> new IllegalArgumentException("Creator not found: " + creatorId));
     }
 
+    /**
+     * Writes the uploaded file under a generated content identifier while preserving extension.
+     */
     private Path saveFile(MultipartFile file, UUID contentId) {
         try {
             Files.createDirectories(uploadDirectory);
@@ -132,6 +165,9 @@ public class ContentUploadService {
         }
     }
 
+    /**
+     * Determines the media type from the multipart metadata with a filesystem probe fallback.
+     */
     private String detectMediaType(MultipartFile file, Path savedFile) {
         if (file.getContentType() != null && !file.getContentType().isBlank()) {
             return file.getContentType();
@@ -144,6 +180,9 @@ public class ContentUploadService {
         }
     }
 
+    /**
+     * Builds the response DTO used by the upload screen.
+     */
     private ContentUploadResponseDTO response(
             UUID contentId,
             UUID creatorId,

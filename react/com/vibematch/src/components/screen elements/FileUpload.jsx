@@ -1,12 +1,10 @@
 import axios from 'axios';
 import { FileAudio, FileIcon, FileImage, FileText, FileVideo, FolderPlus, Plus, Trash2, Upload, X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-// TODO: update this to the Spring Boot endpoint when the content upload controller is built
-// iteration 1: points to the local Express upload server, not Spring Boot
 const UPLOAD_URL = "http://localhost:8080/api/v1/content/upload";
 
-const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB
+const MAX_FILE_SIZE = 100 * 1024 * 1024;
 const isCsvFile = (file) => file.type === 'text/csv' || file.name.toLowerCase().endsWith('.csv');
 const isAllowedContentType = (file) => {
     const type = file.type || '';
@@ -18,53 +16,51 @@ export function FileUpload({ creatorId = "" }) {
     const [creatorCsv, setCreatorCsv] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [errors, setErrors] = useState([]);
+    const fileInputRef = useRef(null);
+    const folderInputRef = useRef(null);
 
-    // Shared handler for both the file picker and the folder picker.
-    // Folder picks arrive as a flat file list where each file carries a
-    // webkitRelativePath like "MyFolder/sub/clip.mp4".
     function handleFileSelect(e) {
         const picked = e.target.files;
         if (!picked?.length) return;
 
         const rejected = [];
-        const candidates = [];
+        const accepted = [];
 
         Array.from(picked).forEach((file) => {
-            // webkitRelativePath is set for folder picks, empty for plain file picks
             const path = file.webkitRelativePath || file.name;
             const folder = file.webkitRelativePath ? file.webkitRelativePath.split('/')[0] : null;
 
-        Array.from(e.target.files).forEach((file) => {
             if (isCsvFile(file)) {
                 if (creatorCsv || accepted.some((item) => item.kind === 'creatorCsv')) {
-                    rejected.push(`${file.name} — only one creator CSV can be attached per upload batch`);
+                    rejected.push(`${path} — only one creator CSV can be attached per upload batch`);
                 } else {
                     accepted.push({ kind: 'creatorCsv', file });
                 }
             } else if (!isAllowedContentType(file)) {
-                rejected.push(`${file.name} — unsupported file type (${file.type || 'unknown'})`);
+                rejected.push(`${path} — unsupported file type (${file.type || 'unknown'})`);
             } else if (file.size > MAX_FILE_SIZE) {
                 rejected.push(`${path} — exceeds 100 MB limit (${formatFileSize(file.size)})`);
             } else {
                 accepted.push({
                     kind: 'content',
                     file,
+                    folder,
                     progress: 0,
                     uploaded: false,
                     status: 'Ready',
-                    id: `${file.name}-${file.lastModified}`
+                    id: `${path}-${file.lastModified}`,
                 });
             }
         });
 
         setErrors(rejected);
+
         const selectedCsv = accepted.find((item) => item.kind === 'creatorCsv');
         if (selectedCsv) setCreatorCsv(selectedCsv.file);
 
         const acceptedContent = accepted.filter((item) => item.kind === 'content');
         if (acceptedContent.length) setFiles((prev) => [...prev, ...acceptedContent]);
 
-        // reset so picking the same file/folder again still fires onChange
         e.target.value = '';
     }
 
@@ -76,6 +72,7 @@ export function FileUpload({ creatorId = "" }) {
         }
 
         setUploading(true);
+        setErrors([]);
 
         const uploadPromises = files.map(async (fileWithProgress) => {
             const formData = new FormData();
@@ -95,7 +92,7 @@ export function FileUpload({ creatorId = "" }) {
                             prev.map((f) => f.id === fileWithProgress.id ? {
                                 ...f,
                                 progress,
-                                status: progress >= 100 ? 'Analysing content' : 'Uploading'
+                                status: progress >= 100 ? 'Analysing content' : 'Uploading',
                             } : f)
                         );
                     },
@@ -106,7 +103,7 @@ export function FileUpload({ creatorId = "" }) {
                         ...f,
                         uploaded: true,
                         progress: 100,
-                        status: 'Uploaded and analysed'
+                        status: 'Uploaded and analysed',
                     } : f)
                 );
             } catch (error) {
@@ -133,29 +130,38 @@ export function FileUpload({ creatorId = "" }) {
         setErrors([]);
     }
 
-    // distinct top-level folders currently staged
     const folderCount = new Set(files.map((f) => f.folder).filter(Boolean)).size;
 
     return (
         <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-
-            {/* file picker + folder picker + action buttons */}
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                <>
-                    <input
-                        type="file"
-                        ref={inputRef}
-                        onChange={handleFileSelect}
-                        multiple
-                        accept=".csv,text/csv,video/*,image/*,audio/*"
-                        style={{ display: "none" }}
-                        id="file-upload"
-                        disabled={uploading}
-                    />
-                    <label htmlFor="file-upload" className="btn-secondary" style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                        <Plus size={16} /> Select Files
-                    </label>
-                </>
+                <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleFileSelect}
+                    multiple
+                    accept=".csv,text/csv,video/*,image/*,audio/*"
+                    style={{ display: "none" }}
+                    id="file-upload"
+                    disabled={uploading}
+                />
+                <label htmlFor="file-upload" className="btn-secondary" style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                    <Plus size={16} /> Select Files
+                </label>
+
+                <input
+                    type="file"
+                    ref={folderInputRef}
+                    onChange={handleFileSelect}
+                    multiple
+                    webkitdirectory=""
+                    style={{ display: "none" }}
+                    id="folder-upload"
+                    disabled={uploading}
+                />
+                <label htmlFor="folder-upload" className="btn-secondary" style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                    <FolderPlus size={16} /> Select Folder
+                </label>
 
                 <button
                     onClick={handleUpload}
@@ -168,13 +174,19 @@ export function FileUpload({ creatorId = "" }) {
 
                 <button
                     onClick={handleClear}
-                    disabled={files.length === 0 || uploading}
+                    disabled={(files.length === 0 && !creatorCsv) || uploading}
                     className="btn-secondary"
-                    style={{ display: "flex", alignItems: "center", gap: "0.4rem", opacity: files.length === 0 || uploading ? 0.5 : 1 }}
+                    style={{ display: "flex", alignItems: "center", gap: "0.4rem", opacity: (files.length === 0 && !creatorCsv) || uploading ? 0.5 : 1 }}
                 >
                     <Trash2 size={16} /> Clear All
                 </button>
             </div>
+
+            {folderCount > 0 && (
+                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", margin: 0 }}>
+                    {folderCount} folder{folderCount === 1 ? '' : 's'} staged
+                </p>
+            )}
 
             {creatorCsv && (
                 <div className="file-item">
@@ -199,18 +211,16 @@ export function FileUpload({ creatorId = "" }) {
                 </div>
             )}
 
-            {/* rejected file errors */}
             {errors.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
                     {errors.map((msg, i) => (
                         <p key={i} style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#c0392b", margin: 0 }}>
-                            ✕ {msg}
+                            x {msg}
                         </p>
                     ))}
                 </div>
             )}
 
-            {/* file list */}
             {files.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                     {files.map((file) => (
@@ -245,7 +255,6 @@ function FileItem({ file, onRemove, uploading }) {
                 )}
             </div>
 
-            {/* progress bar */}
             <div className="progress-track">
                 <div className="progress-fill" style={{ width: `${file.progress}%` }} />
             </div>

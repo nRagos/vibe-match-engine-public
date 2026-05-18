@@ -6,11 +6,29 @@ import com.vibematch.model.enums.ProfileEmotions;
 
 import java.util.EnumMap;
 
+/**
+ * Translates between the UI's campaign vibe sliders and Plutchik emotion vectors.
+ * <p>
+ * Campaign creation captures twelve audience-facing vibe dimensions, while matching
+ * is performed on the eight Plutchik axes used by creator analysis. This mapper is
+ * the single place where those two emotional models are projected onto each other.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-05-18
+ */
 public class EmotionTheoryMapper {
 
     private EmotionTheoryMapper() {
     }
 
+    /**
+     * Projects campaign vibe slider values into a normalised Plutchik emotion vector.
+     *
+     * @param vibe campaign emotional profile captured by the UI
+     * @return normalised Plutchik emotion vector used for matching
+     */
     public static EmotionVector campaignVibesToPlutchik(EmotionalProfileDTO vibe) {
         EnumMap<ProfileEmotions, Double> scores = EmotionScoreNormalizer.zeroScores();
         if (vibe == null) {
@@ -38,6 +56,12 @@ public class EmotionTheoryMapper {
         return EmotionScoreNormalizer.toNormalisedEmotionVector(scores);
     }
 
+    /**
+     * Estimates UI campaign vibe values from a Plutchik emotion vector.
+     *
+     * @param vector stored Plutchik emotion vector
+     * @return campaign vibe DTO expressed on the UI's 0 to 100 scale
+     */
     public static EmotionalProfileDTO plutchikToCampaignVibes(EmotionVector vector) {
         if (vector == null) {
             return new EmotionalProfileDTO();
@@ -67,6 +91,9 @@ public class EmotionTheoryMapper {
                 .build();
     }
 
+    /**
+     * Adds a normalised UI slider value to one or more Plutchik axes.
+     */
     private static void add(EnumMap<ProfileEmotions, Double> scores, double value, ProfileEmotions... emotions) {
         double normalizedValue = normalizeUiValue(value);
         for (ProfileEmotions emotion : emotions) {
@@ -74,6 +101,9 @@ public class EmotionTheoryMapper {
         }
     }
 
+    /**
+     * Subtracts a normalised UI slider value from one or more Plutchik axes.
+     */
     private static void subtract(EnumMap<ProfileEmotions, Double> scores, double value, ProfileEmotions... emotions) {
         double normalizedValue = normalizeUiValue(value);
         for (ProfileEmotions emotion : emotions) {
@@ -81,6 +111,9 @@ public class EmotionTheoryMapper {
         }
     }
 
+    /**
+     * Sums the selected emotion weights from a vector.
+     */
     private static double sum(EmotionVector vector, ProfileEmotions... emotions) {
         double total = 0.0;
         for (ProfileEmotions emotion : emotions) {
@@ -89,10 +122,16 @@ public class EmotionTheoryMapper {
         return total;
     }
 
+    /**
+     * Converts a 0 to 100 UI slider value into a 0.0 to 1.0 score.
+     */
     private static double normalizeUiValue(double value) {
         return EmotionScoreNormalizer.clamp01(value / 100.0);
     }
 
+    /**
+     * Converts a 0.0 to 1.0 score back into the UI's 0 to 100 scale.
+     */
     private static double toPercentage(double value) {
         return EmotionScoreNormalizer.clamp01(value) * 100.0;
     }
