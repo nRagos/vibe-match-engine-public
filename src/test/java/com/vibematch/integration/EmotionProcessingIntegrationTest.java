@@ -1,11 +1,13 @@
 package com.vibematch.integration;
 
 import com.vibematch.dto.hume.HumePredictionResult;
+import com.vibematch.service.GeminiFrameEmotionAnalysisService;
 import com.vibematch.service.hume.EmotionProcessingService;
 import com.vibematch.service.hume.HumeEmotionExtractionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.nio.file.Path;
@@ -33,6 +35,10 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest
 @ActiveProfiles("integration")
 class EmotionProcessingIntegrationTest {
+
+    @MockBean
+    @SuppressWarnings("unused")
+    private GeminiFrameEmotionAnalysisService geminiService;
 
     @Autowired
     private HumeEmotionExtractionService humeService;
