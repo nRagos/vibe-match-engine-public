@@ -1,4 +1,4 @@
-package com.vibematch.service ;
+package com.vibematch.service;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,6 +21,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vibematch.dto.gemini.FrameEmotionScore;
 import com.vibematch.dto.gemini.GeminiEmotionBatchResponse;
 import com.vibematch.dto.gemini.GeminiGenerateContentResponse;
+import com.vibematch.dto.gemini.GeminiImageEmotionResponse;
+import com.vibematch.dto.gemini.ImageEmotionAnalysisResult;
 import com.vibematch.dto.gemini.PlutchikScores;
 import com.vibematch.dto.gemini.VideoEmotionAnalysisResult;
 import com.vibematch.service.exception.EmotionAnalysisException;
@@ -30,7 +32,8 @@ import com.vibematch.service.support.EmotionScoreNormalizer;
 @Service
 public class GeminiFrameEmotionAnalysisService {
 
-    private static final String PROMPT_VERSION = "plutchik-frame-v1";
+    private static final String FRAME_PROMPT_VERSION = "plutchik-frame-v1";
+    private static final String IMAGE_PROMPT_VERSION = "plutchik-image-v1";
     private static final String GEMINI_API_KEY_HEADER = "x-goog-api-key";
 
     private final RestClient restClient;
@@ -39,66 +42,95 @@ public class GeminiFrameEmotionAnalysisService {
     private final String model;
     private final int maxFramesPerRequest;
 
-    private static final Map<String, Object> RESPONSE_SCHEMA = Map.of(
-    "type", "object",
-    "properties", Map.of(
-        "frames", Map.of(
-            "type", "array",
-            "items", Map.of(
-                "type", "object",
-                "properties", Map.of(
-                    "frameId", Map.of("type", "string"),
-                    "frameIndex", Map.of("type", "integer"),
-                    "timestampMs", Map.of("type", "integer"),
-                    "scores", plutchikScoreSchema(),
-                    "dominantEmotion", Map.of(
-                            "type", "string",
-                            "enum", List.of(
-                                    "joy", "trust", "fear", "surprise",
-                                    "sadness", "disgust", "anger", "anticipation"
-                            )
-                    ),
-                    "confidence", Map.of("type", "number", "minimum", 0, "maximum", 1),
-                    "evidence", Map.of("type", "array", "items", Map.of("type", "string")),
-                    "qualityFlags", Map.of("type", "array", "items", Map.of("type", "string"))
-                ),
-                "required", List.of(
-                        "frameId", "frameIndex", "timestampMs", "scores",
-                        "dominantEmotion", "confidence", "evidence", "qualityFlags"
-                )
-            )
-        ),
-        "aggregateScores", plutchikScoreSchema(),
-        "warnings", Map.of("type", "array", "items", Map.of("type", "string"))
-    ),
-    "required", List.of("frames", "aggregateScores", "warnings")
-);
-
-private static Map<String, Object> plutchikScoreSchema() {
-    Map<String, Object> score = Map.of(
-            "type", "number",
-            "minimum", 0,
-            "maximum", 1
-    );
-
-    return Map.of(
+    private static final Map<String, Object> FRAME_RESPONSE_SCHEMA = Map.of(
             "type", "object",
             "properties", Map.of(
-                    "joy", score,
-                    "trust", score,
-                    "fear", score,
-                    "surprise", score,
-                    "sadness", score,
-                    "disgust", score,
-                    "anger", score,
-                    "anticipation", score
+                    "frames", Map.of(
+                            "type", "array",
+                            "items", Map.of(
+                                    "type", "object",
+                                    "properties", Map.of(
+                                            "frameId", Map.of("type", "string"),
+                                            "frameIndex", Map.of("type", "integer"),
+                                            "timestampMs", Map.of("type", "integer"),
+                                            "scores", plutchikScoreSchema(),
+                                            "dominantEmotion", emotionEnumSchema(),
+                                            "confidence", confidenceSchema(),
+                                            "evidence", stringArraySchema(),
+                                            "qualityFlags", stringArraySchema()
+                                    ),
+                                    "required", List.of(
+                                            "frameId", "frameIndex", "timestampMs", "scores",
+                                            "dominantEmotion", "confidence", "evidence", "qualityFlags"
+                                    )
+                            )
+                    ),
+                    "aggregateScores", plutchikScoreSchema(),
+                    "warnings", stringArraySchema()
+            ),
+            "required", List.of("frames", "aggregateScores", "warnings")
+    );
+
+    private static final Map<String, Object> IMAGE_RESPONSE_SCHEMA = Map.of(
+            "type", "object",
+            "properties", Map.of(
+                    "imageId", Map.of("type", "string"),
+                    "scores", plutchikScoreSchema(),
+                    "dominantEmotion", emotionEnumSchema(),
+                    "confidence", confidenceSchema(),
+                    "evidence", stringArraySchema(),
+                    "qualityFlags", stringArraySchema(),
+                    "warnings", stringArraySchema()
             ),
             "required", List.of(
-                    "joy", "trust", "fear", "surprise",
-                    "sadness", "disgust", "anger", "anticipation"
+                    "imageId", "scores", "dominantEmotion", "confidence",
+                    "evidence", "qualityFlags", "warnings"
             )
     );
-}
+
+    private static Map<String, Object> plutchikScoreSchema() {
+        Map<String, Object> score = Map.of(
+                "type", "object",
+                "properties", Map.of(
+                        "joy", scoreValueSchema(),
+                        "trust", scoreValueSchema(),
+                        "fear", scoreValueSchema(),
+                        "surprise", scoreValueSchema(),
+                        "sadness", scoreValueSchema(),
+                        "disgust", scoreValueSchema(),
+                        "anger", scoreValueSchema(),
+                        "anticipation", scoreValueSchema()
+                ),
+                "required", List.of(
+                        "joy", "trust", "fear", "surprise",
+                        "sadness", "disgust", "anger", "anticipation"
+                )
+        );
+
+        return score;
+    }
+
+    private static Map<String, Object> scoreValueSchema() {
+        return Map.of("type", "number", "minimum", 0, "maximum", 1);
+    }
+
+    private static Map<String, Object> confidenceSchema() {
+        return Map.of("type", "number", "minimum", 0, "maximum", 1);
+    }
+
+    private static Map<String, Object> stringArraySchema() {
+        return Map.of("type", "array", "items", Map.of("type", "string"));
+    }
+
+    private static Map<String, Object> emotionEnumSchema() {
+        return Map.of(
+                "type", "string",
+                "enum", List.of(
+                        "joy", "trust", "fear", "surprise",
+                        "sadness", "disgust", "anger", "anticipation"
+                )
+        );
+    }
 
     public GeminiFrameEmotionAnalysisService(
             ObjectMapper objectMapper,
@@ -141,7 +173,7 @@ private static Map<String, Object> plutchikScoreSchema() {
                 return new VideoEmotionAnalysisResult(
                         contentId,
                         model,
-                        PROMPT_VERSION,
+                        FRAME_PROMPT_VERSION,
                         List.of(),
                         new PlutchikScores(0, 0, 0, 0, 0, 0, 0, 0),
                         List.of("No supported image frames found in folder: " + folderPath)
@@ -162,7 +194,7 @@ private static Map<String, Object> plutchikScoreSchema() {
             return new VideoEmotionAnalysisResult(
                     contentId,
                     model,
-                    PROMPT_VERSION,
+                    FRAME_PROMPT_VERSION,
                     allFrameScores,
                     aggregate,
                     warnings
@@ -170,6 +202,40 @@ private static Map<String, Object> plutchikScoreSchema() {
 
         } catch (Exception ex) {
             throw new EmotionAnalysisException("Failed to analyse frame folder: " + folderPath, ex);
+        }
+    }
+
+    public ImageEmotionAnalysisResult analyseImage(UUID contentId, Path imagePath) {
+        Objects.requireNonNull(contentId, "contentId must not be null");
+        Objects.requireNonNull(imagePath, "imagePath must not be null");
+
+        try {
+            if (!Files.isRegularFile(imagePath)) {
+                throw new IllegalArgumentException("Image path must point to a regular file: " + imagePath);
+            }
+            if (!isSupportedImage(imagePath)) {
+                throw new IllegalArgumentException("Unsupported image type: " + imagePath);
+            }
+
+            GeminiImageEmotionResponse response = callGeminiForImage(imagePath);
+            PlutchikScores scores = safeScores(response.scores()).clamp();
+
+            return new ImageEmotionAnalysisResult(
+                    contentId,
+                    response.imageId() == null || response.imageId().isBlank()
+                            ? imagePath.getFileName().toString()
+                            : response.imageId(),
+                    model,
+                    IMAGE_PROMPT_VERSION,
+                    scores,
+                    response.dominantEmotion(),
+                    EmotionScoreNormalizer.clamp01(response.confidence()),
+                    response.evidence() == null ? List.of() : response.evidence(),
+                    response.qualityFlags() == null ? List.of() : response.qualityFlags(),
+                    response.warnings() == null ? List.of() : response.warnings()
+            );
+        } catch (Exception ex) {
+            throw new EmotionAnalysisException("Failed to analyse image: " + imagePath, ex);
         }
     }
 
@@ -213,7 +279,7 @@ private static Map<String, Object> plutchikScoreSchema() {
     private GeminiEmotionBatchResponse callGemini(List<FrameInput> frames) throws IOException {
         List<Map<String, Object>> parts = new ArrayList<>();
 
-        parts.add(Map.of("text", buildPrompt(frames)));
+        parts.add(Map.of("text", buildFramePrompt(frames)));
 
         for (FrameInput frame : frames) {
             parts.add(Map.of(
@@ -231,12 +297,35 @@ private static Map<String, Object> plutchikScoreSchema() {
             ));
         }
 
+        String jsonText = generateJson(parts, FRAME_RESPONSE_SCHEMA);
+
+        return objectMapper.readValue(jsonText, GeminiEmotionBatchResponse.class);
+    }
+
+    private GeminiImageEmotionResponse callGeminiForImage(Path imagePath) throws IOException {
+        List<Map<String, Object>> parts = List.of(
+                Map.of("text", buildImagePrompt(imagePath)),
+                Map.of(
+                        "inline_data",
+                        Map.of(
+                                "mime_type", detectMimeType(imagePath),
+                                "data", Base64.getEncoder().encodeToString(Files.readAllBytes(imagePath))
+                        )
+                )
+        );
+
+        String jsonText = generateJson(parts, IMAGE_RESPONSE_SCHEMA);
+        return objectMapper.readValue(jsonText, GeminiImageEmotionResponse.class);
+    }
+
+    private String generateJson(List<Map<String, Object>> parts, Map<String, Object> responseSchema)
+            throws IOException {
         Map<String, Object> requestBody = Map.of(
                 "contents", List.of(Map.of("parts", parts)),
                 "generationConfig", Map.of(
                         "temperature", 0.1,
                         "responseMimeType", "application/json",
-                        "responseSchema", RESPONSE_SCHEMA
+                        "responseSchema", responseSchema
                 )
         );
 
@@ -250,9 +339,7 @@ private static Map<String, Object> plutchikScoreSchema() {
         GeminiGenerateContentResponse geminiResponse =
                 objectMapper.readValue(rawResponse, GeminiGenerateContentResponse.class);
 
-        String jsonText = GeminiGenerateContentResponseParser.extractText(geminiResponse);
-
-        return objectMapper.readValue(jsonText, GeminiEmotionBatchResponse.class);
+        return GeminiGenerateContentResponseParser.extractText(geminiResponse);
     }
 
     private static String requireText(String value, String propertyName, String environmentVariableName) {
@@ -267,7 +354,7 @@ private static Map<String, Object> plutchikScoreSchema() {
         throw new IllegalStateException(message);
     }
 
-    private String buildPrompt(List<FrameInput> frames) {
+    private String buildFramePrompt(List<FrameInput> frames) {
         return """
         You are analysing sampled frames from a creator video for the VibeMatch system.
 
@@ -289,6 +376,30 @@ private static Map<String, Object> plutchikScoreSchema() {
         Frame metadata:
         %s
         """.formatted(buildFrameMetadataText(frames));
+    }
+
+    private String buildImagePrompt(Path imagePath) {
+        return """
+        You are analysing one creator content image for the VibeMatch system.
+
+        Goal:
+        Estimate the visible or communicated emotional tone of this single image using
+        Plutchik's 8 primary emotions.
+
+        Important constraints:
+        - Do not diagnose the creator's real psychological state.
+        - Score only the observable emotional tone of the image and the likely audience-facing vibe.
+        - Scores must be decimal numbers from 0.0 to 1.0.
+        - Scores are independent intensities; they do not need to sum to 1.
+        - If the image is unclear, dark, blurred, contains no person, or gives weak emotional evidence,
+          use low confidence and explain the uncertainty in qualityFlags.
+        - Do not include emotions outside this list:
+          joy, trust, fear, surprise, sadness, disgust, anger, anticipation.
+        - Return JSON only. No markdown. No extra text.
+
+        Image metadata:
+        - imageId=%s
+        """.formatted(imagePath.getFileName().toString());
     }
 
     private String buildFrameMetadataText(List<FrameInput> frames) {
@@ -315,13 +426,19 @@ private static Map<String, Object> plutchikScoreSchema() {
                         frame.frameId(),
                         frame.frameIndex(),
                         frame.timestampMs(),
-                        frame.scores().clamp(),
+                        safeScores(frame.scores()).clamp(),
                         frame.dominantEmotion(),
                         EmotionScoreNormalizer.clamp01(frame.confidence()),
                         frame.evidence() == null ? List.of() : frame.evidence(),
                         frame.qualityFlags() == null ? List.of() : frame.qualityFlags()
                 ))
                 .toList();
+    }
+
+    private PlutchikScores safeScores(PlutchikScores scores) {
+        return scores == null
+                ? new PlutchikScores(0, 0, 0, 0, 0, 0, 0, 0)
+                : scores;
     }
 
     private PlutchikScores aggregateScores(List<FrameEmotionScore> frames) {

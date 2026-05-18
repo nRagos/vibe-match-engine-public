@@ -78,6 +78,27 @@ public class CampaignController {
      */
     @GetMapping("/{id}/creators")
     public List<CreatorProfileDTO> listCreatorsForCampaign(@PathVariable String id) {
+        UUID campaignId = parseCampaignId(id);
+        return campaignService.listQualifiedCreators(campaignId);
+    }
+
+    /**
+     * Runs matching for an approved campaign and returns the resulting shortlist.
+     *
+     * @param id the campaign identifier
+     * @return creators whose saved vibe-match score meets the campaign threshold
+     */
+    @PostMapping("/{id}/match")
+    public List<CreatorProfileDTO> runMatchingForCampaign(@PathVariable String id) {
+        UUID campaignId = parseCampaignId(id);
+        try {
+            return campaignService.runMatching(campaignId);
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
+        }
+    }
+
+    private UUID parseCampaignId(String id) {
         UUID campaignId;
         try {
             campaignId = UUID.fromString(id);
@@ -87,7 +108,6 @@ public class CampaignController {
         if (!campaignService.campaignExists(campaignId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Campaign not found: " + id);
         }
-        // Matching engine not yet wired in; no creators are shortlisted until it runs.
-        return List.of();
+        return campaignId;
     }
 }

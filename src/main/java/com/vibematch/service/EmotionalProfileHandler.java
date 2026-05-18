@@ -1,6 +1,7 @@
 package com.vibematch.service;
 
 import com.vibematch.dto.ContentEmotionOutput;
+import com.vibematch.dto.gemini.ImageEmotionAnalysisResult;
 import com.vibematch.dto.gemini.VideoEmotionAnalysisResult;
 import com.vibematch.service.mapper.GeminiEmotionAnalysisMapper;
 import com.vibematch.model.Creator;
@@ -58,6 +59,21 @@ public class EmotionalProfileHandler {
     public EmotionalProfile handleGeminiVideoAnalysis(
             Creator creator,
             VideoEmotionAnalysisResult analysisResult,
+            Instant postedAt) {
+        ContentEmotionOutput visualOutput = geminiEmotionAnalysisMapper.toVisualAnalysisOutput(analysisResult,
+                postedAt);
+        return handleCreatorContentUploadAnalysis(creator, List.of(visualOutput));
+    }
+
+    public EmotionalProfile handleGeminiImageAnalysis(
+            Creator creator,
+            ImageEmotionAnalysisResult analysisResult) {
+        return handleGeminiImageAnalysis(creator, analysisResult, null);
+    }
+
+    public EmotionalProfile handleGeminiImageAnalysis(
+            Creator creator,
+            ImageEmotionAnalysisResult analysisResult,
             Instant postedAt) {
         ContentEmotionOutput visualOutput = geminiEmotionAnalysisMapper.toVisualAnalysisOutput(analysisResult,
                 postedAt);

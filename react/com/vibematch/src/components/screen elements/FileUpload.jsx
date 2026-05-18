@@ -4,13 +4,18 @@ import { useRef, useState } from 'react';
 
 // TODO: update this to the Spring Boot endpoint when the content upload controller is built
 // iteration 1: points to the local Express upload server, not Spring Boot
-const UPLOAD_URL = "http://localhost:3001/api/v1/content/upload";
+const UPLOAD_URL = "http://localhost:8080/api/v1/content/upload";
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB
-const isAllowedType = (type) => type.startsWith('video/') || type.startsWith('image/') || type.startsWith('text/');
+const isCsvFile = (file) => file.type === 'text/csv' || file.name.toLowerCase().endsWith('.csv');
+const isAllowedContentType = (file) => {
+    const type = file.type || '';
+    return type.startsWith('video/') || type.startsWith('image/') || type.startsWith('audio/');
+};
 
-export function FileUpload() {
+export function FileUpload({ creatorId = "" }) {
     const [files, setFiles] = useState([]);
+    const [creatorCsv, setCreatorCsv] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [errors, setErrors] = useState([]);
     const inputRef = useRef(null);
@@ -22,45 +27,86 @@ export function FileUpload() {
         const accepted = [];
 
         Array.from(e.target.files).forEach((file) => {
-            if (!isAllowedType(file.type)) {
+            if (isCsvFile(file)) {
+                if (creatorCsv || accepted.some((item) => item.kind === 'creatorCsv')) {
+                    rejected.push(`${file.name} — only one creator CSV can be attached per upload batch`);
+                } else {
+                    accepted.push({ kind: 'creatorCsv', file });
+                }
+            } else if (!isAllowedContentType(file)) {
                 rejected.push(`${file.name} — unsupported file type (${file.type || 'unknown'})`);
             } else if (file.size > MAX_FILE_SIZE) {
                 rejected.push(`${file.name} — exceeds 100 MB limit (${formatFileSize(file.size)})`);
             } else {
-                accepted.push({ file, progress: 0, uploaded: false, id: file.name });
+                accepted.push({
+                    kind: 'content',
+                    file,
+                    progress: 0,
+                    uploaded: false,
+                    status: 'Ready',
+                    id: `${file.name}-${file.lastModified}`
+                });
             }
         });
 
         setErrors(rejected);
-        if (accepted.length) setFiles((prev) => [...prev, ...accepted]);
+        const selectedCsv = accepted.find((item) => item.kind === 'creatorCsv');
+        if (selectedCsv) setCreatorCsv(selectedCsv.file);
+
+        const acceptedContent = accepted.filter((item) => item.kind === 'content');
+        if (acceptedContent.length) setFiles((prev) => [...prev, ...acceptedContent]);
 
         if (inputRef.current) inputRef.current.value = '';
     }
 
     async function handleUpload() {
         if (files.length === 0 || uploading) return;
+        if (!creatorCsv && !creatorId) {
+            setErrors(["Attach a creator CSV or enter a creator ID before uploading content."]);
+            return;
+        }
 
         setUploading(true);
 
         const uploadPromises = files.map(async (fileWithProgress) => {
             const formData = new FormData();
             formData.append('file', fileWithProgress.file);
+            if (creatorId) formData.append('creatorId', creatorId);
+            if (creatorCsv) formData.append('creatorCsv', creatorCsv);
 
             try {
+                setFiles((prev) =>
+                    prev.map((f) => f.id === fileWithProgress.id ? { ...f, status: 'Uploading' } : f)
+                );
+
                 await axios.post(UPLOAD_URL, formData, {
                     onUploadProgress: (progressEvent) => {
                         const progress = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
                         setFiles((prev) =>
-                            prev.map((f) => f.id === fileWithProgress.id ? { ...f, progress } : f)
+                            prev.map((f) => f.id === fileWithProgress.id ? {
+                                ...f,
+                                progress,
+                                status: progress >= 100 ? 'Analysing content' : 'Uploading'
+                            } : f)
                         );
                     },
                 });
 
                 setFiles((prev) =>
-                    prev.map((f) => f.id === fileWithProgress.id ? { ...f, uploaded: true } : f)
+                    prev.map((f) => f.id === fileWithProgress.id ? {
+                        ...f,
+                        uploaded: true,
+                        progress: 100,
+                        status: 'Uploaded and analysed'
+                    } : f)
                 );
             } catch (error) {
                 console.error("Upload failed for:", fileWithProgress.file.name, error);
+                const message = error.response?.data?.message || error.message || 'Upload failed';
+                setErrors((prev) => [...prev, `${fileWithProgress.file.name} — ${message}`]);
+                setFiles((prev) =>
+                    prev.map((f) => f.id === fileWithProgress.id ? { ...f, status: 'Failed' } : f)
+                );
             }
         });
 
@@ -74,6 +120,8 @@ export function FileUpload() {
 
     function handleClear() {
         setFiles([]);
+        setCreatorCsv(null);
+        setErrors([]);
     }
 
     return (
@@ -87,7 +135,7 @@ export function FileUpload() {
                         ref={inputRef}
                         onChange={handleFileSelect}
                         multiple
-                        accept="video/*,image/*,text/*"
+                        accept=".csv,text/csv,video/*,image/*,audio/*"
                         style={{ display: "none" }}
                         id="file-upload"
                         disabled={uploading}
@@ -115,6 +163,29 @@ export function FileUpload() {
                     <Trash2 size={16} /> Clear All
                 </button>
             </div>
+
+            {creatorCsv && (
+                <div className="file-item">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                            <FileText size={32} color="#1F2330" />
+                            <div style={{ textAlign: "left" }}>
+                                <p style={{ fontFamily: "var(--custom-body)", fontWeight: "600", color: "#1F2330", margin: 0 }}>
+                                    Creator CSV: {creatorCsv.name}
+                                </p>
+                                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#888", margin: 0 }}>
+                                    Used to create or update the creator for every content file in this batch
+                                </p>
+                            </div>
+                        </div>
+                        {!uploading && (
+                            <button onClick={() => setCreatorCsv(null)} style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+                                <X size={16} color="#1F2330" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
 
             {/* rejected file errors */}
             {errors.length > 0 && (
@@ -166,13 +237,14 @@ function FileItem({ file, onRemove, uploading }) {
                 <div className="progress-fill" style={{ width: `${file.progress}%` }} />
             </div>
             <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", textAlign: "right", margin: 0 }}>
-                {file.uploaded ? "Uploaded ✓" : `${Math.round(file.progress)}%`}
+                {file.uploaded ? "Uploaded ✓" : `${file.status} • ${Math.round(file.progress)}%`}
             </p>
         </div>
     );
 }
 
 const getFileIcon = (mimeType) => {
+    if (!mimeType) return FileIcon;
     if (mimeType.startsWith('image/')) return FileImage;
     if (mimeType.startsWith('video/')) return FileVideo;
     if (mimeType.startsWith('audio/')) return FileAudio;

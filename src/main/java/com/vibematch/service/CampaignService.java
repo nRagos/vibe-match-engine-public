@@ -4,8 +4,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -13,17 +16,24 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.vibematch.dto.CampaignResponseDTO;
 import com.vibematch.dto.CreateCampaignDTO;
+import com.vibematch.dto.CreatorPlatformDTO;
+import com.vibematch.dto.CreatorProfileDTO;
 import com.vibematch.dto.EmotionalProfileDTO;
 import com.vibematch.model.Brand;
 import com.vibematch.model.Campaign;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.EmotionalProfile;
 import com.vibematch.model.PlatformRequirement;
+import com.vibematch.model.SocialMediaAccount;
+import com.vibematch.model.VibeMatchScore;
 import com.vibematch.model.enums.CampaignStatus;
 import com.vibematch.model.enums.Platform;
 import com.vibematch.model.enums.ProfileEmotions;
 import com.vibematch.repository.BrandRepository;
 import com.vibematch.repository.CampaignRepository;
+import com.vibematch.repository.CreatorRepository;
+import com.vibematch.repository.VibeMatchScoreRepository;
+import com.vibematch.service.support.EmotionTheoryMapper;
 
 /**
  * Application service bridging the campaign-builder REST API and the JPA domain model.
@@ -60,10 +70,21 @@ public class CampaignService {
 
     private final CampaignRepository campaignRepository;
     private final BrandRepository brandRepository;
+    private final CreatorRepository creatorRepository;
+    private final VibeMatchScoreRepository vibeMatchScoreRepository;
+    private final VibeMatchService vibeMatchService;
 
-    public CampaignService(CampaignRepository campaignRepository, BrandRepository brandRepository) {
+    public CampaignService(
+            CampaignRepository campaignRepository,
+            BrandRepository brandRepository,
+            CreatorRepository creatorRepository,
+            VibeMatchScoreRepository vibeMatchScoreRepository,
+            VibeMatchService vibeMatchService) {
         this.campaignRepository = campaignRepository;
         this.brandRepository = brandRepository;
+        this.creatorRepository = creatorRepository;
+        this.vibeMatchScoreRepository = vibeMatchScoreRepository;
+        this.vibeMatchService = vibeMatchService;
     }
 
     /**
@@ -96,6 +117,45 @@ public class CampaignService {
         return campaignRepository.existsById(id);
     }
 
+    /**
+     * Runs the matching engine for an approved campaign and persists creator scores.
+     *
+     * @param campaignId the campaign to score against all available creators
+     * @return the qualifying creator shortlist after scoring completes
+     */
+    @Transactional
+    public List<CreatorProfileDTO> runMatching(UUID campaignId) {
+        Campaign campaign = campaignRepository.findByIdWithEmotionalProfile(campaignId)
+                .orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + campaignId));
+
+        if (campaign.getStatus() == CampaignStatus.APPROVED) {
+            campaign.markAsMatching();
+        } else if (campaign.getStatus() != CampaignStatus.MATCHING && campaign.getStatus() != CampaignStatus.REVIEWING) {
+            throw new IllegalStateException(
+                    "Campaign must be APPROVED, MATCHING, or REVIEWING before matching can run. Current state: "
+                            + campaign.getStatus());
+        }
+
+        creatorRepository.findAll().forEach(creator -> vibeMatchService.calculateAndSave(creator, campaign));
+
+        if (campaign.getStatus() == CampaignStatus.MATCHING) {
+            campaign.markAsReviewing();
+        }
+
+        campaignRepository.save(campaign);
+        return listQualifiedCreators(campaignId);
+    }
+
+    /**
+     * Returns creators whose saved vibe-match score meets this campaign's threshold.
+     */
+    @Transactional(readOnly = true)
+    public List<CreatorProfileDTO> listQualifiedCreators(UUID campaignId) {
+        return vibeMatchScoreRepository.findQualifyingScoresByCampaignId(campaignId).stream()
+                .map(this::toCreatorProfileDTO)
+                .toList();
+    }
+
     // --- DTO -> entity -------------------------------------------------------
 
     private Campaign toEntity(CreateCampaignDTO request) {
@@ -103,7 +163,7 @@ public class CampaignService {
         Campaign campaign = Campaign.builder()
                 .name(request.getCampaignName())
                 .description(request.getDescription())
-                .status(CampaignStatus.PENDING_APPROVAL)
+                .status(CampaignStatus.APPROVED)
                 .createdAt(now)
                 .updatedAt(now)
                 // objective/proposition are mandatory on the entity but not collected
@@ -113,6 +173,8 @@ public class CampaignService {
                 .brand(resolveBrand(request.getBrand()))
                 .targetEmotionalProfile(buildEmotionalProfile(request.getEmotionalProfile(), now))
                 .vibeMatchThreshold(DEFAULT_VIBE_THRESHOLD)
+                .region(request.getRegion())
+                .followerMax(request.getFollowerMax())
                 .contentCategories(new ArrayList<>())
                 .verificationBadgeRequired(false)
                 .platformRequirements(new ArrayList<>())
@@ -170,25 +232,13 @@ public class CampaignService {
     }
 
     /**
-     * Builds the campaign's target emotional profile, mapping the builder's twelve
-     * "vibe" axes onto the eight Plutchik emotions. Axes with no Plutchik equivalent
-     * (serenity, empowerment, playfulness, intensity, edginess, seriousness) are dropped.
+     * Builds the campaign's target emotional profile using the campaign-vibe to
+     * Plutchik mapping from the planning model.
      */
     private EmotionalProfile buildEmotionalProfile(EmotionalProfileDTO vibe, Instant now) {
-        EmotionVector vector = EmotionVector.builder().build();
-        if (vibe != null) {
-            vector.setWeight(ProfileEmotions.JOY, normalise(vibe.getJoy()));
-            vector.setWeight(ProfileEmotions.TRUST, normalise(vibe.getWarmth()));
-            vector.setWeight(ProfileEmotions.FEAR, 0.0);
-            vector.setWeight(ProfileEmotions.SURPRISE, normalise(vibe.getExcitement()));
-            vector.setWeight(ProfileEmotions.SADNESS, normalise(vibe.getSadness()));
-            vector.setWeight(ProfileEmotions.DISGUST, 0.0);
-            vector.setWeight(ProfileEmotions.ANGER, normalise(vibe.getAnger()));
-            vector.setWeight(ProfileEmotions.ANTICIPATION, normalise(vibe.getInspiration()));
-        }
         return EmotionalProfile.builder()
-                .emotionalModel("PLUTCHIK")
-                .emotions(vector)
+                .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
+                .emotions(EmotionTheoryMapper.campaignVibesToPlutchik(vibe))
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -218,29 +268,74 @@ public class CampaignService {
                 .brand(campaign.getBrand() != null ? campaign.getBrand().getName() : null)
                 .description(campaign.getDescription())
                 .launchDate(campaign.getStartDate() != null ? campaign.getStartDate().toString() : null)
-                .region(null)
+                .region(campaign.getRegion())
                 .platforms(platforms)
                 .status(campaign.getStatus() != null ? campaign.getStatus().name() : null)
-                .creatorCount(0)
+                .creatorCount(campaign.getId() == null
+                        ? 0
+                        : Math.toIntExact(vibeMatchScoreRepository.countByCampaignIdAndMeetsThresholdTrue(campaign.getId())))
                 .followerMin(followerMin)
-                .followerMax(DEFAULT_FOLLOWER_MAX)
+                .followerMax(campaign.getFollowerMax() != null ? campaign.getFollowerMax() : DEFAULT_FOLLOWER_MAX)
                 .emotionalProfile(toEmotionalProfileDTO(campaign.getTargetEmotionalProfile()))
                 .build();
     }
 
     private EmotionalProfileDTO toEmotionalProfileDTO(EmotionalProfile profile) {
-        EmotionalProfileDTO vibe = new EmotionalProfileDTO();
         if (profile == null || profile.getEmotions() == null) {
-            return vibe;
+            return new EmotionalProfileDTO();
         }
-        EmotionVector vector = profile.getEmotions();
-        vibe.setJoy(vector.getWeight(ProfileEmotions.JOY) * 100);
-        vibe.setWarmth(vector.getWeight(ProfileEmotions.TRUST) * 100);
-        vibe.setExcitement(vector.getWeight(ProfileEmotions.SURPRISE) * 100);
-        vibe.setSadness(vector.getWeight(ProfileEmotions.SADNESS) * 100);
-        vibe.setAnger(vector.getWeight(ProfileEmotions.ANGER) * 100);
-        vibe.setInspiration(vector.getWeight(ProfileEmotions.ANTICIPATION) * 100);
-        return vibe;
+        return EmotionTheoryMapper.plutchikToCampaignVibes(profile.getEmotions());
+    }
+
+    private CreatorProfileDTO toCreatorProfileDTO(VibeMatchScore score) {
+        var creator = score.getCreator();
+        return CreatorProfileDTO.builder()
+                .id(creator.getId() != null ? creator.getId().toString() : null)
+                .name(creator.getName())
+                .vibeMatchScore(score.getOverallScore() != null ? score.getOverallScore().doubleValue() * 100.0 : 0.0)
+                .platforms(toCreatorPlatformDTOs(creator.getSocialMediaAccounts()))
+                .emotionalProfile(toCampaignEmotionMap(creator.getEmotionalProfile()))
+                .build();
+    }
+
+    private List<CreatorPlatformDTO> toCreatorPlatformDTOs(List<SocialMediaAccount> accounts) {
+        if (accounts == null) {
+            return List.of();
+        }
+        return accounts.stream()
+                .map(account -> CreatorPlatformDTO.builder()
+                        .name(account.getPlatform() != null ? account.getPlatform().getDisplayName() : null)
+                        .handle(account.getUsername())
+                        .followers(account.getFollowerCount() != null ? account.getFollowerCount() : 0L)
+                        .build())
+                .toList();
+    }
+
+    private Map<String, Double> toCampaignEmotionMap(EmotionalProfile profile) {
+        if (profile == null || profile.getEmotions() == null) {
+            return new LinkedHashMap<>();
+        }
+
+        EmotionalProfileDTO vibe = EmotionTheoryMapper.plutchikToCampaignVibes(profile.getEmotions());
+        Map<String, Double> emotions = new LinkedHashMap<>();
+        emotions.put("excitement", vibe.getExcitement());
+        emotions.put("serenity", vibe.getSerenity());
+        emotions.put("empowerment", vibe.getEmpowerment());
+        emotions.put("playfulness", vibe.getPlayfulness());
+        emotions.put("warmth", vibe.getWarmth());
+        emotions.put("joy", vibe.getJoy());
+        emotions.put("anger", vibe.getAnger());
+        emotions.put("sadness", vibe.getSadness());
+        emotions.put("intensity", vibe.getIntensity());
+        emotions.put("edginess", vibe.getEdginess());
+        emotions.put("inspiration", vibe.getInspiration());
+        emotions.put("seriousness", vibe.getSeriousness());
+
+        return emotions.entrySet().stream()
+                .sorted(Map.Entry.<String, Double>comparingByValue(Comparator.reverseOrder()))
+                .collect(LinkedHashMap::new,
+                        (map, entry) -> map.put(entry.getKey(), entry.getValue()),
+                        LinkedHashMap::putAll);
     }
 
     // --- helpers -------------------------------------------------------------
@@ -252,15 +347,4 @@ public class CampaignService {
         return LocalDate.parse(value);
     }
 
-    /** Converts a 0-100 UI slider value to a 0.0-1.0 emotion weight, clamped to range. */
-    private static double normalise(double uiValue) {
-        double scaled = uiValue / 100.0;
-        if (scaled < 0.0) {
-            return 0.0;
-        }
-        if (scaled > 1.0) {
-            return 1.0;
-        }
-        return scaled;
-    }
 }

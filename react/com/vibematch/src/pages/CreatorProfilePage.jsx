@@ -1,8 +1,7 @@
 import { useLocation } from "react-router-dom";
 import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
-
-const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
+import { clampPercent, formatScore, formatPercent } from "../utils/formatters";
 
 export default function CreatorProfilePage() {
     const location = useLocation();
@@ -17,11 +16,13 @@ export default function CreatorProfilePage() {
         );
     }
 
-    const topVibes = EMOTION_KEYS
-        .filter(k => creator.emotionalProfile[k] > 0)
-        .sort((a, b) => creator.emotionalProfile[b] - creator.emotionalProfile[a])
+    const emotionEntries = Object.entries(creator.emotionalProfile ?? {})
+        .filter(([, value]) => value > 0)
+        .sort(([, a], [, b]) => b - a);
+
+    const topVibes = emotionEntries
         .slice(0, 3)
-        .map(k => k.toUpperCase());
+        .map(([key]) => key.toUpperCase());
 
     const totalFollowers = creator.platforms.reduce((sum, p) => sum + p.followers, 0);
 
@@ -52,7 +53,7 @@ export default function CreatorProfilePage() {
                         fontSize: "1.5rem",
                         color: "#1F2330",
                     }}>
-                        {creator.vibeMatchScore}% MATCH
+                        {formatScore(creator.vibeMatchScore)} MATCH
                     </span>
                     {campaign && (
                         <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", marginTop: "0.5rem" }}>
@@ -120,20 +121,20 @@ export default function CreatorProfilePage() {
             <div style={{ marginTop: "1.5rem" }}>
                 <Container>
                     <p className="form-label" style={{ marginBottom: "1rem" }}>EMOTION BREAKDOWN</p>
-                    {EMOTION_KEYS.map(k => (
+                    {emotionEntries.map(([k, value]) => (
                         <div key={k} style={{ marginBottom: "0.75rem" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.25rem" }}>
                                 <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", textTransform: "uppercase" }}>
                                     {k}
                                 </span>
                                 <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", fontWeight: "700" }}>
-                                    {creator.emotionalProfile[k]}
+                                    {formatPercent(value)}
                                 </span>
                             </div>
                             <div className="progress-track">
                                 <div
                                     className="progress-fill"
-                                    style={{ width: `${creator.emotionalProfile[k]}%` }}
+                                    style={{ width: `${clampPercent(value)}%` }}
                                 />
                             </div>
                         </div>

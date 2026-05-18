@@ -293,11 +293,11 @@ public class PlatformRequirement {
             return !required;
         }
 
-        // Any single account that meets both thresholds is sufficient to qualify.
+        // Any single account that meets the audience threshold is sufficient while
+        // engagement rate is excluded from this iteration of matching.
         return matchingAccounts.stream()
                 .anyMatch(account ->
                         account.getFollowerCount() >= minFollowersOrSubscribers
-                        && account.getEngagementRate().compareTo(minEngagementRate) >= 0
                 );
     }
 }

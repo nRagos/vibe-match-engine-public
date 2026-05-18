@@ -21,6 +21,10 @@ public interface VibeMatchScoreRepository extends JpaRepository<VibeMatchScore, 
     List<VibeMatchScore> findByCreatorId(
             @Param("creatorId") UUID creatorId);
 
+    long countByCampaignId(@Param("campaignId") UUID campaignId);
+
+    long countByCampaignIdAndMeetsThresholdTrue(@Param("campaignId") UUID campaignId);
+
     // Only scores that beat the campaign threshold
     @Query("""
             SELECT s FROM VibeMatchScore s

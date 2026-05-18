@@ -78,7 +78,7 @@ public class Campaign {
 
     /**
      * The current lifecycle state of the campaign.
-     * Campaigns start at PENDING_APPROVAL.
+     * Campaigns created through the current builder start at APPROVED.
      */
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
@@ -108,6 +108,11 @@ public class Campaign {
      * The identifier of the Partnership Manager who approved the campaign.
      */
     private String approvedBy;
+
+    /**
+     * Geographic target region supplied by the campaign builder.
+     */
+    private String region;
 
     /**
      * The campaign's business goal in the form "To [verb] [outcome]".
@@ -142,6 +147,11 @@ public class Campaign {
      */
     @Column(nullable = false)
     private BigDecimal vibeMatchThreshold;
+
+    /**
+     * Upper follower bound from the campaign builder's follower range slider.
+     */
+    private Long followerMax;
 
     /**
      * Content categories the creator must specialize in (campaign-wide, platform-agnostic).
@@ -454,6 +464,21 @@ public class Campaign {
             );
         }
         this.status = CampaignStatus.MATCHING;
+        this.updatedAt = Instant.now();
+    }
+
+    /**
+     * Transitions the campaign from MATCHING to REVIEWING once scoring is complete.
+     *
+     * @throws IllegalStateException if the campaign is not in MATCHING state
+     */
+    public void markAsReviewing() {
+        if (status != CampaignStatus.MATCHING) {
+            throw new IllegalStateException(
+                    "Campaign can only transition to REVIEWING from MATCHING state. Current state: " + status
+            );
+        }
+        this.status = CampaignStatus.REVIEWING;
         this.updatedAt = Instant.now();
     }
 

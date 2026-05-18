@@ -23,3 +23,9 @@ export async function fetchCreatorsForCampaign(campaignId) {
     const response = await axios.get(`${API_BASE}/campaigns/${campaignId}/creators`);
     return CreatorProfileDTO.fromList(response.data);
 }
+
+// POST /api/v1/campaigns/{id}/match — runs matching and returns the shortlist
+export async function runMatchingForCampaign(campaignId) {
+    const response = await axios.post(`${API_BASE}/campaigns/${campaignId}/match`);
+    return CreatorProfileDTO.fromList(response.data);
+}

@@ -1,4 +1,4 @@
-const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","authenticity","intensity","inspiration","seriousness"];
+import { formatPercent, formatScore } from "./formatters";
 
 function triggerDownload(blob, filename) {
     const url = URL.createObjectURL(blob);
@@ -9,18 +9,22 @@ function triggerDownload(blob, filename) {
     URL.revokeObjectURL(url);
 }
 
+function emotionEntries(creator) {
+    return Object.entries(creator.emotionalProfile ?? {});
+}
+
 export function exportAsTxt(creators, campaignName = 'campaign') {
     const lines = creators.map(c => {
         const platforms = c.platforms
             .map(p => `  - ${p.name} ${p.handle} — ${p.followers.toLocaleString()} followers`)
             .join('\n');
-        const emotions = EMOTION_KEYS
-            .map(k => `  ${k.toUpperCase()}: ${c.emotions[k]}`)
+        const emotions = emotionEntries(c)
+            .map(([key, value]) => `  ${key.toUpperCase()}: ${formatPercent(value)}`)
             .join('\n');
         return [
             `CREATOR: ${c.name}`,
             `Age: ${c.age} | Gender: ${c.gender} | Country: ${c.country}`,
-            `Vibe Match Score: ${c.vibeMatchScore}%`,
+            `Vibe Match Score: ${formatScore(c.vibeMatchScore)}`,
             `Platforms:`,
             platforms,
             `Emotions:`,
@@ -35,10 +39,11 @@ export function exportAsTxt(creators, campaignName = 'campaign') {
 }
 
 export function exportAsCsv(creators, campaignName = 'campaign') {
+    const emotionKeys = [...new Set(creators.flatMap(c => emotionEntries(c).map(([key]) => key)))];
     const headers = [
         'Name', 'Age', 'Gender', 'Country', 'Vibe Match Score',
         'Platforms',
-        ...EMOTION_KEYS.map(k => k.charAt(0).toUpperCase() + k.slice(1)),
+        ...emotionKeys,
     ];
 
     const rows = creators.map(c => {
@@ -50,9 +55,9 @@ export function exportAsCsv(creators, campaignName = 'campaign') {
             c.age,
             `"${c.gender}"`,
             `"${c.country}"`,
-            c.vibeMatchScore,
+            `"${formatScore(c.vibeMatchScore)}"`,
             `"${platforms}"`,
-            ...EMOTION_KEYS.map(k => c.emotions[k]),
+            ...emotionKeys.map(k => formatPercent(c.emotionalProfile?.[k] ?? 0)),
         ].join(',');
     });
 
@@ -64,6 +69,7 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
     const ExcelJS = (await import('exceljs')).default;
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Creators');
+    const emotionKeys = [...new Set(creators.flatMap(c => emotionEntries(c).map(([key]) => key)))];
 
     sheet.columns = [
         { header: 'Name',             key: 'name',           width: 20 },
@@ -72,8 +78,8 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
         { header: 'Country',          key: 'country',        width: 14 },
         { header: 'Vibe Match Score', key: 'vibeMatchScore', width: 18 },
         { header: 'Platforms',        key: 'platforms',      width: 45 },
-        ...EMOTION_KEYS.map(k => ({
-            header: k.charAt(0).toUpperCase() + k.slice(1),
+        ...emotionKeys.map(k => ({
+            header: k,
             key: k,
             width: 14,
         })),
@@ -92,11 +98,11 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
             age: c.age,
             gender: c.gender,
             country: c.country,
-            vibeMatchScore: `${c.vibeMatchScore}%`,
+            vibeMatchScore: formatScore(c.vibeMatchScore),
             platforms: c.platforms
                 .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
                 .join(' | '),
-            ...EMOTION_KEYS.reduce((acc, k) => ({ ...acc, [k]: c.emotions[k] }), {}),
+            ...emotionKeys.reduce((acc, k) => ({ ...acc, [k]: formatPercent(c.emotionalProfile?.[k] ?? 0) }), {}),
         });
     });
 

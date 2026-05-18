@@ -1,6 +1,10 @@
 spring:
   application:
     name: vibe-match
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 120MB
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/vibematch}
     username: ${DB_USER:postgres}

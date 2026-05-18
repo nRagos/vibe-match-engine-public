@@ -25,8 +25,6 @@ function App()
         <Link to= "/newcampaign"> New Campaign</Link>
         <Link to= "/viewcampaigns"> View Campaigns</Link>
         <Link to= "/customlist"> Custom Creator List</Link>
-        <Link to= "/creatorshortlist"> Creator Shortlist</Link>
-        <Link to= "/creatorprofile"> Creator Profile</Link>
         <Link to= "/contentupload"> Content Upload</Link>
 
       </nav>

@@ -74,7 +74,7 @@ export function CreatorCard({ creator, onClick }) {
             {/* vibe match score badge top right */}
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <span className="pill" style={{ backgroundColor: "#F4B628", fontWeight: "700" }}>
-                    {creator.vibeMatchScore}% MATCH
+                    {formatScore(creator.vibeMatchScore)} MATCH
                 </span>
             </div>
 
@@ -94,3 +94,4 @@ export function CreatorCard({ creator, onClick }) {
         </div>
     );
 }
+import { formatScore } from "../../utils/formatters";

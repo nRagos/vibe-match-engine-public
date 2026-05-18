@@ -25,6 +25,9 @@ public class VibeMatchService {
     @Transactional
     @SuppressWarnings("null") // for Objects.requireNonNull after save
     public VibeMatchScore calculateAndSave(Creator creator, Campaign campaign) {
+        Objects.requireNonNull(creator, "creator must not be null");
+        Objects.requireNonNull(campaign, "campaign must not be null");
+
         double emotional = calculateEmotionalAlignment(creator, campaign);
         double category = calculateCategoryOverlap(creator, campaign);
         double platform = calculatePlatformCompatibility(creator, campaign);
@@ -35,16 +38,18 @@ public class VibeMatchService {
 
         BigDecimal overallScore = toBigDecimal(overall);
 
-        VibeMatchScore score = VibeMatchScore.builder()
-                .creator(creator)
-                .campaign(campaign)
-                .emotionalAlignmentScore(toBigDecimal(emotional))
-                .categoryOverlapScore(toBigDecimal(category))
-                .platformCompatibilityScore(toBigDecimal(platform))
-                .overallScore(overallScore)
-                .meetsThreshold(overallScore.compareTo(campaign.getVibeMatchThreshold()) >= 0)
-                .calculatedAt(Instant.now())
-                .build();
+        VibeMatchScore score = findExistingScore(creator, campaign)
+                .orElseGet(() -> VibeMatchScore.builder()
+                        .creator(creator)
+                        .campaign(campaign)
+                        .build());
+
+        score.setEmotionalAlignmentScore(toBigDecimal(emotional));
+        score.setCategoryOverlapScore(toBigDecimal(category));
+        score.setPlatformCompatibilityScore(toBigDecimal(platform));
+        score.setOverallScore(overallScore);
+        score.setMeetsThreshold(overallScore.compareTo(campaign.getVibeMatchThreshold()) >= 0);
+        score.setCalculatedAt(Instant.now());
 
         return Objects.requireNonNull(
                 vibeMatchScoreRepository.save(score),
@@ -55,11 +60,15 @@ public class VibeMatchService {
 
     private double calculateEmotionalAlignment(Creator creator, Campaign campaign) {
         EmotionalProfile creatorProfile = creator.getEmotionalProfile();
-        if (creatorProfile == null || creatorProfile.getEmotions() == null) {
+        EmotionalProfile campaignProfile = campaign.getTargetEmotionalProfile();
+        if (creatorProfile == null
+                || creatorProfile.getEmotions() == null
+                || campaignProfile == null
+                || campaignProfile.getEmotions() == null) {
             return 0.0;
         }
         EmotionVector creatorVec = creatorProfile.getEmotions();
-        EmotionVector campaignVec = campaign.getTargetEmotionalProfile().getEmotions();
+        EmotionVector campaignVec = campaignProfile.getEmotions();
 
         double dot = 0, creatorMag = 0, campaignMag = 0;
         for (ProfileEmotions emotion : ProfileEmotions.values()) {
@@ -76,8 +85,8 @@ public class VibeMatchService {
     }
 
     private double calculateCategoryOverlap(Creator creator, Campaign campaign) {
-        Set<String> creatorCats = new HashSet<>(creator.getContentCategories());
-        Set<String> campaignCats = new HashSet<>(campaign.getContentCategories());
+        Set<String> creatorCats = new HashSet<>(safeList(creator.getContentCategories()));
+        Set<String> campaignCats = new HashSet<>(safeList(campaign.getContentCategories()));
 
         if (campaignCats.isEmpty())
             return 1.0; // no restriction = perfect match
@@ -92,7 +101,7 @@ public class VibeMatchService {
     }
 
     private double calculatePlatformCompatibility(Creator creator, Campaign campaign) {
-        List<PlatformRequirement> requirements = campaign.getPlatformRequirements();
+        List<PlatformRequirement> requirements = safeList(campaign.getPlatformRequirements());
         if (requirements.isEmpty())
             return 1.0;
 
@@ -107,5 +116,16 @@ public class VibeMatchService {
 
     private BigDecimal toBigDecimal(double value) {
         return BigDecimal.valueOf(value).setScale(4, RoundingMode.HALF_UP);
+    }
+
+    private Optional<VibeMatchScore> findExistingScore(Creator creator, Campaign campaign) {
+        if (creator.getId() == null || campaign.getId() == null) {
+            return Optional.empty();
+        }
+        return vibeMatchScoreRepository.findByCreatorIdAndCampaignId(creator.getId(), campaign.getId());
+    }
+
+    private <T> List<T> safeList(List<T> values) {
+        return values == null ? List.of() : values;
     }
 }

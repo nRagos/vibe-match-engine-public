@@ -1,6 +1,7 @@
 package com.vibematch.service.mapper;
 
 import com.vibematch.dto.ContentEmotionOutput;
+import com.vibematch.dto.gemini.ImageEmotionAnalysisResult;
 import com.vibematch.dto.gemini.PlutchikScores;
 import com.vibematch.dto.gemini.VideoEmotionAnalysisResult;
 import com.vibematch.model.enums.ContentSignalType;
@@ -39,6 +40,34 @@ public class GeminiEmotionAnalysisMapper {
                 ContentSignalType.VISUAL_ANALYSIS,
                 postedAt,
                 toEmotionScores(analysisResult.aggregateScores()),
+                contentImportanceWeight
+        );
+    }
+
+    public ContentEmotionOutput toVisualAnalysisOutput(ImageEmotionAnalysisResult analysisResult) {
+        return toVisualAnalysisOutput(analysisResult, null, 1.0);
+    }
+
+    public ContentEmotionOutput toVisualAnalysisOutput(
+            ImageEmotionAnalysisResult analysisResult,
+            Instant postedAt
+    ) {
+        return toVisualAnalysisOutput(analysisResult, postedAt, 1.0);
+    }
+
+    public ContentEmotionOutput toVisualAnalysisOutput(
+            ImageEmotionAnalysisResult analysisResult,
+            Instant postedAt,
+            double contentImportanceWeight
+    ) {
+        Objects.requireNonNull(analysisResult, "analysisResult must not be null");
+        Objects.requireNonNull(analysisResult.contentId(), "analysisResult.contentId must not be null");
+
+        return new ContentEmotionOutput(
+                analysisResult.contentId().toString(),
+                ContentSignalType.VISUAL_ANALYSIS,
+                postedAt,
+                toEmotionScores(analysisResult.scores()),
                 contentImportanceWeight
         );
     }
