@@ -396,19 +396,7 @@ code {
     margin: 0.5rem 0;
 }
 
-/* individual file row in the upload list */
-.file-item {
-    background-color: var(--container-bg);
-    border: 2px solid #1F2330;
-    border-radius: 12px;
-    padding: 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    text-align: left;
-}
-
-/* grey track behind the progress fill */
+/* grey track behind progress bars */
 .progress-track {
     width: 100%;
     height: 6px;
@@ -418,7 +406,7 @@ code {
     overflow: hidden;
 }
 
-/* yellow fill that grows as the file uploads */
+/* yellow progress fill */
 .progress-fill {
     height: 100%;
     background-color: #F4B628;

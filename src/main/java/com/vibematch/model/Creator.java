@@ -248,17 +248,10 @@ public class Creator {
     private EmotionalProfile emotionalProfile;
 
     /**
-     * Number of uploaded content items already folded into
-     * {@link #emotionalProfile}.
-     *
-     * <p>
-     * The service layer uses this count to update the aggregate profile without
-     * storing
-     * emotion vectors for each historical content item.
-     * </p>
+     * Number of analysed content items already folded into {@link #emotionalProfile}.
      */
-    @Column(nullable = false)
-    private int uploadedContentCount;
+    @Column(name = "uploaded_content_count", nullable = false)
+    private int analysedContentCount;
 
     /**
      * Timestamp when this creator was added to the system.

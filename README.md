@@ -66,9 +66,49 @@ DB_URL=jdbc:postgresql://localhost:5432/vibematch
 DB_USER=postgres
 DB_PASS=postgres
 HUME_API_KEY=your_hume_api_key_here
+GEMINI_API_KEY=your_gemini_api_key_here
+YOUTUBE_API_KEY=your_youtube_data_api_key_here
 ```
 
-If you do not have the Hume or Gemini API keys, the basic app can still start, but AI/emotion-analysis features that need those keys may fail. (I've included my personal api keys as hardcoded)
+Keep API keys in `.env`; never hardcode or commit them. Gemini-backed analysis
+requires `GEMINI_API_KEY`, while YouTube discovery additionally requires
+`YOUTUBE_API_KEY`.
+
+## YouTube Shorts URL Analysis
+
+Creator videos are discovered through YouTube Data API v3 and analysed by Gemini
+from their public YouTube watch URLs. The application does not download, proxy, or
+store YouTube video files.
+
+Configure both Google API keys in `.env`:
+
+```env
+YOUTUBE_API_KEY=your_youtube_data_api_key
+GEMINI_API_KEY=your_gemini_api_key
+```
+
+Synchronise the latest 100 uploads for a channel:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/youtube/channels/sync \
+  -H "Content-Type: application/json" \
+  -d '{"handle":"@creator_handle","displayName":"Creator Name"}'
+```
+
+List likely Shorts, starting at medium confidence:
+
+```bash
+curl "http://localhost:8080/api/v1/youtube/accounts/{accountId}/short-candidates?minConfidence=MEDIUM"
+```
+
+Analyse a selected candidate:
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/youtube/short-candidates/{candidateId}/analyse"
+```
+
+The analysis endpoint is idempotent: an already analysed candidate returns its
+stored result and does not update the creator profile twice.
 
 ### 4. Start the Database
 
@@ -182,16 +222,6 @@ Its API docs are available at:
 
 ```text
 http://localhost:8000/docs
-```
-
-### Optional: Run the Legacy Upload Server
-
-Only use this if you specifically need the older `iteration-1-upload-server`.
-
-```bash
-cd iteration-1-upload-server
-npm install
-node index.js
 ```
 
 ## Team Setup Guide

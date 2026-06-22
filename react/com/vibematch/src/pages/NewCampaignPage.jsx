@@ -37,7 +37,7 @@ export default function NewCampaignPage() {
 
     async function handleSubmit() {
         await submitCampaign(formData);
-        navigate("/contentupload"); // ITERATION 1 - will nav to campaign overview in future
+        navigate("/viewcampaigns");
     }
 
     return (

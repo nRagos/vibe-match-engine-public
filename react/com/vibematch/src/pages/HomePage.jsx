@@ -1,7 +1,5 @@
-import App from "../App";
 import { Link } from 'react-router-dom';
-import Login from "./LoginForm";
-import { CampaignCard, GeneralCard } from "../components/screen elements/Card";
+import { GeneralCard } from "../components/screen elements/Card";
 
 export default function HomePage() {
     return (
@@ -29,10 +27,6 @@ export default function HomePage() {
             <Link to="/customlist">
                 {/* <button>Custom Creator List</button> */}
                 <GeneralCard title="Custom Creator List " content="**COMING SOON** lets view some custom creator lists" backgroundColor="var(--card-teal)" />
-            </Link>
-            <Link to="/contentupload">
-                {/* <button>Content Upload</button> */}
-                <GeneralCard title="Content Upload" content="lets upload some content" backgroundColor="var(--card-sage)" />
             </Link>
             </div>
         </div>

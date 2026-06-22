@@ -4,6 +4,7 @@ import com.vibematch.dto.ContentEmotionOutput;
 import com.vibematch.dto.gemini.ImageEmotionAnalysisResult;
 import com.vibematch.dto.gemini.PlutchikScores;
 import com.vibematch.dto.gemini.VideoEmotionAnalysisResult;
+import com.vibematch.dto.gemini.YoutubeVideoEmotionAnalysisResult;
 import com.vibematch.model.enums.ContentSignalType;
 import com.vibematch.model.enums.ProfileEmotions;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,21 @@ public class GeminiEmotionAnalysisMapper {
             Instant postedAt
     ) {
         return toVisualAnalysisOutput(analysisResult, postedAt, 1.0);
+    }
+
+    public ContentEmotionOutput toVisualAnalysisOutput(
+            YoutubeVideoEmotionAnalysisResult analysisResult,
+            Instant postedAt
+    ) {
+        Objects.requireNonNull(analysisResult, "analysisResult must not be null");
+        Objects.requireNonNull(analysisResult.contentId(), "analysisResult.contentId must not be null");
+
+        return new ContentEmotionOutput(
+                analysisResult.contentId().toString(),
+                ContentSignalType.VISUAL_ANALYSIS,
+                postedAt,
+                toEmotionScores(analysisResult.aggregateScores()),
+                1.0);
     }
 
     /**

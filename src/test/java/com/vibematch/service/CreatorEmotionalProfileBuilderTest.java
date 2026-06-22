@@ -43,7 +43,7 @@ class CreatorEmotionalProfileBuilderTest {
     }
 
     @Test
-    void aggregateEmotionOutputsCombinesSignalsForOneUploadedContentItem() {
+    void aggregateEmotionOutputsCombinesSignalsForOneAnalysedContentItem() {
         List<ContentEmotionOutput> outputs = List.of(
                 ContentEmotionOutput.defaultImportance(
                         "content-1",
