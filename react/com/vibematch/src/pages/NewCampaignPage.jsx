@@ -9,6 +9,7 @@ export default function NewCampaignPage() {
     const navigate = useNavigate();
 
     const [step, setStep] = useState(1);
+    const [submitError, setSubmitError] = useState("");
     const [formData, setFormData] = useState({
         // Step 1: Campaign Details
         campaignName: '',
@@ -36,8 +37,13 @@ export default function NewCampaignPage() {
     });
 
     async function handleSubmit() {
-        await submitCampaign(formData);
-        navigate("/contentupload"); // ITERATION 1 - will nav to campaign overview in future
+        try {
+            setSubmitError("");
+            await submitCampaign(formData);
+            navigate("/contentupload"); // ITERATION 1 - will nav to campaign overview in future
+        } catch {
+            setSubmitError("Could not create the campaign. Is the backend running on port 8080?");
+        }
     }
 
     return (
@@ -47,6 +53,11 @@ export default function NewCampaignPage() {
                 ? <StepOne formData={formData} setFormData={setFormData} onNext={() => setStep(2)} />
                 : <StepTwo formData={formData} setFormData={setFormData} onSubmit={handleSubmit} onBack={() => setStep(1)} />
             }
+            {submitError && (
+                <p style={{ color: "#c0392b", fontFamily: "var(--custom-badge)", fontSize: "12px", marginTop: "1rem" }}>
+                    {submitError}
+                </p>
+            )}
         </div>
     );
 }

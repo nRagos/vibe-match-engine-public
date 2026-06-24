@@ -46,6 +46,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        // the error dispatch must be reachable, otherwise 404/500 responses
+                        // from permitted endpoints are masked as 403 by the security filter
+                        .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()
                 );
         return http.build();

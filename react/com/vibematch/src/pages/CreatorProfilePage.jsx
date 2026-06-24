@@ -1,6 +1,9 @@
+import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
+import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
+import { fetchCreatorEmotionHeatmap } from "../controllers/creatorController";
 import { clampPercent, formatScore, formatPercent } from "../utils/formatters";
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
@@ -8,6 +11,24 @@ const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerm
 export default function CreatorProfilePage() {
     const location = useLocation();
     const { creator, campaign } = location.state ?? {};
+
+    const [heatmap, setHeatmap] = useState(null);
+    const [heatmapLoading, setHeatmapLoading] = useState(true);
+    const [heatmapError, setHeatmapError] = useState("");
+
+    useEffect(() => {
+        if (!creator?.id) {
+            setHeatmapLoading(false);
+            return;
+        }
+
+        setHeatmapLoading(true);
+        setHeatmapError("");
+        fetchCreatorEmotionHeatmap(creator.id)
+            .then(setHeatmap)
+            .catch(() => setHeatmapError("Could not load the emotion heatmap for this creator."))
+            .finally(() => setHeatmapLoading(false));
+    }, [creator?.id]);
 
     if (!creator) {
         return (
@@ -142,6 +163,29 @@ export default function CreatorProfilePage() {
                             </div>
                         </div>
                     ))}
+                </Container>
+            </div>
+
+            {/* emotion heatmap */}
+            <div style={{ marginTop: "1.5rem" }}>
+                <Container>
+                    <p className="form-label" style={{ marginBottom: "0.25rem" }}>EMOTION HEATMAP</p>
+                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#888", marginBottom: "1rem" }}>
+                        how each emotion shows up across this creator's analysed content
+                    </p>
+                    {heatmapLoading && (
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "#888" }}>
+                            Loading heatmap...
+                        </p>
+                    )}
+                    {!heatmapLoading && heatmapError && (
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "#c0392b" }}>
+                            {heatmapError}
+                        </p>
+                    )}
+                    {!heatmapLoading && !heatmapError && (
+                        <EmotionHeatmap heatmap={heatmap} />
+                    )}
                 </Container>
             </div>
         </div>
