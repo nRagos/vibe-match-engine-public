@@ -26,6 +26,4 @@ hume:
   base-url: https://api.hume.ai
   job-timeout-seconds: 300 # 5 minutes max wait when polling
   initial-poll-interval-ms: 2000 # 2s initial, doubles up to 30s cap
-  callback-url:
-    null # optional: our public webhook endpoint
-    # optional: our public webhook endpoint
+  callback-url: null # optional: our public webhook endpoint
