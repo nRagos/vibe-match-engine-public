@@ -2,7 +2,7 @@
 
 ## 1. Pull and resolve dependencies
 
-Pull the latest from main and run `./mvnw.cmd dependency:resolve` to download the two new Flyway dependencies.
+Pull the latest from **dev** banch (not ~~main~~) and run `./mvnw.cmd dependency:resolve` to download the two new Flyway dependencies.
 
 ## 2. Drop and recreate your local database
 
