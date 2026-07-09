@@ -9,6 +9,8 @@ spring:
       ddl-auto: create-drop
     database-platform: org.hibernate.dialect.H2Dialect
     show-sql: false
+  flyway:
+    enabled: false
 
 # Hume config is still read from my .env via spring-dotenv
 # No override needed here, as it loads automatically
