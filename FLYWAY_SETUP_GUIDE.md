@@ -2,7 +2,7 @@
 
 ## 1. Pull and resolve dependencies
 
-Pull the latest from main and run `./mvnw.cmd dependency:resolve` to download the two new Flyway dependencies.
+Pull the latest from **dev** banch (not ~~main~~) and run `./mvnw.cmd dependency:resolve` to download the two new Flyway dependencies.
 
 ## 2. Drop and recreate your local database
 
@@ -30,6 +30,23 @@ Schema "public" is up to date. No migration necessary.
 
 ```
 If you see all of those, Flyway is working correctly on your machine.
+
+To verify that the migrations were recorded in PostgreSQL, run:
+
+```powershell
+docker compose exec -T db psql -U postgres -d vibematch -c "SELECT installed_rank, version, description, type, success FROM flyway_schema_history;"
+```
+
+You should see output like:
+
+```
+installed_rank | version |        description        |   type   | success 
+----------------+---------+---------------------------+----------+-------
+              1 | 1       | << Flyway Baseline >>     | BASELINE | t
+              2 | 2       | add notes to creator      | SQL      | t
+              3 | 3       | remove notes from creator | SQL      | t
+(3 rows)
+```
 
 ## 4. Do not change ddl-auto back to update
 
