@@ -173,7 +173,6 @@ public class CampaignService {
                 .targetEmotionalProfile(buildEmotionalProfile(request.getEmotionalProfile(), now))
                 .vibeMatchThreshold(DEFAULT_VIBE_THRESHOLD)
                 .region(request.getRegion())
-                .followerMax(request.getFollowerMax())
                 .contentCategories(new ArrayList<>())
                 .verificationBadgeRequired(false)
                 .platformRequirements(new ArrayList<>())
@@ -211,6 +210,7 @@ public class CampaignService {
                         .campaign(campaign)
                         .platform(platform)
                         .minFollowersOrSubscribers((double) request.getFollowerMin())
+                        .maxFollowersOrSubscribers((double) request.getFollowerMax())
                         .minEngagementRate(BigDecimal.ZERO)
                         .required(true)
                         .build())
@@ -272,6 +272,12 @@ public class CampaignService {
                 .mapToLong(Double::longValue)
                 .min()
                 .orElse(0L);
+        long followerMax = requirements.stream()
+                .map(PlatformRequirement::getMaxFollowersOrSubscribers)
+                .filter(value -> value != null)
+                .mapToLong(Double::longValue)
+                .max()
+                .orElse(DEFAULT_FOLLOWER_MAX);
         List<String> platforms = requirements.stream()
                 .map(PlatformRequirement::getPlatform)
                 .filter(platform -> platform != null)
@@ -291,7 +297,7 @@ public class CampaignService {
                         ? 0
                         : Math.toIntExact(vibeMatchScoreRepository.countByCampaignIdAndMeetsThresholdTrue(campaign.getId())))
                 .followerMin(followerMin)
-                .followerMax(campaign.getFollowerMax() != null ? campaign.getFollowerMax() : DEFAULT_FOLLOWER_MAX)
+                .followerMax(followerMax)
                 .emotionalProfile(toEmotionalProfileDTO(campaign))
                 .build();
     }
