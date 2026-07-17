@@ -1,29 +1,29 @@
+import { EMOTION_COLOURS } from "./EmotionHeatmap";
 
-
-
-
-export function GeneralCard({ title, content, backgroundColor }) {
+// menu tile for the home page. used to be a loud coloured block screaming for
+// attention - now it's a calm white card with a lil icon chip, very grown up
+export function GeneralCard({ title, content, icon: Icon }) {
     return (
-        <div className="campaign-card" style={{ backgroundColor: backgroundColor ?? "var(--container-bg)" }}>
-            <h2 style={{ 
-                fontFamily: "var(--custom-heading)", 
-                fontSize: "36px", 
-                color: "black", 
-                marginBottom: "0.5rem", 
-                fontWeight: "900",
-                //textShadow: "var(--heading-border)"
-            }}
-                >
-                    {title}
-            </h2>
-            <p style={{ 
-                fontFamily: "var(--custom-body)", 
-                fontSize: "16px", 
-                color: "black",
-                //textShadow: "var(--custom-shadow)" 
-            }}
-                >
-                    {content}
+        <div className="campaign-card">
+            {/* only draw the icon chip if the page actually passed us an icon */}
+            {Icon && (
+                <div style={{
+                    width: "40px",
+                    height: "40px",
+                    borderRadius: "10px",
+                    backgroundColor: "var(--surface-container)",
+                    color: "var(--text-h)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginBottom: "1rem",
+                }}>
+                    <Icon size={20} />
+                </div>
+            )}
+            <h2>{title}</h2>
+            <p style={{ color: "var(--text)", fontSize: "14px" }}>
+                {content}
             </p>
         </div>
     );
@@ -31,34 +31,49 @@ export function GeneralCard({ title, content, backgroundColor }) {
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
-export function CampaignCard({ campaignName, brand, launchDate, color, onClick, status = "NEW", creators = "—", emotionalProfile = {} }) {
-    // derive the top 2 emotions by score to show as vibe pills
+export function CampaignCard({ campaignName, brand, launchDate, onClick, status = "NEW", creatorCount = null, emotionalProfile = {} }) {
+    // derive the top 2 emotions by score to show as vibe pills.
+    // raw lowercase keys kept around for the colour lookup, uppercased only at render
     const topVibes = EMOTION_KEYS
         .filter(k => emotionalProfile[k] > 0)
         .sort((a, b) => emotionalProfile[b] - emotionalProfile[a])
-        .slice(0, 2)
-        .map(k => k.toUpperCase());
+        .slice(0, 2);
 
     return (
-        <div className="campaign-card" style={{ backgroundColor: color, cursor: "pointer" }} onClick={onClick}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
+        <div className="campaign-card" onClick={onClick}>
+            {/* transform (not marginTop!) nudges JUST this row up visually - the row still
+                reserves its normal spot in the flow, so the h2/brand/etc below don't shift too */}
+            <div style={{ display: "flex", justifyContent: "space-between", transform: "translateY(-8px)" }}>
                 <span className="pill">{status}</span>
                 <span className="form-label">{launchDate}</span>
             </div>
-            <h2 style={{ fontFamily: "var(--custom-heading)", fontWeight: "900" }}>{campaignName}</h2>
+            <h2>{campaignName}</h2>
             <p className="form-label">{brand.toUpperCase()}</p>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "1rem" }}>
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                    {topVibes.map(v => <span key={v} className="pill">{v}</span>)}
+                    {/* each vibe pill wears its own emotion colour now */}
+                    {topVibes.map(v => (
+                        <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "#0b1c30" }}>
+                            {v.toUpperCase()}
+                        </span>
+                    ))}
                 </div>
-                <div>
-                    <span style={{ fontFamily: "var(--custom-heading)", fontWeight: "900", fontSize: "2rem" }}>{creators}</span>
+                {/* same translate trick as the status pill up top - nudges this block right
+                    without dragging the vibe pills next to it along for the ride */}
+                <div style={{ transform: "translateX(8px)" }}>
+                    {/* stat-value = mono font so the numbers line up card to card.
+                        0 is a real answer (no matches yet), so we only fall back to
+                        the dash when the count is actually missing */}
+                    <span className="stat-value" style={{ fontSize: "1.5rem" }}>{creatorCount ?? "—"}</span>
                     <p className="form-label">CREATORS</p>
                 </div>
             </div>
         </div>
     );
 }
+
+// same weights the backend blends the score with (VibeMatchService.java) - keep em matching!
+const SCORE_WEIGHTS = { emotional: 0.60, category: 0.25, platform: 0.15 };
 
 export function CreatorCard({ creator, onClick }) {
     // top 2 emotions by score
@@ -68,24 +83,56 @@ export function CreatorCard({ creator, onClick }) {
         .slice(0, 2)
         .map(([k]) => k.toUpperCase());
 
-    return (
-        <div className="campaign-card" style={{ backgroundColor: "var(--container-bg)", cursor: "pointer" }} onClick={onClick}>
+    // the alignment bar: each signal's slice is its weighted contribution to the
+    // overall score, so the bar literally shows what the match is made of
+    const emo = creator.emotionalAlignmentScore;
+    const cat = creator.categoryOverlapScore;
+    const plat = creator.platformCompatibilityScore;
+    const hasSignals = emo != null && cat != null && plat != null;
+    let segments = [];
+    if (hasSignals) {
+        const contributions = [
+            { colour: "var(--secondary-container)", value: emo * SCORE_WEIGHTS.emotional },
+            { colour: "var(--secondary)", value: cat * SCORE_WEIGHTS.category },
+            { colour: "var(--primary)", value: plat * SCORE_WEIGHTS.platform },
+        ];
+        const total = contributions.reduce((sum, c) => sum + c.value, 0) || 1;
+        segments = contributions.map(c => ({ ...c, width: (c.value / total) * 100 }));
+    }
 
-            {/* vibe match score badge top right */}
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <span className="pill" style={{ backgroundColor: "#F4B628", fontWeight: "700" }}>
-                    {formatScore(creator.vibeMatchScore)} MATCH
-                </span>
+    return (
+        <div className="campaign-card" onClick={onClick}>
+
+            {/* the match score - big rounded number like the design mockup */}
+            <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "baseline", gap: "0.4rem" }}>
+                <span className="match-score">{Math.round(creator.vibeMatchScore)}</span>
+                <span className="form-label" style={{ marginBottom: 0 }}>match</span>
             </div>
 
-            <h2 style={{ fontFamily: "var(--custom-heading)", fontWeight: "900", color: "#1F2330" }}>{creator.name}</h2>
+            <h2>{creator.name}</h2>
 
             {/* platforms with handle and follower count */}
             {creator.platforms.map(p => (
-                <p key={p.name} style={{ fontFamily: "var(--custom-body)", fontSize: "13px", color: "#1F2330", margin: "0.2rem 0" }}>
+                <p key={p.name} style={{ fontFamily: "var(--custom-body)", fontSize: "13px", color: "var(--text)", margin: "0.2rem 0" }}>
                     {p.name} · {p.handle} · {p.followers.toLocaleString()} followers
                 </p>
             ))}
+
+            {/* alignment bar - the three signals stacked into one stripe */}
+            {hasSignals && (
+                <>
+                    <div className="align-bar">
+                        {segments.map(s => (
+                            <div key={s.colour} className="align-bar-seg" style={{ width: `${s.width}%`, backgroundColor: s.colour }} />
+                        ))}
+                    </div>
+                    <div className="align-bar-labels">
+                        <span>EMO {Math.round(emo)}</span>
+                        <span>CAT {Math.round(cat)}</span>
+                        <span>PLAT {Math.round(plat)}</span>
+                    </div>
+                </>
+            )}
 
             {/* top vibe pills */}
             <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem", flexWrap: "wrap" }}>
@@ -94,4 +141,3 @@ export function CreatorCard({ creator, onClick }) {
         </div>
     );
 }
-import { formatScore } from "../../utils/formatters";

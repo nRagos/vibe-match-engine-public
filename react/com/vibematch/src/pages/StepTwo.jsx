@@ -21,9 +21,10 @@ const SLIDERS = [
 export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     const [error, setError] = useState(null);
 
-    // updates a single vibe slider value in formData
+    // updates a single vibe slider value in formData - functional update so
+    // rapid-fire slider drags can't clobber each other's changes
     function handleSlider(key, value) {
-        setFormData({ ...formData, [key]: Number(value) });
+        setFormData(prev => ({ ...prev, [key]: Number(value) }));
     }
 /*OKAY here we go some validation
 Need at least 4? sliders above zero
@@ -76,7 +77,7 @@ But they cant be within a 20 point range- its the same as having no preference? 
                 {/* <hr className="vibe-divider" /> */}
 
                 {/* shows validation error if something is wrong */}
-                {error && <p style={{ color: "red", fontFamily: "var(--custom-badge)", fontSize: "12px" }}>{error}</p>}
+                {error && <p className="error-text">{error}</p>}
 
                 {/* back goes to step 1, submit sends the whole form */}
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>

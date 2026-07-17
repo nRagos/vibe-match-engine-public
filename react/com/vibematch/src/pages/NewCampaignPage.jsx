@@ -47,14 +47,28 @@ export default function NewCampaignPage() {
     }
 
     return (
-        <div style={{ position: "relative", padding: "0.01rem"}}>
+        // page-narrow squeezes the wizard into a comfy centered column
+        <div className="page-narrow" style={{ position: "relative" }}>
             <ExitButton />
+
+            {/* the lil breadcrumb circles so you always know which step you're on */}
+            <div className="stepper" style={{ marginTop: "1.5rem" }}>
+                <div className="stepper-step">
+                    <div className={step === 1 ? "stepper-circle stepper-circle--active" : "stepper-circle"}>1</div>
+                    <span className="stepper-label">Setup</span>
+                </div>
+                <div className="stepper-step">
+                    <div className={step === 2 ? "stepper-circle stepper-circle--active" : "stepper-circle"}>2</div>
+                    <span className="stepper-label">Emotion Vibe</span>
+                </div>
+            </div>
+
             {step === 1
                 ? <StepOne formData={formData} setFormData={setFormData} onNext={() => setStep(2)} />
                 : <StepTwo formData={formData} setFormData={setFormData} onSubmit={handleSubmit} onBack={() => setStep(1)} />
             }
             {submitError && (
-                <p style={{ color: "#c0392b", fontFamily: "var(--custom-badge)", fontSize: "12px", marginTop: "1rem" }}>
+                <p className="error-text" style={{ marginTop: "1rem" }}>
                     {submitError}
                 </p>
             )}

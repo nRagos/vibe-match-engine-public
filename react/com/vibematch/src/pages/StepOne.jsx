@@ -11,19 +11,23 @@ export default function StepOne({ formData, setFormData, onNext }) {
     const navigate = useNavigate();
     const [error, setError] = useState(null);
 
-    // updates whichever field the user typed in
+    // updates whichever field the user typed in.
+    // functional update (prev => ...) instead of reading the closed-over formData -
+    // otherwise two updates landing in the same tick can clobber each other
     function handleChange(e) {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
+        setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
     }
 
     // toggles a platform in/out of the selected list
     function togglePlatform(platform) {
-        const already = formData.platforms.includes(platform);
-        setFormData({
-            ...formData,
-            platforms: already
-                ? formData.platforms.filter(p => p !== platform)
-                : [...formData.platforms, platform]
+        setFormData(prev => {
+            const already = prev.platforms.includes(platform);
+            return {
+                ...prev,
+                platforms: already
+                    ? prev.platforms.filter(p => p !== platform)
+                    : [...prev.platforms, platform]
+            };
         });
     }
 
@@ -92,11 +96,11 @@ export default function StepOne({ formData, setFormData, onNext }) {
                     max={1000000}
                     step={10000}
                     value={formData.followerRange}
-                    onValueChange={(val) => setFormData({ ...formData, followerRange: val })}
+                    onValueChange={(val) => setFormData(prev => ({ ...prev, followerRange: val }))}
                 />
 
                 {/* shows validation error if something is wrong */}
-                {error && <p style={{ color: "red", fontFamily: "var(--custom-badge)", fontSize: "12px" }}>{error}</p>}
+                {error && <p className="error-text">{error}</p>}
 
                 {/* cancel goes back, next moves to step 2 */}
                 <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.5rem" }}>
