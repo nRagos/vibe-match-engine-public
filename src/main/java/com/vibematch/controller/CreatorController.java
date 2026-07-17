@@ -1,0 +1,63 @@
+package com.vibematch.controller;
+
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.vibematch.dto.CreatorEmotionHeatmapDTO;
+import com.vibematch.service.CreatorEmotionHeatmapService;
+
+/**
+ * REST controller exposing creator-centric views to the React UI.
+ * <p>
+ * Currently serves the emotion heatmap consumed by
+ * {@code react/com/vibematch/src/controllers/creatorController.js}:
+ * </p>
+ * <ul>
+ *   <li>{@code GET /api/v1/creators/{id}/emotion-heatmap} — emotions per arc segment</li>
+ * </ul>
+ */
+@RestController
+@RequestMapping("/api/v1/creators")
+@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
+public class CreatorController {
+
+    private final CreatorEmotionHeatmapService heatmapService;
+
+    public CreatorController(CreatorEmotionHeatmapService heatmapService) {
+        this.heatmapService = heatmapService;
+    }
+
+    /**
+     * Returns the emotion heatmap for a creator: their overall vibe values plus
+     * one column per emotional-arc segment.
+     *
+     * @param id the creator identifier
+     * @return the heatmap payload for {@code CreatorProfilePage}
+     * @throws ResponseStatusException 404 if the creator does not exist
+     */
+    @GetMapping("/{id}/emotion-heatmap")
+    public CreatorEmotionHeatmapDTO getEmotionHeatmap(@PathVariable String id) {
+        UUID creatorId = parseCreatorId(id);
+        return heatmapService.buildHeatmap(creatorId);
+    }
+
+    private UUID parseCreatorId(String id) {
+        UUID creatorId;
+        try {
+            creatorId = UUID.fromString(id);
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Creator not found: " + id);
+        }
+        if (!heatmapService.creatorExists(creatorId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Creator not found: " + id);
+        }
+        return creatorId;
+    }
+}

@@ -5,6 +5,8 @@ import { useRef, useState } from 'react';
 const UPLOAD_URL = "http://localhost:8080/api/v1/content/upload";
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
+// what a creator id fallback needs to look like before we bother sending it to the backend
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isCsvFile = (file) => file.type === 'text/csv' || file.name.toLowerCase().endsWith('.csv');
 const isAllowedContentType = (file) => {
     const type = file.type || '';
@@ -53,7 +55,9 @@ export function FileUpload({ creatorId = "" }) {
             }
         });
 
-        setErrors(rejected);
+        // pile new rejections onto whatever's already there instead of wiping the
+        // first batch's warnings out - those files are still sitting there staged
+        setErrors((prev) => [...prev, ...rejected]);
 
         const selectedCsv = accepted.find((item) => item.kind === 'creatorCsv');
         if (selectedCsv) setCreatorCsv(selectedCsv.file);
@@ -68,6 +72,12 @@ export function FileUpload({ creatorId = "" }) {
         if (files.length === 0 || uploading) return;
         if (!creatorCsv && !creatorId) {
             setErrors(["Attach a creator CSV or enter a creator ID before uploading content."]);
+            return;
+        }
+        // no csv means the backend is trusting whatever's typed in the id field -
+        // catch a garbage id here instead of letting it fail mysteriously per-file later
+        if (!creatorCsv && creatorId && !UUID_PATTERN.test(creatorId)) {
+            setErrors([`"${creatorId}" doesn't look like a valid creator ID (expected a UUID).`]);
             return;
         }
 
@@ -183,7 +193,7 @@ export function FileUpload({ creatorId = "" }) {
             </div>
 
             {folderCount > 0 && (
-                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", margin: 0 }}>
+                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text-h)", margin: 0 }}>
                     {folderCount} folder{folderCount === 1 ? '' : 's'} staged
                 </p>
             )}
@@ -192,19 +202,19 @@ export function FileUpload({ creatorId = "" }) {
                 <div className="file-item">
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                            <FileText size={32} color="#1F2330" />
+                            <FileText size={32} color="var(--text-h)" />
                             <div style={{ textAlign: "left" }}>
-                                <p style={{ fontFamily: "var(--custom-body)", fontWeight: "600", color: "#1F2330", margin: 0 }}>
+                                <p style={{ fontFamily: "var(--custom-body)", fontWeight: "600", color: "var(--text-h)", margin: 0 }}>
                                     Creator CSV: {creatorCsv.name}
                                 </p>
-                                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#888", margin: 0 }}>
+                                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", margin: 0 }}>
                                     Used to create or update the creator for every content file in this batch
                                 </p>
                             </div>
                         </div>
                         {!uploading && (
                             <button onClick={() => setCreatorCsv(null)} style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}>
-                                <X size={16} color="#1F2330" />
+                                <X size={16} color="var(--text-h)" />
                             </button>
                         )}
                     </div>
@@ -214,7 +224,7 @@ export function FileUpload({ creatorId = "" }) {
             {errors.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
                     {errors.map((msg, i) => (
-                        <p key={i} style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#c0392b", margin: 0 }}>
+                        <p key={i} style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--error)", margin: 0 }}>
                             x {msg}
                         </p>
                     ))}
@@ -239,10 +249,10 @@ function FileItem({ file, onRemove, uploading }) {
         <div className="file-item">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                    <Icon size={32} color="#1F2330" />
+                    <Icon size={32} color="var(--text-h)" />
                     <div style={{ textAlign: "left" }}>
-                        <p style={{ fontFamily: "var(--custom-body)", fontWeight: "600", color: "#1F2330", margin: 0 }}>{file.file.name}</p>
-                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#888", margin: 0 }}>
+                        <p style={{ fontFamily: "var(--custom-body)", fontWeight: "600", color: "var(--text-h)", margin: 0 }}>{file.file.name}</p>
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", margin: 0 }}>
                             {file.folder && `${file.folder} • `}
                             {formatFileSize(file.file.size)} • {file.file.type || 'Unknown type'}
                         </p>
@@ -250,7 +260,7 @@ function FileItem({ file, onRemove, uploading }) {
                 </div>
                 {!uploading && (
                     <button onClick={() => onRemove(file.id)} style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}>
-                        <X size={16} color="#1F2330" />
+                        <X size={16} color="var(--text-h)" />
                     </button>
                 )}
             </div>
@@ -258,7 +268,7 @@ function FileItem({ file, onRemove, uploading }) {
             <div className="progress-track">
                 <div className="progress-fill" style={{ width: `${file.progress}%` }} />
             </div>
-            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", textAlign: "right", margin: 0 }}>
+            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text-h)", textAlign: "right", margin: 0 }}>
                 {file.uploaded ? "Uploaded ✓" : `${file.status} • ${Math.round(file.progress)}%`}
             </p>
         </div>
