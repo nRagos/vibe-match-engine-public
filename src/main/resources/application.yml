@@ -20,7 +20,7 @@ gemini:
 youtube:
   api-key: ${YOUTUBE_API_KEY:}
   base-url: https://www.googleapis.com/youtube/v3
-  max-uploads-per-sync: 100
+  max-uploads-per-sync: ${YOUTUBE_MAX_UPLOADS_PER_SYNC:10}
 
 hume:
   api-key: ${HUME_API_KEY}

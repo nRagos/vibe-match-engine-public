@@ -50,7 +50,7 @@ public class YoutubeChannelSyncService {
 
     public YoutubeChannelSyncResponse sync(YoutubeChannelSyncRequest request) {
         String handle = normalizeHandle(request.handle());
-        int maxUploads = Math.max(1, Math.min(100, properties.getMaxUploadsPerSync()));
+        int maxUploads = resolveMaxUploads(request);
 
         YoutubeChannelScan scan = youtubeDataApiClient.scanChannel(handle, maxUploads);
         List<ClassifiedYoutubeVideo> classified = scan.videos().stream()
@@ -58,6 +58,7 @@ public class YoutubeChannelSyncService {
                         .map(result -> new ClassifiedYoutubeVideo(video, result))
                         .orElse(null))
                 .filter(java.util.Objects::nonNull)
+                .limit(1)
                 .toList();
 
         return persistenceService.persist(
@@ -66,6 +67,17 @@ public class YoutubeChannelSyncService {
                 scan,
                 classified,
                 Instant.now(clock));
+    }
+
+    private int resolveMaxUploads(YoutubeChannelSyncRequest request) {
+        Integer requestedMaxVideos = request.maxVideos();
+        if (requestedMaxVideos != null) {
+            if (requestedMaxVideos < 1 || requestedMaxVideos > 100) {
+                throw new IllegalArgumentException("maxVideos must be between 1 and 100.");
+            }
+            return requestedMaxVideos;
+        }
+        return Math.max(1, Math.min(100, properties.getMaxUploadsPerSync()));
     }
 
     String normalizeHandle(String suppliedHandle) {

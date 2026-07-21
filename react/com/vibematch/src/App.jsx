@@ -6,6 +6,7 @@ import ViewCampaignsPage from './pages/ViewCampaignsPage';
 import CustomCreatorListPage from './pages/CustomCreatorListPage';
 import CreatorShortlistPage from './pages/CreatorShortlistPage';
 import CreatorProfilePage from './pages/CreatorProfilePage';
+import AnalyseCreatorPage from './pages/AnalyseCreatorPage';
 
 import { Link, Routes, Route } from 'react-router-dom';
 
@@ -19,6 +20,7 @@ function App()
         {/* <Link to= "/login">Login</Link> */}
         <Link to= "/newcampaign"> New Campaign</Link>
         <Link to= "/viewcampaigns"> View Campaigns</Link>
+        <Link to= "/analysecreator"> Analyse Creator</Link>
         <Link to= "/customlist"> Custom Creator List</Link>
       </nav>
       <Routes>
@@ -29,6 +31,7 @@ function App()
         <Route path="/customlist" element={<CustomCreatorListPage />} />
         <Route path="/creatorshortlist" element={<CreatorShortlistPage />} />
         <Route path="/creatorprofile" element={<CreatorProfilePage />} />
+        <Route path="/analysecreator" element={<AnalyseCreatorPage />} />
         <Route path="*" element={<h1>404 Not Found</h1>} />
       </Routes>
     </div>

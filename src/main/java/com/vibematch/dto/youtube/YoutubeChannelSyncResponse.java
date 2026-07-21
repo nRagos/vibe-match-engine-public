@@ -17,6 +17,7 @@ public record YoutubeChannelSyncResponse(
         int highConfidenceCandidates,
         int mediumConfidenceCandidates,
         int lowConfidenceCandidates,
-        Instant syncedAt
+        Instant syncedAt,
+        YoutubeLatestShortCandidateResponse latestShortCandidate
 ) {
 }

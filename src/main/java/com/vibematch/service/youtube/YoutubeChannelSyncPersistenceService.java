@@ -2,6 +2,7 @@ package com.vibematch.service.youtube;
 
 import com.vibematch.dto.youtube.YoutubeChannelSyncRequest;
 import com.vibematch.dto.youtube.YoutubeChannelSyncResponse;
+import com.vibematch.dto.youtube.YoutubeLatestShortCandidateResponse;
 import com.vibematch.model.Creator;
 import com.vibematch.model.YoutubeAccount;
 import com.vibematch.model.YoutubeShortCandidate;
@@ -68,6 +69,7 @@ public class YoutubeChannelSyncPersistenceService {
 
         int inserted = 0;
         int updated = 0;
+        YoutubeShortCandidate latestShortCandidate = null;
         for (ClassifiedYoutubeVideo classified : classifiedVideos) {
             YoutubeVideoSnapshot video = classified.video();
             YoutubeShortCandidate candidate = existingByVideoId.get(video.videoId());
@@ -85,6 +87,7 @@ public class YoutubeChannelSyncPersistenceService {
 
             applyMetadata(candidate, account, video, classified.classification(), syncedAt);
             candidateRepository.save(candidate);
+            latestShortCandidate = candidate;
         }
 
         Map<YoutubeShortConfidence, Long> counts = classifiedVideos.stream()
@@ -106,7 +109,22 @@ public class YoutubeChannelSyncPersistenceService {
                 counts.getOrDefault(YoutubeShortConfidence.HIGH, 0L).intValue(),
                 counts.getOrDefault(YoutubeShortConfidence.MEDIUM, 0L).intValue(),
                 counts.getOrDefault(YoutubeShortConfidence.LOW, 0L).intValue(),
-                syncedAt);
+                syncedAt,
+                toLatestShortResponse(latestShortCandidate));
+    }
+
+    private YoutubeLatestShortCandidateResponse toLatestShortResponse(
+            YoutubeShortCandidate candidate) {
+        if (candidate == null) {
+            return null;
+        }
+        return new YoutubeLatestShortCandidateResponse(
+                candidate.getId(),
+                candidate.getTitle(),
+                candidate.getThumbnailUrl(),
+                candidate.getWatchUrl(),
+                candidate.getConfidence(),
+                candidate.getAnalysisState());
     }
 
     private YoutubeAccount resolveAccount(

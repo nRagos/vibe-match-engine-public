@@ -439,3 +439,177 @@ code {
     text-align: left;
     cursor: pointer;
 }
+
+.analyse-creator-page {
+    width: min(920px, calc(100% - 2rem));
+    margin: 0 auto;
+    padding: 1rem 0 4rem;
+    text-align: left;
+}
+
+.analyse-creator-header {
+    max-width: 720px;
+    margin-bottom: 1.5rem;
+}
+
+.analyse-creator-header h1 {
+    margin: 0.25rem 0 0.75rem;
+}
+
+.analyse-creator-form {
+    gap: 1.25rem;
+}
+
+.creator-mode-picker,
+.analyse-field-row,
+.analysis-heading-row {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.analyse-field-row {
+    align-items: flex-start;
+}
+
+.analyse-field-grow {
+    flex: 1;
+}
+
+.analyse-limit-field {
+    width: 150px;
+}
+
+.analyse-creator-form small {
+    display: block;
+    margin-top: 0.4rem;
+    color: #6b6375;
+}
+
+.analyse-creator-form button:disabled {
+    cursor: wait;
+    opacity: 0.72;
+}
+
+.analysis-results,
+.analysis-notice {
+    margin-top: 1.5rem;
+}
+
+.analysis-results {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.candidate-card,
+.analysis-panel,
+.analysis-notice {
+    border: 3px solid #1F2330;
+    border-radius: 16px;
+    box-shadow: 5px 5px 0 #1F2330;
+    background: var(--container-bg);
+    color: #1F2330;
+    padding: 1.5rem;
+}
+
+.candidate-card {
+    display: grid;
+    grid-template-columns: minmax(180px, 280px) 1fr;
+    gap: 1.25rem;
+    align-items: center;
+}
+
+.candidate-thumbnail {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border: 2px solid #1F2330;
+    border-radius: 12px;
+}
+
+.candidate-card a {
+    display: inline-block;
+    margin: 0.5rem 0;
+    color: var(--text-ocean);
+    font-weight: 700;
+}
+
+.analysis-heading-row {
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.analysis-confidence {
+    padding: 0.35rem 0.7rem;
+    border: 2px solid #1F2330;
+    border-radius: 999px;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    background: #bcffae;
+}
+
+.emotion-score-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.8rem;
+    margin-top: 1rem;
+}
+
+.emotion-score {
+    border: 2px solid #1F2330;
+    border-radius: 12px;
+    padding: 0.8rem;
+    background: var(--input-bg);
+}
+
+.emotion-score span {
+    display: block;
+    text-transform: uppercase;
+    font-family: var(--custom-badge);
+    font-size: 10px;
+}
+
+.emotion-score strong {
+    display: block;
+    margin: 0.3rem 0;
+    font-family: var(--custom-heading);
+    font-size: 1.5rem;
+}
+
+.analysis-copy-list,
+.analysis-footnote {
+    margin-top: 1.25rem;
+}
+
+.analysis-copy-list ul {
+    margin: 0.5rem 0 0 1.25rem;
+}
+
+.analysis-warning-list {
+    padding: 1rem;
+    border-radius: 12px;
+    background: #fff0bf;
+}
+
+.analysis-error {
+    background: #ffcaca;
+}
+
+.analysis-error button {
+    margin-top: 1rem;
+}
+
+@media (max-width: 720px) {
+    .analyse-field-row,
+    .candidate-card {
+        grid-template-columns: 1fr;
+        flex-direction: column;
+    }
+
+    .analyse-limit-field {
+        width: 100%;
+    }
+
+    .emotion-score-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

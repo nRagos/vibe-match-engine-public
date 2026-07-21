@@ -11,6 +11,7 @@ import com.vibematch.service.youtube.YoutubeCandidateQueryService;
 import com.vibematch.service.youtube.YoutubeChannelSyncService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,6 +23,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/youtube")
+@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
 public class YoutubeController {
 
     private final YoutubeChannelSyncService channelSyncService;

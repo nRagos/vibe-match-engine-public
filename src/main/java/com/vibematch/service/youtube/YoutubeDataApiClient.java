@@ -10,7 +10,9 @@ import org.springframework.web.client.RestClientResponseException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Service
@@ -105,7 +107,7 @@ public class YoutubeDataApiClient {
     }
 
     private List<YoutubeVideoSnapshot> fetchVideos(List<String> videoIds) {
-        List<YoutubeVideoSnapshot> videos = new ArrayList<>();
+        Map<String, YoutubeVideoSnapshot> videosById = new HashMap<>();
 
         for (int start = 0; start < videoIds.size(); start += API_PAGE_SIZE) {
             List<String> batch = videoIds.subList(start, Math.min(start + API_PAGE_SIZE, videoIds.size()));
@@ -128,7 +130,7 @@ public class YoutubeDataApiClient {
                 JsonNode statistics = item.path("statistics");
                 JsonNode status = item.path("status");
 
-                videos.add(new YoutubeVideoSnapshot(
+                YoutubeVideoSnapshot video = new YoutubeVideoSnapshot(
                         requiredText(item, "id"),
                         requiredText(snippet, "title"),
                         snippet.path("description").asText(""),
@@ -140,11 +142,15 @@ public class YoutubeDataApiClient {
                         nullableLong(statistics, "likeCount"),
                         nullableLong(statistics, "commentCount"),
                         status.path("privacyStatus").asText(""),
-                        snippet.path("liveBroadcastContent").asText("none")));
+                        snippet.path("liveBroadcastContent").asText("none"));
+                videosById.put(video.videoId(), video);
             }
         }
 
-        return videos;
+        return videoIds.stream()
+                .map(videosById::get)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     private JsonNode get(java.util.function.Function<org.springframework.web.util.UriBuilder, java.net.URI> uriFunction) {

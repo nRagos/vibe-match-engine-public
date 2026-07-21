@@ -10,6 +10,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,6 +38,8 @@ class YoutubeDataApiClientTest {
 
         List<String> firstIds = ids(0, 50);
         List<String> secondIds = ids(50, 100);
+        List<String> reversedFirstIds = new ArrayList<>(firstIds);
+        Collections.reverse(reversedFirstIds);
         server.expect(request -> {
                     var uri = request.getURI();
                     assertEquals("/playlistItems", uri.getPath());
@@ -59,7 +62,7 @@ class YoutubeDataApiClientTest {
                     assertEquals("/videos", uri.getPath());
                     assertEquals(50, query(uri.getQuery(), "id").split(",").length);
                 })
-                .andRespond(withSuccess(videoResponse(firstIds), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(videoResponse(reversedFirstIds), MediaType.APPLICATION_JSON));
         server.expect(request -> {
                     var uri = request.getURI();
                     assertEquals("/videos", uri.getPath());
@@ -71,6 +74,8 @@ class YoutubeDataApiClientTest {
 
         assertEquals("UC-test-channel", scan.channel().channelId());
         assertEquals(100, scan.videos().size());
+        assertEquals("video-0", scan.videos().getFirst().videoId());
+        assertEquals("video-99", scan.videos().getLast().videoId());
         assertEquals(90, scan.videos().get(0).durationSeconds());
         server.verify();
     }
