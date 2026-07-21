@@ -55,6 +55,9 @@ export default function CreatorShortlistPage() {
         setFiltering(true);
         setError("");
         setCanRunMatching(false);
+        // the pool just changed, so whatever shortlist is on screen is out of date -
+        // clear it rather than let it sit there looking current
+        setCreators([]);
 
         filterCreatorsForCampaign(campaign.id, activeDimensions)
             .then((result) => {
