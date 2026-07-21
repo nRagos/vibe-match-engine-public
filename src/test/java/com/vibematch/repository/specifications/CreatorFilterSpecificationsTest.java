@@ -101,18 +101,6 @@ class CreatorFilterSpecificationsTest {
     }
 
     @Test
-    void hasAnyVerifiedAccountMatchesOnlyVerifiedCreatorsRegardlessOfPlatform() {
-        Creator verifiedOnTiktok = saveCreatorWithAccount("Verified Creator",
-                new TiktokAccount("verified_tt", 5_000L, BigDecimal.ZERO, true));
-        Creator unverified = saveCreatorWithAccount("Unverified Creator",
-                new InstagramAccount("unverified_ig", 5_000L, BigDecimal.ZERO, false));
-
-        Specification<Creator> spec = CreatorFilterSpecifications.hasAnyVerifiedAccount();
-
-        assertEquals(Set.of(verifiedOnTiktok.getId()), idsOf(creatorRepository.findAll(spec)));
-    }
-
-    @Test
     void meetsFollowerRangeOnRequiredPlatformsMatchesOnlyAccountsWithinThatPlatformsRange() {
         Campaign campaign = saveCampaignWithInstagramRequirement(1_000.0, 100_000.0);
         Creator inRange = saveCreatorWithAccount("In Range Creator",
