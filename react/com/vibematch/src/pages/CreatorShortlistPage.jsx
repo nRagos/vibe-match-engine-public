@@ -21,7 +21,9 @@ export default function CreatorShortlistPage() {
     const navigate = useNavigate();
     const campaign = location.state?.campaign;
     const [creators, setCreators] = useState([]);
-    const [loading, setLoading] = useState(true);
+    // nothing to load when we arrived without a campaign, so don't start in a
+    // loading state we'd immediately have to switch off inside the effect
+    const [loading, setLoading] = useState(() => Boolean(campaign?.id));
     const [error, setError] = useState("");
     // informational (not an error) - e.g. "matching ran before but nobody qualified"
     const [notice, setNotice] = useState("");
@@ -76,11 +78,9 @@ export default function CreatorShortlistPage() {
     // that's been matched before shouldn't get re-scored just because the filter
     // cache went cold (it lives in memory, so it's empty after every backend restart)
     useEffect(() => {
-        if (!campaign?.id) {
-            setError("Select a campaign before viewing its shortlist.");
-            setLoading(false);
-            return;
-        }
+        // no campaign means there's nothing to fetch - the render below says so.
+        // bailing without touching state keeps this effect free of cascading renders
+        if (!campaign?.id) return;
 
         // StrictMode double-fires effects in dev, so tag the run and ignore stale ones
         const runId = ++filterRunRef.current;
@@ -88,6 +88,9 @@ export default function CreatorShortlistPage() {
 
         setLoading(true);
         setError("");
+        // switching campaigns without unmounting would otherwise carry the previous
+        // campaign's notice across
+        setNotice("");
 
         fetchCreatorsForCampaign(campaign.id)
             .then((stored) => {
@@ -133,18 +136,29 @@ export default function CreatorShortlistPage() {
 
     // the cheap one: just reads what's already in the database, never scores
     function handleShowCreators() {
+        // same latest-wins guard the filter uses, so a slow read can't land on top
+        // of a newer one
+        const runId = ++filterRunRef.current;
         setShowing(true);
         setError("");
+        setNotice("");
         fetchCreatorsForCampaign(campaign.id)
             .then((stored) => {
+                if (runId !== filterRunRef.current) return;
                 setCreators(stored);
                 setHasStoredResults(stored.length > 0);
                 if (stored.length === 0) {
                     setError("No stored creators for this campaign yet — run matching first.");
                 }
             })
-            .catch(() => setError("Could not load this campaign's creators."))
-            .finally(() => setShowing(false));
+            .catch(() => {
+                if (runId !== filterRunRef.current) return;
+                setError("Could not load this campaign's creators.");
+            })
+            .finally(() => {
+                if (runId !== filterRunRef.current) return;
+                setShowing(false);
+            });
     }
 
     // the expensive one: scores the filtered candidates. only needed the first time
@@ -187,7 +201,7 @@ export default function CreatorShortlistPage() {
             <div style={{ position: "relative", padding: "2rem" }}>
                 <ExitButton />
                 <h1>Creator Shortlist</h1>
-                <p>{error}</p>
+                <p>Select a campaign before viewing its shortlist.</p>
             </div>
         );
     }
@@ -216,7 +230,9 @@ export default function CreatorShortlistPage() {
                             anyway (backend stopped sending it), one uncomment away if wanted */}
                         {/* <p>Status: {campaign.status ?? "NEW"}</p> */}
                         <p>Launch Date: {campaign.launchDate}</p>
-                        <p>Platforms: {campaign.platforms.join(", ")}</p>
+                        {/* older campaigns have no platform requirements at all, which
+                            used to render a sad dangling "Platforms:" with nothing after it */}
+                        <p>Platforms: {(campaign.platforms ?? []).join(", ") || "—"}</p>
                         {/* <p>Budget: {campaign.budget ? `R${campaign.budget}` : "T.B.A"}</p> */}
                         <p>Threshold: {campaign.vibeThreshold ?? 70}%</p>
                         <p>Creators Matched: {creators.length}</p>

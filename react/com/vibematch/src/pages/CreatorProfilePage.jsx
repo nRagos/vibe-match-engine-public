@@ -20,7 +20,9 @@ export default function CreatorProfilePage() {
     const { creator, campaign } = location.state ?? {};
 
     const [heatmap, setHeatmap] = useState(null);
-    const [heatmapLoading, setHeatmapLoading] = useState(true);
+    // no creator means there's no heatmap to wait for, so don't start out "loading"
+    // just to switch it off again inside the effect
+    const [heatmapLoading, setHeatmapLoading] = useState(() => Boolean(creator?.id));
     const [heatmapError, setHeatmapError] = useState("");
 
     // which slice of posts the charts are looking at - null means "pinned to newest",
@@ -28,10 +30,8 @@ export default function CreatorProfilePage() {
     const [windowEnd, setWindowEnd] = useState(null);
 
     useEffect(() => {
-        if (!creator?.id) {
-            setHeatmapLoading(false);
-            return;
-        }
+        // nothing to fetch without a creator - the render below handles that case
+        if (!creator?.id) return;
 
         setHeatmapLoading(true);
         setHeatmapError("");

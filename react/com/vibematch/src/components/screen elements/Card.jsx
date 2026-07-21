@@ -31,7 +31,7 @@ export function GeneralCard({ title, content, icon: Icon }) {
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
-export function CampaignCard({ campaignName, brand, launchDate, onClick, status = "NEW", creatorCount = null, emotionalProfile = {}, keywords = [], vibeThreshold = 70 }) {
+export function CampaignCard({ campaignName, brand = "", launchDate, onClick, status = "NEW", creatorCount = null, emotionalProfile = {}, keywords = [], vibeThreshold = 70 }) {
     // derive the top 2 emotions by score to show as vibe pills.
     // raw lowercase keys kept around for the colour lookup, uppercased only at render
     const topVibes = EMOTION_KEYS
@@ -48,7 +48,9 @@ export function CampaignCard({ campaignName, brand, launchDate, onClick, status 
                 <span className="form-label">{launchDate}</span>
             </div>
             <h2>{campaignName}</h2>
-            <p className="form-label">{brand.toUpperCase()}</p>
+            {/* brand comes back null if a campaign lost its brand row - without the
+                fallback this one line takes the whole campaigns page down with it */}
+            <p className="form-label">{(brand ?? "").toUpperCase()}</p>
 
             {/* the campaign's keywords - what creators get filtered against */}
             {keywords.length > 0 && (
