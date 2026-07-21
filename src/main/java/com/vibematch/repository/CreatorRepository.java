@@ -1,7 +1,9 @@
 package com.vibematch.repository;
 
 import com.vibematch.model.Creator;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -18,13 +20,18 @@ import java.util.UUID;
  * that load the lazy emotional profile graph in a single query to avoid N+1 problems
  * in the service and matching layers.
  * </p>
+ * <p>
+ * Also extends {@link JpaSpecificationExecutor} so filter services can compose
+ * dynamic {@code Specification<Creator>} predicates (e.g. campaign-builder
+ * discovery filters) without hand-writing JPQL for every combination.
+ * </p>
  *
  * @author Karabo Motsileng
  * @version 1.0
  * @since 2026-05-15
  */
 @Repository
-public interface CreatorRepository extends JpaRepository<Creator, UUID> {
+public interface CreatorRepository extends JpaRepository<Creator, UUID>, JpaSpecificationExecutor<Creator> {
 
     /**
      * Returns the creator whose {@code name} exactly matches the given value.
@@ -104,4 +111,27 @@ public interface CreatorRepository extends JpaRepository<Creator, UUID> {
            "LEFT JOIN FETCH seg.emotionVector " +
            "WHERE c.id = :id")
     Optional<Creator> findByIdWithFullGraph(@Param("id") UUID id);
+
+    /**
+     * Returns the given creators with their {@code emotionalProfile} and its
+     * {@code emotions} vector initialised, for use by the bulk matching/scoring
+     * pipeline. Both are needed together: {@code VibeMatchService} reads
+     * {@code creator.getEmotionalProfile().getEmotions()} when computing emotional
+     * alignment, so the graph fetches the nested {@code emotions} association up
+     * front rather than leaving it lazy.
+     * <p>
+     * {@code socialMediaAccounts} and {@code contentCategories} are intentionally
+     * left out of this graph: both are {@code List}-typed ({@code @ElementCollection}
+     * / {@code @OneToMany}) associations, and JPA cannot {@code JOIN FETCH} more than
+     * one such collection in a single query without throwing
+     * {@code MultipleBagFetchException}. They are loaded instead via
+     * {@code @BatchSize(100)} on {@link Creator}, which batches their queries across
+     * up to 100 creators at a time when the matching loop touches them.
+     * </p>
+     *
+     * @param ids the UUIDs of the creators to load
+     * @return the matching creators with their emotional profile and emotions populated
+     */
+    @EntityGraph(attributePaths = {"emotionalProfile", "emotionalProfile.emotions"})
+    List<Creator> findWithEmotionalProfileByIdIn(List<UUID> ids);
 }
