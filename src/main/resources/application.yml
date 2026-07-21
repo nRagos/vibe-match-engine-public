@@ -19,6 +19,11 @@ spring:
     baseline-on-migrate: true
     baseline-version: 1
     validate-on-migrate: true
+  cache:
+    type: caffeine
+    cache-names: campaign-candidates
+    caffeine:
+      spec: maximumSize=500,expireAfterWrite=1h
 server:
   port: 8080
 
