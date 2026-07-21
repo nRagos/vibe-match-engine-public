@@ -26,6 +26,9 @@ export class CreateCampaignDTO {
                 .filter(Boolean)
         )];
 
+        // minimum match score to make the shortlist, as a whole percent
+        this.vibeThreshold = formData.vibeThreshold ?? 70;
+
         this.emotionalProfile = {
             excitement:  formData.excitement  ?? 0,
             serenity:    formData.serenity    ?? 0,

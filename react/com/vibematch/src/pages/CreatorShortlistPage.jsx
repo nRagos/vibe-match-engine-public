@@ -2,11 +2,19 @@ import { ExitButton } from "../components/screen elements/Exit";
 import { useLocation, useNavigate } from "react-router-dom";
 import Container from "../components/screen elements/Container";
 import { CreatorCard } from "../components/screen elements/Card";
+import PillButton from "../components/screen elements/PillButton";
 import EmotionPieChart from "../components/screen elements/EmotionPieChart";
 import { exportAsTxt, exportAsCsv, exportAsXlsx } from "../utils/exportCreators";
 import { useState, useEffect, useRef } from "react";
 import LoadingPage from "./LoadingPage";
-import { runMatchingForCampaign } from "../controllers/campaignController";
+import { filterCreatorsForCampaign, runMatchingForCampaign } from "../controllers/campaignController";
+
+// the two filter chips the backend lets us toggle. platform presence is always
+// checked and deliberately isn't in here - you can't turn it off
+const DIMENSIONS = [
+    { key: "CONTENT_CATEGORY", label: "KEYWORD MATCH" },
+    { key: "FOLLOWER_RANGE",   label: "FOLLOWER RANGE" },
+];
 
 export default function CreatorShortlistPage() {
     const location = useLocation();
@@ -16,10 +24,22 @@ export default function CreatorShortlistPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    // tracks whether the CURRENT effect run actually landed some creators,
-    // so a late/duplicate failure can't stomp an error message over good results
-    const hasResultsRef = useRef(false);
+    // which chips are switched on. both start on, same as the backend's default
+    const [activeDimensions, setActiveDimensions] = useState(DIMENSIONS.map(d => d.key));
+    // how many creators cleared filtering - null until the first filter comes back
+    const [candidateCount, setCandidateCount] = useState(null);
+    const [filtering, setFiltering] = useState(false);
+    const [matching, setMatching] = useState(false);
+    // filtering invalidates whatever shortlist is on screen, so matching has to be
+    // re-run before the results mean anything again
+    const [canRunMatching, setCanRunMatching] = useState(false);
 
+    // bumped every time the chips change, so a slow older filter response
+    // can't overwrite the result of a newer one
+    const filterRunRef = useRef(0);
+
+    // re-filter whenever the campaign or the chips change. filtering only - the
+    // guide wants matching to stay an explicit button press
     useEffect(() => {
         if (!campaign?.id) {
             setError("Select a campaign before viewing its shortlist.");
@@ -27,35 +47,71 @@ export default function CreatorShortlistPage() {
             return;
         }
 
-        // react StrictMode fires this effect twice in dev, which sends two
-        // matching requests racing the backend. "cancelled" makes sure only
-        // the most recent effect run's outcome ever touches state
+        // StrictMode double-fires effects in dev, so tag each run and ignore
+        // anything that isn't the latest
+        const runId = ++filterRunRef.current;
         let cancelled = false;
-        hasResultsRef.current = false;
 
-        setLoading(true);
+        setFiltering(true);
         setError("");
-        runMatchingForCampaign(campaign.id)
-            .then((matchedCreators) => {
-                if (cancelled) return;
-                hasResultsRef.current = matchedCreators.length > 0;
-                setCreators(matchedCreators);
-                if (matchedCreators.length === 0) {
-                    setError("No creators meet this campaign's threshold yet.");
+        setCanRunMatching(false);
+
+        filterCreatorsForCampaign(campaign.id, activeDimensions)
+            .then((result) => {
+                if (cancelled || runId !== filterRunRef.current) return;
+                setCandidateCount(result.matchCount);
+                setCanRunMatching(result.matchCount > 0);
+
+                if (result.matchCount === 0) {
+                    // no chips left to relax means nobody's even on the campaign's
+                    // platforms - toggling more won't rescue it
+                    setError((result.activeDimensions ?? []).length === 0
+                        ? "No creators are on any platform this campaign requires. Try editing the campaign's channels."
+                        : "No creators match every active filter. Try switching one off.");
                 }
             })
             .catch(() => {
-                // belt and braces: if we already have results, a stray failure
-                // (dupe request, cancelled run) doesn't get to override them
-                if (cancelled || hasResultsRef.current) return;
-                setError("Could not run matching for this campaign.");
+                if (cancelled || runId !== filterRunRef.current) return;
+                setError("Could not filter creators for this campaign.");
             })
             .finally(() => {
-                if (!cancelled) setLoading(false);
+                if (cancelled || runId !== filterRunRef.current) return;
+                setFiltering(false);
+                setLoading(false);
             });
 
         return () => { cancelled = true; };
-    }, [campaign?.id]);
+    }, [campaign?.id, activeDimensions]);
+
+    // flips a chip on/off - the effect above picks the change up and re-filters
+    function toggleDimension(key) {
+        setActiveDimensions(prev =>
+            prev.includes(key) ? prev.filter(d => d !== key) : [...prev, key]
+        );
+    }
+
+    function handleRunMatching() {
+        setMatching(true);
+        setError("");
+        runMatchingForCampaign(campaign.id)
+            .then((matchedCreators) => {
+                setCreators(matchedCreators);
+                if (matchedCreators.length === 0) {
+                    setError(`Candidates were scored, but none cleared the ${campaign.vibeThreshold ?? 70}% threshold.`);
+                }
+            })
+            .catch((err) => {
+                // 409 = the cached candidate list expired (or the backend restarted).
+                // only fix is to filter again, so send them back to that step
+                if (err.response?.status === 409) {
+                    setError("Your candidate selection expired. Filter again, then re-run matching.");
+                    setCanRunMatching(false);
+                } else {
+                    setError("Could not run matching for this campaign.");
+                }
+            })
+            .finally(() => setMatching(false));
+    }
 
     if (loading) return <LoadingPage />;
     if (!campaign) {
@@ -93,7 +149,19 @@ export default function CreatorShortlistPage() {
                         <p>Launch Date: {campaign.launchDate}</p>
                         <p>Platforms: {campaign.platforms.join(", ")}</p>
                         <p>Budget: {campaign.budget ? `R${campaign.budget}` : "T.B.A"}</p>
+                        <p>Threshold: {campaign.vibeThreshold ?? 70}%</p>
                         <p>Creators Matched: {creators.length}</p>
+                        {/* the campaign's keywords, which double as its category filter */}
+                        {(campaign.keywords ?? []).length > 0 && (
+                            <>
+                                <p className="form-label" style={{ marginTop: "0.75rem", marginBottom: "0.35rem" }}>KEYWORDS</p>
+                                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                                    {campaign.keywords.map(k => (
+                                        <span key={k} className="pill">{k}</span>
+                                    ))}
+                                </div>
+                            </>
+                        )}
                     </div>
                     {/* pie chart time - flex-grow 0 here too, same reason as the text column.
                         it was eating 100% of the row's leftover space (right up to its 360px
@@ -148,6 +216,45 @@ export default function CreatorShortlistPage() {
                                 Share of the campaign's platform requirements the creator satisfies.
                             </p>
                         </div>
+                    </div>
+                </Container>
+            </div>
+
+            {/* filter step - narrows the creator pool BEFORE anything gets scored.
+                has to run before matching, the backend won't score without it */}
+            <div style={{ marginTop: "1.5rem" }}>
+                <Container>
+                    <p className="form-label">WHO GETS CONSIDERED</p>
+                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
+                        switch a filter off to widen the pool. being on one of the campaign's channels is always required.
+                    </p>
+
+                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
+                        {DIMENSIONS.map(d => (
+                            <PillButton
+                                key={d.key}
+                                active={activeDimensions.includes(d.key)}
+                                onClick={() => toggleDimension(d.key)}
+                            >
+                                {d.label}
+                            </PillButton>
+                        ))}
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap", marginTop: "1rem" }}>
+                        <div>
+                            <span className="stat-value" style={{ fontSize: "1.5rem" }}>
+                                {filtering ? "…" : (candidateCount ?? "—")}
+                            </span>
+                            <p className="form-label">CANDIDATES</p>
+                        </div>
+                        <button
+                            className="btn-primary"
+                            onClick={handleRunMatching}
+                            disabled={!canRunMatching || filtering || matching}
+                        >
+                            {matching ? "MATCHING…" : "RUN MATCHING →"}
+                        </button>
                     </div>
                 </Container>
             </div>

@@ -31,7 +31,7 @@ export function GeneralCard({ title, content, icon: Icon }) {
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
-export function CampaignCard({ campaignName, brand, launchDate, onClick, status = "NEW", creatorCount = null, emotionalProfile = {} }) {
+export function CampaignCard({ campaignName, brand, launchDate, onClick, status = "NEW", creatorCount = null, emotionalProfile = {}, keywords = [], vibeThreshold = 70 }) {
     // derive the top 2 emotions by score to show as vibe pills.
     // raw lowercase keys kept around for the colour lookup, uppercased only at render
     const topVibes = EMOTION_KEYS
@@ -49,6 +49,16 @@ export function CampaignCard({ campaignName, brand, launchDate, onClick, status 
             </div>
             <h2>{campaignName}</h2>
             <p className="form-label">{brand.toUpperCase()}</p>
+
+            {/* the campaign's keywords - what creators get filtered against */}
+            {keywords.length > 0 && (
+                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
+                    {keywords.map(k => (
+                        <span key={k} className="pill">{k}</span>
+                    ))}
+                </div>
+            )}
+
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "1rem" }}>
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                     {/* each vibe pill wears its own emotion colour now */}
@@ -60,12 +70,12 @@ export function CampaignCard({ campaignName, brand, launchDate, onClick, status 
                 </div>
                 {/* same translate trick as the status pill up top - nudges this block right
                     without dragging the vibe pills next to it along for the ride */}
-                <div style={{ transform: "translateX(8px)" }}>
+                <div style={{ transform: "translateX(8px)", textAlign: "right" }}>
                     {/* stat-value = mono font so the numbers line up card to card.
                         0 is a real answer (no matches yet), so we only fall back to
                         the dash when the count is actually missing */}
                     <span className="stat-value" style={{ fontSize: "1.5rem" }}>{creatorCount ?? "—"}</span>
-                    <p className="form-label">CREATORS</p>
+                    <p className="form-label">CREATORS · ≥{vibeThreshold}%</p>
                 </div>
             </div>
         </div>

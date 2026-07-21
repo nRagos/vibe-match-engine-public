@@ -23,6 +23,7 @@ export default function NewCampaignPage() {
         platformFollowerRanges: {}, // e.g. { Instagram: [0, 1000000] } - one [min,max] per selected platform
         platforms: [],
         keywords: '', // raw comma-separated string, gets split into a list at submit time
+        vibeThreshold: 70, // % a creator must score to make the shortlist
         // Step 2: Creator Criteria
         excitement: 0,
         serenity: 0,

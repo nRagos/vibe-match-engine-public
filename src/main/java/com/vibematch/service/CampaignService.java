@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -189,12 +190,15 @@ public class CampaignService {
                 .proposition(UNSPECIFIED)
                 .brand(resolveBrand(request.getBrand()))
                 .targetEmotionalProfile(buildEmotionalProfile(request.getEmotionalProfile(), now))
-                .vibeMatchThreshold(DEFAULT_VIBE_THRESHOLD)
+                .vibeMatchThreshold(resolveThreshold(request.getVibeThreshold()))
                 .region(request.getRegion())
-                .contentCategories(new ArrayList<>())
+                // keywords do double duty: kept on the campaign for display, and mirrored
+                // into contentCategories because that is what the CONTENT_CATEGORY filter
+                // dimension actually matches creators against
+                .contentCategories(safeKeywords(request.getKeywords()))
                 .verificationBadgeRequired(false)
                 .platformRequirements(new ArrayList<>())
-                .keywords(request.getKeywords() == null ? new HashSet<>() : new HashSet<>(request.getKeywords()))
+                .keywords(new HashSet<>(safeKeywords(request.getKeywords())))
                 .startDate(parseDate(request.getLaunchDate()))
                 .build();
 
@@ -317,6 +321,8 @@ public class CampaignService {
                         ? 0
                         : Math.toIntExact(vibeMatchScoreRepository.countByCampaignIdAndMeetsThresholdTrue(campaign.getId())))
                 .platformRequirements(platformRanges)
+                .keywords(campaign.getKeywords() == null ? new ArrayList<>() : new ArrayList<>(campaign.getKeywords()))
+                .vibeThreshold(toThresholdPercent(campaign.getVibeMatchThreshold()))
                 .emotionalProfile(toEmotionalProfileDTO(campaign))
                 .build();
     }
@@ -429,6 +435,57 @@ public class CampaignService {
     }
 
     // --- helpers -------------------------------------------------------------
+
+    /**
+     * Normalises the builder's keyword list into a non-null, trimmed, lowercase,
+     * de-duplicated list.
+     * <p>
+     * Lowercasing matters: {@code CreatorFilterSpecifications.hasCategoryOverlap}
+     * matches campaign categories against creator categories with an exact
+     * {@code IN} comparison, so a case difference would silently exclude every
+     * creator.
+     * </p>
+     *
+     * @param keywords the raw keywords from the campaign builder, possibly null
+     * @return a normalised list, empty when none were supplied
+     */
+    private static List<String> safeKeywords(List<String> keywords) {
+        if (keywords == null) {
+            return new ArrayList<>();
+        }
+        return keywords.stream()
+                .filter(keyword -> keyword != null && !keyword.isBlank())
+                .map(keyword -> keyword.trim().toLowerCase())
+                .distinct()
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    /**
+     * Converts the builder's whole-percent qualification threshold into the
+     * {@code 0.0}-{@code 1.0} scale the entity and scoring engine use.
+     *
+     * @param percent the requested threshold as a whole percent, or null for the default
+     * @return the threshold as a decimal, defaulting to {@link #DEFAULT_VIBE_THRESHOLD}
+     */
+    private static BigDecimal resolveThreshold(Integer percent) {
+        if (percent == null) {
+            return DEFAULT_VIBE_THRESHOLD;
+        }
+        int clamped = Math.max(0, Math.min(100, percent));
+        return BigDecimal.valueOf(clamped).divide(BigDecimal.valueOf(100));
+    }
+
+    /**
+     * Converts a stored {@code 0.0}-{@code 1.0} threshold back to the whole percent
+     * the UI displays, falling back to the default when a campaign predates the field.
+     *
+     * @param threshold the stored threshold, possibly null
+     * @return the threshold as a whole percent
+     */
+    private static int toThresholdPercent(BigDecimal threshold) {
+        BigDecimal safe = threshold != null ? threshold : DEFAULT_VIBE_THRESHOLD;
+        return safe.multiply(BigDecimal.valueOf(100)).intValue();
+    }
 
     private static LocalDate parseDate(String value) {
         if (value == null || value.isBlank()) {

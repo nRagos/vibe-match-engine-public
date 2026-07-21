@@ -76,6 +76,25 @@ But they cant be within a 20 point range- its the same as having no preference? 
 
                 {/* <hr className="vibe-divider" /> */}
 
+                {/* the bar a creator has to clear to make the shortlist. defaults to 70%,
+                    drag it up for a pickier campaign or down to cast a wider net */}
+                <div style={{ marginTop: "1.5rem" }}>
+                    <p className="form-label">MINIMUM MATCH TO SHORTLIST — DEFAULTS TO 70%</p>
+                    <div className="vibe-slider-row">
+                        <span className="vibe-slider-label">Threshold</span>
+                        <Slider
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={[formData.vibeThreshold]}
+                            onValueChange={(val) => setFormData(prev => ({ ...prev, vibeThreshold: val[0] }))}
+                        />
+                    </div>
+                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginTop: "-0.25rem" }}>
+                        only creators scoring {formData.vibeThreshold}% or higher get shortlisted
+                    </p>
+                </div>
+
                 {/* shows validation error if something is wrong */}
                 {error && <p className="error-text">{error}</p>}
 
