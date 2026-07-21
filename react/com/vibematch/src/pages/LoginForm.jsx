@@ -1,4 +1,5 @@
 import { useForm } from 'react-hook-form';
+import Container from '../components/screen elements/Container';
 
 // LoginForm component handles user authentication with form validation
 export default function Login() {
@@ -11,36 +12,41 @@ export default function Login() {
   // onSubmit is called when form is submitted successfully (all validations pass)
   // 'data' contains the form values: { name: string, password: string }
   function onSubmit(data) {
-    alert(`Username: ${data.name}, Password: ${data.password}`);
+    // no reason to ever echo a typed password back onto the screen, even in a demo
+    alert(`Username: ${data.name}`);
     // In a real app, this would send data to a backend API for authentication
   }
 
   return (
-    <div>
+    <div className="page-narrow">
       <h1>Login</h1>
-      {/* Form uses handleSubmit from react-hook-form to validate before calling onSubmit */}
-      <form onSubmit={handleSubmit(onSubmit)}>
-        <div style={{ marginBottom: '10px' }}>
-          <label>
+      {/* this page was rocking bare unstyled inputs for ages, finally dressed it up */}
+      <Container>
+        {/* Form uses handleSubmit from react-hook-form to validate before calling onSubmit */}
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <div style={{ marginBottom: '1rem' }}>
+            <label className="form-label" htmlFor="login-name">Name</label>
             {/* register('name') connects this input to react-hook-form state */}
             {/* required validation ensures field isn't empty */}
             <input
-              type="name"
+              id="login-name"
+              className="form-input"
+              type="text"
               placeholder="John Smith"
               {...register('name', { required: "Name is required" })}
             />
-          </label>
-          {/* Display validation error if name field has errors */}
-          {errors.name && (
-            <p style={{ color: 'crimson' }}>{errors.name.message}</p>
-          )}
-        </div>
+            {/* Display validation error if name field has errors */}
+            {errors.name && (
+              <p className="error-text">{errors.name.message}</p>
+            )}
+          </div>
 
-        <div style={{ marginBottom: '10px' }}>
-          <label>
-            Password
+          <div style={{ marginBottom: '1rem' }}>
+            <label className="form-label" htmlFor="login-password">Password</label>
             {/* register('password') with multiple validations */}
             <input
+              id="login-password"
+              className="form-input"
               type="password"
               placeholder="********"
               {...register('password', {
@@ -49,17 +55,16 @@ export default function Login() {
                 maxLength: { value: 20, message: "Password must be less than 20 characters" } // Maximum length
               })}
             />
-          </label>
-          {/* Display validation error if password field has errors */}
-          {errors.password && (
-            <p style={{ color: 'crimson' }}>{errors.password.message}</p>
-          )}
-        </div>
+            {/* Display validation error if password field has errors */}
+            {errors.password && (
+              <p className="error-text">{errors.password.message}</p>
+            )}
+          </div>
 
-        {/* Submit button triggers form validation and onSubmit if valid */}
-        <button type="submit">Login</button>
-      </form>
+          {/* Submit button triggers form validation and onSubmit if valid */}
+          <button type="submit" className="btn-primary">Login</button>
+        </form>
+      </Container>
     </div>
   );
 }
-

@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -62,4 +63,12 @@ public interface VibeMatchScoreRepository extends JpaRepository<VibeMatchScore, 
             """)
     List<VibeMatchScore> findQualifyingScoresByCampaignId(
             @Param("campaignId") UUID campaignId);
+
+    /**
+     * Averages the overall score (0.0-1.0) across every score that cleared its
+     * campaign's threshold, system-wide. Feeds the dashboard's "avg match score"
+     * tile — returns null when there are no qualifying scores yet.
+     */
+    @Query("SELECT AVG(s.overallScore) FROM VibeMatchScore s WHERE s.meetsThreshold = true")
+    BigDecimal averageQualifiedScore();
 }

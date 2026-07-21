@@ -1,13 +1,45 @@
+import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
+import EmotionHeatmap, { EMOTION_COLOURS } from "../components/screen elements/EmotionHeatmap";
+import EmotionTimeline from "../components/screen elements/EmotionTimeline";
+import { fetchCreatorEmotionHeatmap } from "../controllers/creatorController";
 import { clampPercent, formatScore, formatPercent } from "../utils/formatters";
+import { exportProfileAsTxt, exportProfileAsCsv, exportProfileAsXlsx } from "../utils/exportCreators";
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
+
+// how many posts the timeline + heatmap show at once. creators with more get
+// the ‹ older / newer › pager instead of a chart squished into oblivion
+const WINDOW_SIZE = 20;
 
 export default function CreatorProfilePage() {
     const location = useLocation();
     const { creator, campaign } = location.state ?? {};
+
+    const [heatmap, setHeatmap] = useState(null);
+    const [heatmapLoading, setHeatmapLoading] = useState(true);
+    const [heatmapError, setHeatmapError] = useState("");
+
+    // which slice of posts the charts are looking at - null means "pinned to newest",
+    // so fresh analyses always show up without the user touching anything
+    const [windowEnd, setWindowEnd] = useState(null);
+
+    useEffect(() => {
+        if (!creator?.id) {
+            setHeatmapLoading(false);
+            return;
+        }
+
+        setHeatmapLoading(true);
+        setHeatmapError("");
+        fetchCreatorEmotionHeatmap(creator.id)
+            .then(setHeatmap)
+            .catch(() => setHeatmapError("Could not load the emotion heatmap for this creator."))
+            .finally(() => setHeatmapLoading(false));
+    }, [creator?.id]);
 
     if (!creator) {
         return (
@@ -22,48 +54,87 @@ export default function CreatorProfilePage() {
         .map((key) => [key, creator.emotionalProfile?.[key] ?? 0])
         .sort(([, a], [, b]) => b - a);
 
+    // keep the raw lowercase key around too - EMOTION_COLOURS is keyed on that,
+    // we only uppercase for the label text itself
     const topVibes = emotionEntries
         .filter(([, value]) => value > 0)
         .slice(0, 3)
-        .map(([key]) => key.toUpperCase());
+        .map(([key]) => key);
 
     const totalFollowers = creator.platforms.reduce((sum, p) => sum + p.followers, 0);
 
+    // shared post window for the timeline + heatmap, so both charts always
+    // show the exact same slice of the creator's history
+    const totalPosts = heatmap?.segments?.length ?? 0;
+    const windowEndResolved = windowEnd ?? totalPosts;
+    const windowStart = Math.max(0, windowEndResolved - WINDOW_SIZE);
+    const postWindow = { start: windowStart, end: windowEndResolved };
+
+    function showOlder() {
+        setWindowEnd(Math.max(WINDOW_SIZE, windowEndResolved - WINDOW_SIZE));
+    }
+
+    function showNewer() {
+        const next = windowEndResolved + WINDOW_SIZE;
+        // hitting the newest slice? go back to null so we stay pinned there
+        setWindowEnd(next >= totalPosts ? null : next);
+    }
+
+    // the ‹ posts x-y of z › control, rendered in both chart headers.
+    // only shows up once a creator has more posts than one window can hold.
+    // charts read newest -> oldest, so ‹ goes toward newer and › digs into history
+    const pager = !heatmapLoading && !heatmapError && totalPosts > WINDOW_SIZE ? (
+        <div className="pager">
+            <button className="icon-btn" type="button" onClick={showNewer} disabled={windowEndResolved >= totalPosts} aria-label="newer posts">
+                <ChevronLeft size={16} />
+            </button>
+            <span>POSTS {windowEndResolved}–{windowStart + 1} OF {totalPosts}</span>
+            <button className="icon-btn" type="button" onClick={showOlder} disabled={windowStart === 0} aria-label="older posts">
+                <ChevronRight size={16} />
+            </button>
+        </div>
+    ) : null;
+
     return (
         <div style={{ position: "relative", padding: "2rem" }}>
-            <ExitButton />
+            {/* lifted a bit so it doesn't breathe down the match score's neck */}
+            <ExitButton style={{ top: "0.25rem" }} />
 
-            {/* big ol name and bio details */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "2rem", flexWrap: "wrap", gap: "1rem" }}>
+            {/* big ol name and bio details - the top margin keeps the score clear of the × */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginTop: "1.5rem", marginBottom: "1.5rem", flexWrap: "wrap", gap: "1rem" }}>
                 <div>
-                    <h1 style={{ margin: 0, fontFamily: "var(--custom-heading)", fontWeight: "900", color: "#1F2330" }}>
+                    <h1 style={{ margin: 0 }}>
                         {creator.name}
                     </h1>
-                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "#1F2330", marginTop: "0.25rem" }}>
-                        {creator.age} | {creator.gender} | {creator.country}
-                    </p>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                    <span style={{
-                        display: "inline-block",
-                        padding: "0.75rem 1.5rem",
-                        backgroundColor: "#F4B628",
-                        border: "3px solid #1F2330",
-                        borderRadius: "999px",
-                        boxShadow: "4px 4px 0 #1F2330",
-                        fontFamily: "var(--custom-heading)",
-                        fontWeight: "900",
-                        fontSize: "1.5rem",
-                        color: "#1F2330",
-                    }}>
-                        {formatScore(creator.vibeMatchScore)} MATCH
-                    </span>
+                    {/* the match score - RIP the giant yellow pill, it had a good run.
+                        now it's a big number with a tiny label, like the mockups */}
+                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "0.4rem" }}>
+                        <span className="match-score" style={{ fontSize: "2rem" }}>
+                            {formatScore(creator.vibeMatchScore)}
+                        </span>
+                        <span className="form-label" style={{ marginBottom: 0 }}>match</span>
+                    </div>
                     {campaign && (
-                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", marginTop: "0.5rem" }}>
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginTop: "0.5rem" }}>
                             with {campaign.campaignName}
                         </p>
                     )}
                 </div>
+            </div>
+
+            {/* grab-and-go copies of everything on this page, shortlist style */}
+            <div style={{ display: "flex", gap: "0.75rem", marginBottom: "1.5rem", flexWrap: "wrap" }}>
+                <button className="btn-secondary" onClick={() => exportProfileAsTxt(creator, heatmap, campaign?.campaignName)}>
+                    Export TXT
+                </button>
+                <button className="btn-secondary" onClick={() => exportProfileAsCsv(creator, heatmap, campaign?.campaignName)}>
+                    Export CSV
+                </button>
+                <button className="btn-secondary" onClick={() => exportProfileAsXlsx(creator, heatmap, campaign?.campaignName)}>
+                    Export XLSX
+                </button>
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem" }}>
@@ -71,23 +142,15 @@ export default function CreatorProfilePage() {
                 {/* platforms */}
                 <Container>
                     <p className="form-label">PLATFORMS</p>
-                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#888", marginBottom: "1rem" }}>
+                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginBottom: "1rem" }}>
                         {totalFollowers.toLocaleString()} total followers
                     </p>
+                    {/* one tidy bordered row per platform, styling lives in .list-row now */}
                     {creator.platforms.map(p => (
-                        <div key={p.name} style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            padding: "0.75rem 1rem",
-                            border: "2px solid #1F2330",
-                            borderRadius: "12px",
-                            marginBottom: "0.5rem",
-                            backgroundColor: "var(--input-bg)",
-                        }}>
+                        <div key={p.name} className="list-row" style={{ marginBottom: "0.5rem" }}>
                             <div>
-                                <p style={{ fontFamily: "var(--custom-heading)", fontWeight: "700", fontSize: "14px", color: "#1F2330", margin: 0 }}>{p.name}</p>
-                                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#555", margin: 0 }}>{p.handle}</p>
+                                <p style={{ fontFamily: "var(--custom-heading)", fontWeight: "700", fontSize: "14px", color: "var(--text-h)", margin: 0 }}>{p.name}</p>
+                                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", margin: 0 }}>{p.handle}</p>
                             </div>
                             <span className="pill" style={{ fontWeight: "700" }}>
                                 {p.followers.toLocaleString()}
@@ -100,19 +163,20 @@ export default function CreatorProfilePage() {
                 <Container>
                     <p className="form-label">TOP VIBES</p>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.5rem" }}>
+                        {/* each top vibe wears its own emotion colour now instead of plain black */}
                         {topVibes.map(v => (
-                            <span key={v} className="pill" style={{ backgroundColor: "#1F2330", color: "#fff", fontWeight: "700" }}>
-                                {v}
+                            <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "#0b1c30", fontWeight: "700" }}>
+                                {v.toUpperCase()}
                             </span>
                         ))}
                     </div>
                     {campaign && (
                         <>
                             <p className="form-label" style={{ marginTop: "1.5rem" }}>MATCHED TO</p>
-                            <p style={{ fontFamily: "var(--custom-heading)", fontWeight: "700", fontSize: "15px", color: "#1F2330" }}>
+                            <p style={{ fontFamily: "var(--custom-heading)", fontWeight: "700", fontSize: "15px", color: "var(--text-h)" }}>
                                 {campaign.campaignName}
                             </p>
-                            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#555" }}>
+                            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)" }}>
                                 {campaign.brand} · {campaign.launchDate}
                             </p>
                         </>
@@ -120,17 +184,19 @@ export default function CreatorProfilePage() {
                 </Container>
             </div>
 
-            {/* emotion breakdown */}
-            <div style={{ marginTop: "1.5rem" }}>
+            {/* emotion breakdown - emotion-colours puts the 12 signature colours in
+                scope, and each row hands its own colour to the bar via --slider-colour,
+                exactly like the campaign builder sliders do */}
+            <div className="emotion-colours" style={{ marginTop: "1.5rem" }}>
                 <Container>
                     <p className="form-label" style={{ marginBottom: "1rem" }}>EMOTION BREAKDOWN</p>
                     {emotionEntries.map(([k, value]) => (
-                        <div key={k} style={{ marginBottom: "0.75rem" }}>
+                        <div key={k} style={{ marginBottom: "0.75rem", "--slider-colour": `var(--${k})` }}>
                             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.25rem" }}>
-                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", textTransform: "uppercase" }}>
+                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text-h)", textTransform: "uppercase" }}>
                                     {k}
                                 </span>
-                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "#1F2330", fontWeight: "700" }}>
+                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text-h)", fontWeight: "700" }}>
                                     {formatPercent(value)}
                                 </span>
                             </div>
@@ -142,6 +208,59 @@ export default function CreatorProfilePage() {
                             </div>
                         </div>
                     ))}
+                </Container>
+            </div>
+
+            {/* emotion timeline - same data as the heatmap, drawn as lines so
+                you can watch the vibe move from post to post */}
+            <div style={{ marginTop: "1.5rem" }}>
+                <Container>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.25rem" }}>
+                        <p className="form-label" style={{ marginBottom: 0 }}>EMOTION TIMELINE</p>
+                        {pager}
+                    </div>
+                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginBottom: "1rem" }}>
+                        how the top emotions evolve across this creator's analysed content — click a pill to show or hide its line
+                    </p>
+                    {heatmapLoading && (
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)" }}>
+                            Loading timeline...
+                        </p>
+                    )}
+                    {!heatmapLoading && heatmapError && (
+                        <p className="error-text">
+                            {heatmapError}
+                        </p>
+                    )}
+                    {!heatmapLoading && !heatmapError && (
+                        <EmotionTimeline heatmap={heatmap} window={postWindow} />
+                    )}
+                </Container>
+            </div>
+
+            {/* emotion heatmap */}
+            <div style={{ marginTop: "1.5rem" }}>
+                <Container>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.25rem" }}>
+                        <p className="form-label" style={{ marginBottom: 0 }}>EMOTION HEATMAP</p>
+                        {pager}
+                    </div>
+                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginBottom: "1rem" }}>
+                        how each emotion shows up across this creator's analysed content
+                    </p>
+                    {heatmapLoading && (
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)" }}>
+                            Loading heatmap...
+                        </p>
+                    )}
+                    {!heatmapLoading && heatmapError && (
+                        <p className="error-text">
+                            {heatmapError}
+                        </p>
+                    )}
+                    {!heatmapLoading && !heatmapError && (
+                        <EmotionHeatmap heatmap={heatmap} window={postWindow} />
+                    )}
                 </Container>
             </div>
         </div>

@@ -34,6 +34,12 @@ public class CreatorProfileDTO {
     private String country;
     private double vibeMatchScore;
 
+    // the three signals behind the overall score, on the same 0-100 scale.
+    // nullable so older rows without a breakdown just skip the bar in the UI
+    private Double emotionalAlignmentScore;
+    private Double categoryOverlapScore;
+    private Double platformCompatibilityScore;
+
     @Builder.Default
     private List<CreatorPlatformDTO> platforms = new ArrayList<>();
 
