@@ -146,12 +146,19 @@ public class PlatformRequirement {
     private Double minFollowersOrSubscribers;
 
     /**
-     * Optional upper follower bound from the campaign builder's range slider.
+     * The maximum number of followers or subscribers the creator can have on this
+     * platform to qualify.
      *
-     * <p>Nullable: rows created before this column existed have no ceiling, and
-     * matching currently ignores it (display/persistence only for now).</p>
+     * <p>{@code Double} (the boxed type) is used rather than {@code double} (the
+     * primitive) so that {@code null} can be detected during validation in
+     * {@link #validateRequirements()}. A primitive would silently default to
+     * {@code 0.0} if not set, masking the case where a Brand Manager forgot to supply
+     * a threshold. The boxed type makes the absence of a value unambiguous.</p>
+     *
+     * <p>Not nullable in the database. A check constraint ({@code max_followers_or_subscribers >= 0})
+     * must be applied in the migration script to prevent negative values.</p>
      */
-    @Column(name = "max_followers_or_subscribers")
+    @Column(name = "max_followers_or_subscribers", nullable = false)
     private Double maxFollowersOrSubscribers;
 
     /**

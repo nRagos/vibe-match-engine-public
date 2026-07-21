@@ -171,11 +171,6 @@ public class Campaign {
     private BigDecimal vibeMatchThreshold;
 
     /**
-     * Upper follower bound from the campaign builder's follower range slider.
-     */
-    private Long followerMax;
-
-    /**
      * Content categories the creator must specialize in (campaign-wide, platform-agnostic).
      * 
      * Business Rule: Creator must have AT LEAST ONE category overlap with this list.

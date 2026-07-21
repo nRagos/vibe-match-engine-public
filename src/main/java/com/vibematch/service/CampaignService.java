@@ -22,6 +22,7 @@ import com.vibematch.dto.EmotionalProfileDTO;
 import com.vibematch.dto.PlatformFollowerRangeDTO;
 import com.vibematch.model.Brand;
 import com.vibematch.model.Campaign;
+import com.vibematch.model.Creator;
 import com.vibematch.model.EmotionalProfile;
 import com.vibematch.model.PlatformRequirement;
 import com.vibematch.model.SocialMediaAccount;
@@ -73,18 +74,21 @@ public class CampaignService {
     private final CreatorRepository creatorRepository;
     private final VibeMatchScoreRepository vibeMatchScoreRepository;
     private final VibeMatchService vibeMatchService;
+    private final CreatorFilterService creatorFilterService;
 
     public CampaignService(
             CampaignRepository campaignRepository,
             BrandRepository brandRepository,
             CreatorRepository creatorRepository,
             VibeMatchScoreRepository vibeMatchScoreRepository,
-            VibeMatchService vibeMatchService) {
+            VibeMatchService vibeMatchService,
+            CreatorFilterService creatorFilterService) {
         this.campaignRepository = campaignRepository;
         this.brandRepository = brandRepository;
         this.creatorRepository = creatorRepository;
         this.vibeMatchScoreRepository = vibeMatchScoreRepository;
         this.vibeMatchService = vibeMatchService;
+        this.creatorFilterService = creatorFilterService;
     }
 
     /**
@@ -119,9 +123,16 @@ public class CampaignService {
 
     /**
      * Runs the matching engine for an approved campaign and persists creator scores.
+     * <p>
+     * Scores only the candidates {@link CreatorFilterService#filter} last cached for
+     * this campaign — not every creator in the system. {@code filter} must have run
+     * at least once since the cache entry was last populated or evicted; otherwise
+     * there is no candidate list to score against.
+     * </p>
      *
-     * @param campaignId the campaign to score against all available creators
+     * @param campaignId the campaign to score against its cached filter candidates
      * @return the qualifying creator shortlist after scoring completes
+     * @throws IllegalStateException if no filter results are cached for this campaign
      */
     @Transactional
     public List<CreatorProfileDTO> runMatching(UUID campaignId) {
@@ -136,7 +147,13 @@ public class CampaignService {
                             + campaign.getStatus());
         }
 
-        creatorRepository.findAll().forEach(creator -> vibeMatchService.calculateAndSave(creator, campaign));
+        List<UUID> candidateIds = creatorFilterService.getCachedCandidates(campaignId);
+        if (candidateIds == null) {
+            throw new IllegalStateException("No filter results cached. Run filtering before matching.");
+        }
+
+        List<Creator> candidates = creatorRepository.findWithEmotionalProfileByIdIn(candidateIds);
+        candidates.forEach(creator -> vibeMatchService.calculateAndSave(creator, campaign));
 
         if (campaign.getStatus() == CampaignStatus.MATCHING) {
             campaign.markAsReviewing();
@@ -174,11 +191,6 @@ public class CampaignService {
                 .targetEmotionalProfile(buildEmotionalProfile(request.getEmotionalProfile(), now))
                 .vibeMatchThreshold(DEFAULT_VIBE_THRESHOLD)
                 .region(request.getRegion())
-                .followerMax(request.getPlatformRequirements() == null ? DEFAULT_FOLLOWER_MAX
-                        : request.getPlatformRequirements().stream()
-                                .mapToLong(PlatformFollowerRangeDTO::getFollowerMax)
-                                .max()
-                                .orElse(DEFAULT_FOLLOWER_MAX))
                 .contentCategories(new ArrayList<>())
                 .verificationBadgeRequired(false)
                 .platformRequirements(new ArrayList<>())
