@@ -146,6 +146,22 @@ public class PlatformRequirement {
     private Double minFollowersOrSubscribers;
 
     /**
+     * The maximum number of followers or subscribers the creator can have on this
+     * platform to qualify.
+     *
+     * <p>{@code Double} (the boxed type) is used rather than {@code double} (the
+     * primitive) so that {@code null} can be detected during validation in
+     * {@link #validateRequirements()}. A primitive would silently default to
+     * {@code 0.0} if not set, masking the case where a Brand Manager forgot to supply
+     * a threshold. The boxed type makes the absence of a value unambiguous.</p>
+     *
+     * <p>Not nullable in the database. A check constraint ({@code max_followers_or_subscribers >= 0})
+     * must be applied in the migration script to prevent negative values.</p>
+     */
+    @Column(name = "max_followers_or_subscribers", nullable = false)
+    private Double maxFollowersOrSubscribers;
+
+    /**
      * The minimum engagement rate the creator must achieve on this platform.
      *
      * <p>Expressed as a decimal between {@code 0.0} and {@code 1.0} inclusive, where

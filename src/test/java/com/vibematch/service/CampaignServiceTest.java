@@ -21,7 +21,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +34,7 @@ class CampaignServiceTest {
     private CampaignRepository campaignRepository;
     private CreatorRepository creatorRepository;
     private VibeMatchScoreRepository vibeMatchScoreRepository;
+    private CreatorFilterService creatorFilterService;
     private RecordingVibeMatchService vibeMatchService;
     private CampaignService campaignService;
 
@@ -39,6 +44,7 @@ class CampaignServiceTest {
         BrandRepository brandRepository = mock(BrandRepository.class);
         creatorRepository = mock(CreatorRepository.class);
         vibeMatchScoreRepository = mock(VibeMatchScoreRepository.class);
+        creatorFilterService = mock(CreatorFilterService.class);
         vibeMatchService = new RecordingVibeMatchService();
 
         campaignService = new CampaignService(
@@ -46,11 +52,12 @@ class CampaignServiceTest {
                 brandRepository,
                 creatorRepository,
                 vibeMatchScoreRepository,
-                vibeMatchService);
+                vibeMatchService,
+                creatorFilterService);
     }
 
     @Test
-    void runMatchingScoresAllCreatorsAndMovesCampaignToReviewing() {
+    void runMatchingScoresOnlyCachedCandidatesAndMovesCampaignToReviewing() {
         UUID campaignId = UUID.randomUUID();
         Campaign campaign = Campaign.builder()
                 .id(campaignId)
@@ -69,9 +76,11 @@ class CampaignServiceTest {
                 .build();
         Creator first = Creator.builder().id(UUID.randomUUID()).name("First").build();
         Creator second = Creator.builder().id(UUID.randomUUID()).name("Second").build();
+        List<UUID> cachedCandidateIds = List.of(first.getId(), second.getId());
 
         when(campaignRepository.findByIdWithEmotionalProfile(campaignId)).thenReturn(Optional.of(campaign));
-        when(creatorRepository.findAll()).thenReturn(List.of(first, second));
+        when(creatorFilterService.getCachedCandidates(campaignId)).thenReturn(cachedCandidateIds);
+        when(creatorRepository.findWithEmotionalProfileByIdIn(cachedCandidateIds)).thenReturn(List.of(first, second));
         when(vibeMatchScoreRepository.findQualifyingScoresByCampaignId(campaignId)).thenReturn(List.of());
 
         campaignService.runMatching(campaignId);
@@ -81,6 +90,36 @@ class CampaignServiceTest {
         assertEquals(List.of(campaign, campaign), vibeMatchService.scoredCampaigns);
         verify(campaignRepository).save(campaign);
         verify(vibeMatchScoreRepository).findQualifyingScoresByCampaignId(campaignId);
+    }
+
+    @Test
+    void runMatchingThrowsWhenNoFilterResultsAreCached() {
+        UUID campaignId = UUID.randomUUID();
+        Campaign campaign = Campaign.builder()
+                .id(campaignId)
+                .name("Campus Launch")
+                .status(CampaignStatus.APPROVED)
+                .objective("Awareness")
+                .proposition("Fresh energy")
+                .brand(Brand.builder().name("Vibe").industry("Lifestyle").build())
+                .targetEmotionalProfile(EmotionalProfile.builder()
+                        .emotionalModel("PLUTCHIK")
+                        .emotions(new EmotionVector(1, 0, 0, 0, 0, 0, 0, 0))
+                        .build())
+                .vibeMatchThreshold(new BigDecimal("0.70"))
+                .contentCategories(new ArrayList<>())
+                .platformRequirements(new ArrayList<>())
+                .build();
+
+        when(campaignRepository.findByIdWithEmotionalProfile(campaignId)).thenReturn(Optional.of(campaign));
+        when(creatorFilterService.getCachedCandidates(campaignId)).thenReturn(null);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> campaignService.runMatching(campaignId));
+
+        assertTrue(ex.getMessage().contains("Run filtering before matching"));
+        assertTrue(vibeMatchService.scoredCreators.isEmpty());
+        verify(creatorRepository, never()).findWithEmotionalProfileByIdIn(anyList());
     }
 
     private static class RecordingVibeMatchService extends VibeMatchService {

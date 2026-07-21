@@ -1,6 +1,8 @@
 package com.vibematch.controller;
 
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -17,23 +19,29 @@ import org.springframework.web.server.ResponseStatusException;
 import com.vibematch.dto.CampaignResponseDTO;
 import com.vibematch.dto.CreateCampaignDTO;
 import com.vibematch.dto.CreatorProfileDTO;
+import com.vibematch.dto.FilterRequestDTO;
+import com.vibematch.dto.FilterResultDTO;
+import com.vibematch.model.enums.FilterDimension;
 import com.vibematch.service.CampaignService;
+import com.vibematch.service.CreatorFilterService;
 
 import jakarta.validation.Valid;
 
 /**
  * REST controller backing the React campaign-builder UI.
  * <p>
- * Exposes the three endpoints consumed by
+ * Exposes the four endpoints consumed by
  * {@code react/com/vibematch/src/controllers/campaignController.js}:
  * </p>
  * <ul>
  *   <li>{@code POST /api/v1/campaigns} — create a campaign</li>
  *   <li>{@code GET  /api/v1/campaigns} — list campaigns</li>
  *   <li>{@code GET  /api/v1/campaigns/{id}/creators} — shortlisted creators</li>
+ *   <li>{@code POST /api/v1/campaigns/{id}/filter-creators} — creator-discovery filter chips</li>
  * </ul>
  * <p>
- * Persistence and DTO/entity translation are delegated to {@link CampaignService}.
+ * Persistence and DTO/entity translation are delegated to {@link CampaignService};
+ * creator-discovery filtering is delegated to {@link CreatorFilterService}.
  * </p>
  */
 @RestController
@@ -42,9 +50,11 @@ import jakarta.validation.Valid;
 public class CampaignController {
 
     private final CampaignService campaignService;
+    private final CreatorFilterService creatorFilterService;
 
-    public CampaignController(CampaignService campaignService) {
+    public CampaignController(CampaignService campaignService, CreatorFilterService creatorFilterService) {
         this.campaignService = campaignService;
+        this.creatorFilterService = creatorFilterService;
     }
 
     /**
@@ -96,6 +106,39 @@ public class CampaignController {
         } catch (IllegalStateException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
         }
+    }
+
+    /**
+     * Filters creators against a campaign's requirements and the caller's chosen
+     * toggleable dimensions.
+     * <p>
+     * A missing or {@code null} {@code activeDimensions} in the request is treated
+     * as "all dimensions active" rather than "none" — an omitted filter payload
+     * should not silently widen the shortlist back to every platform-eligible
+     * creator.
+     * </p>
+     *
+     * @param id      the campaign identifier
+     * @param request the toggleable filter dimensions currently enabled
+     * @return the matching creator IDs, the count, and the dimensions actually applied
+     * @throws ResponseStatusException 404 if the campaign does not exist
+     */
+    @PostMapping("/{id}/filter-creators")
+    public FilterResultDTO filterCreators(@PathVariable String id, @RequestBody FilterRequestDTO request) {
+        UUID campaignId = parseCampaignId(id);
+        Set<FilterDimension> activeDimensions = request.getActiveDimensions() != null
+                ? request.getActiveDimensions()
+                : EnumSet.allOf(FilterDimension.class);
+
+        List<String> candidateIds = creatorFilterService.filter(campaignId, activeDimensions).stream()
+                .map(UUID::toString)
+                .toList();
+
+        return FilterResultDTO.builder()
+                .candidateIds(candidateIds)
+                .matchCount(candidateIds.size())
+                .activeDimensions(activeDimensions)
+                .build();
     }
 
     private UUID parseCampaignId(String id) {
