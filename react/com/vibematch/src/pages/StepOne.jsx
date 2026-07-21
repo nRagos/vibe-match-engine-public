@@ -104,7 +104,8 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 <div style={{ display: "flex", gap: "1rem" }}>
                     <TextBox label="Launch Date" name="launchDate" value={formData.launchDate} onChange={handleChange} type="date" />
                     {/* <TextBox label="Budget (R)" name="budget" value={formData.budget} onChange={handleChange} placeholder="T.B.A" type="number" /> */}
-                    <TextBox label="Region" name="region" value={formData.region} onChange={handleChange} placeholder="Global" />
+                    {/* region benched for now - still sent to the backend as an empty string */}
+                    {/* <TextBox label="Region" name="region" value={formData.region} onChange={handleChange} placeholder="Global" /> */}
                     {/* platform pill toggles - active pill wears its platform's signature colour */}
                 <div>
                     <label className="form-label">Channels</label>

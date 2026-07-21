@@ -6,7 +6,8 @@ export class CampaignResponseDTO {
         this.brand         = apiData.brand;
         this.description   = apiData.description;
         this.launchDate    = apiData.launchDate;
-        this.budget        = apiData.budget;
+        // budget benched - the backend stopped sending it, so this was always undefined
+        // this.budget        = apiData.budget;
         this.region        = apiData.region;
         this.platforms     = apiData.platforms ?? [];
         this.status        = apiData.status ?? "DRAFT";

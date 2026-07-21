@@ -4,10 +4,10 @@ import Container from "../components/screen elements/Container";
 import { CreatorCard } from "../components/screen elements/Card";
 import PillButton from "../components/screen elements/PillButton";
 import EmotionPieChart from "../components/screen elements/EmotionPieChart";
-import { exportAsTxt, exportAsCsv, exportAsXlsx } from "../utils/exportCreators";
+import { exportAsTxt, exportAsCsv, exportAsXlsx, exportAsPdf } from "../utils/exportCreators";
 import { useState, useEffect, useRef } from "react";
 import LoadingPage from "./LoadingPage";
-import { filterCreatorsForCampaign, runMatchingForCampaign } from "../controllers/campaignController";
+import { fetchCreatorsForCampaign, filterCreatorsForCampaign, runMatchingForCampaign } from "../controllers/campaignController";
 
 // the two filter chips the backend lets us toggle. platform presence is always
 // checked and deliberately isn't in here - you can't turn it off
@@ -23,6 +23,11 @@ export default function CreatorShortlistPage() {
     const [creators, setCreators] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    // informational (not an error) - e.g. "matching ran before but nobody qualified"
+    const [notice, setNotice] = useState("");
+    // whether the database already holds a shortlist for this campaign
+    const [hasStoredResults, setHasStoredResults] = useState(false);
+    const [showing, setShowing] = useState(false);
 
     // which chips are switched on. both start on, same as the backend's default
     const [activeDimensions, setActiveDimensions] = useState(DIMENSIONS.map(d => d.key));
@@ -30,40 +35,22 @@ export default function CreatorShortlistPage() {
     const [candidateCount, setCandidateCount] = useState(null);
     const [filtering, setFiltering] = useState(false);
     const [matching, setMatching] = useState(false);
-    // filtering invalidates whatever shortlist is on screen, so matching has to be
-    // re-run before the results mean anything again
-    const [canRunMatching, setCanRunMatching] = useState(false);
 
-    // bumped every time the chips change, so a slow older filter response
-    // can't overwrite the result of a newer one
+    // bumped every time a filter goes out, so a slow older response can't
+    // overwrite the result of a newer one
     const filterRunRef = useRef(0);
 
-    // re-filter whenever the campaign or the chips change. filtering only - the
-    // guide wants matching to stay an explicit button press
-    useEffect(() => {
-        if (!campaign?.id) {
-            setError("Select a campaign before viewing its shortlist.");
-            setLoading(false);
-            return;
-        }
-
-        // StrictMode double-fires effects in dev, so tag each run and ignore
-        // anything that isn't the latest
+    // runs the filter for whatever chips are on. this only works out WHO would be
+    // considered - it never scores anyone, so it's cheap to re-run
+    function runFilter(dims) {
         const runId = ++filterRunRef.current;
-        let cancelled = false;
-
         setFiltering(true);
         setError("");
-        setCanRunMatching(false);
-        // the pool just changed, so whatever shortlist is on screen is out of date -
-        // clear it rather than let it sit there looking current
-        setCreators([]);
 
-        filterCreatorsForCampaign(campaign.id, activeDimensions)
+        return filterCreatorsForCampaign(campaign.id, dims)
             .then((result) => {
-                if (cancelled || runId !== filterRunRef.current) return;
+                if (runId !== filterRunRef.current) return null;
                 setCandidateCount(result.matchCount);
-                setCanRunMatching(result.matchCount > 0);
 
                 if (result.matchCount === 0) {
                     // no chips left to relax means nobody's even on the campaign's
@@ -72,33 +59,112 @@ export default function CreatorShortlistPage() {
                         ? "No creators are on any platform this campaign requires. Try editing the campaign's channels."
                         : "No creators match every active filter. Try switching one off.");
                 }
+                return result; // handed back so run matching can chain off it
             })
             .catch(() => {
-                if (cancelled || runId !== filterRunRef.current) return;
+                if (runId !== filterRunRef.current) return null;
                 setError("Could not filter creators for this campaign.");
+                return null;
             })
             .finally(() => {
-                if (cancelled || runId !== filterRunRef.current) return;
+                if (runId !== filterRunRef.current) return;
                 setFiltering(false);
+            });
+    }
+
+    // on open: go straight to whatever's already stored in the database. a campaign
+    // that's been matched before shouldn't get re-scored just because the filter
+    // cache went cold (it lives in memory, so it's empty after every backend restart)
+    useEffect(() => {
+        if (!campaign?.id) {
+            setError("Select a campaign before viewing its shortlist.");
+            setLoading(false);
+            return;
+        }
+
+        // StrictMode double-fires effects in dev, so tag the run and ignore stale ones
+        const runId = ++filterRunRef.current;
+        let cancelled = false;
+
+        setLoading(true);
+        setError("");
+
+        fetchCreatorsForCampaign(campaign.id)
+            .then((stored) => {
+                if (cancelled || runId !== filterRunRef.current) return;
+
+                if (stored.length > 0) {
+                    // already matched - just show it. no filtering, no scoring
+                    setCreators(stored);
+                    setHasStoredResults(true);
+                    setLoading(false);
+                    return;
+                }
+
+                // nothing stored. either matching already ran and nobody made the cut,
+                // or it's never run at all - the status tells us which
+                setHasStoredResults(false);
+                if (["REVIEWING", "FINALISED", "ARCHIVED"].includes(campaign.status)) {
+                    setNotice(`Matching ran before, but no creators cleared the ${campaign.vibeThreshold ?? 70}% threshold.`);
+                }
+                setLoading(false);
+                // work out who WOULD be considered, so run matching is ready to go
+                return runFilter(activeDimensions);
+            })
+            .catch(() => {
+                if (cancelled) return;
+                setError("Could not load this campaign's creators.");
                 setLoading(false);
             });
 
         return () => { cancelled = true; };
-    }, [campaign?.id, activeDimensions]);
+        // activeDimensions deliberately left out - chip changes call runFilter directly
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [campaign?.id]);
 
-    // flips a chip on/off - the effect above picks the change up and re-filters
+    // flips a chip on/off and re-filters right away
     function toggleDimension(key) {
-        setActiveDimensions(prev =>
-            prev.includes(key) ? prev.filter(d => d !== key) : [...prev, key]
-        );
+        const next = activeDimensions.includes(key)
+            ? activeDimensions.filter(d => d !== key)
+            : [...activeDimensions, key];
+        setActiveDimensions(next);
+        runFilter(next);
     }
 
+    // the cheap one: just reads what's already in the database, never scores
+    function handleShowCreators() {
+        setShowing(true);
+        setError("");
+        fetchCreatorsForCampaign(campaign.id)
+            .then((stored) => {
+                setCreators(stored);
+                setHasStoredResults(stored.length > 0);
+                if (stored.length === 0) {
+                    setError("No stored creators for this campaign yet — run matching first.");
+                }
+            })
+            .catch(() => setError("Could not load this campaign's creators."))
+            .finally(() => setShowing(false));
+    }
+
+    // the expensive one: scores the filtered candidates. only needed the first time
+    // (or when you deliberately want a fresh run)
     function handleRunMatching() {
         setMatching(true);
         setError("");
-        runMatchingForCampaign(campaign.id)
+        setNotice("");
+        // filter first, always. the backend scores whatever the filter last cached,
+        // and that cache is in-memory - so refreshing it right before matching keeps
+        // the two in step and stops the "no filter results cached" 409 happening at all
+        runFilter(activeDimensions)
+            .then((result) => {
+                if (!result || result.matchCount === 0) return null; // runFilter already explained why
+                return runMatchingForCampaign(campaign.id);
+            })
             .then((matchedCreators) => {
+                if (!matchedCreators) return;
                 setCreators(matchedCreators);
+                setHasStoredResults(matchedCreators.length > 0);
                 if (matchedCreators.length === 0) {
                     setError(`Candidates were scored, but none cleared the ${campaign.vibeThreshold ?? 70}% threshold.`);
                 }
@@ -107,8 +173,7 @@ export default function CreatorShortlistPage() {
                 // 409 = the cached candidate list expired (or the backend restarted).
                 // only fix is to filter again, so send them back to that step
                 if (err.response?.status === 409) {
-                    setError("Your candidate selection expired. Filter again, then re-run matching.");
-                    setCanRunMatching(false);
+                    setError("Your candidate selection expired. Try running matching again.");
                 } else {
                     setError("Could not run matching for this campaign.");
                 }
@@ -136,7 +201,6 @@ export default function CreatorShortlistPage() {
         <div style={{ position: "relative", padding: "2rem" }}>
             <ExitButton />
             <h1>Creator Shortlist</h1>
-            {error && <p className="error-text">{error}</p>}
 
             {/* campaign info card- text on the left, pie  on right
                  */}
@@ -148,10 +212,12 @@ export default function CreatorShortlistPage() {
                     {/* campaign details */}
                     <div style={{ flex: "0 1 260px" }}>
                         <h2>{campaign.campaignName} — {campaign.brand}</h2>
-                        <p>Status: {campaign.status ?? "NEW"}</p>
+                        {/* status + budget benched for now - budget never had real data
+                            anyway (backend stopped sending it), one uncomment away if wanted */}
+                        {/* <p>Status: {campaign.status ?? "NEW"}</p> */}
                         <p>Launch Date: {campaign.launchDate}</p>
                         <p>Platforms: {campaign.platforms.join(", ")}</p>
-                        <p>Budget: {campaign.budget ? `R${campaign.budget}` : "T.B.A"}</p>
+                        {/* <p>Budget: {campaign.budget ? `R${campaign.budget}` : "T.B.A"}</p> */}
                         <p>Threshold: {campaign.vibeThreshold ?? 70}%</p>
                         <p>Creators Matched: {creators.length}</p>
                         {/* the campaign's keywords, which double as its category filter */}
@@ -229,7 +295,8 @@ export default function CreatorShortlistPage() {
                 <Container>
                     <p className="form-label">WHO GETS CONSIDERED</p>
                     <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
-                        switch a filter off to widen the pool. being on one of the campaign's channels is always required.
+                        these chips shape a matching run - they don't filter the list below.
+                        being on one of the campaign's channels is always required.
                     </p>
 
                     <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
@@ -249,16 +316,37 @@ export default function CreatorShortlistPage() {
                             <span className="stat-value" style={{ fontSize: "1.5rem" }}>
                                 {filtering ? "…" : (candidateCount ?? "—")}
                             </span>
-                            <p className="form-label">CANDIDATES</p>
+                            <p className="form-label">WOULD BE CONSIDERED</p>
                         </div>
+                        {/* the cheap one - reads the shortlist straight out of the database */}
                         <button
                             className="btn-primary"
-                            onClick={handleRunMatching}
-                            disabled={!canRunMatching || filtering || matching}
+                            onClick={handleShowCreators}
+                            disabled={showing || matching}
                         >
-                            {matching ? "MATCHING…" : "RUN MATCHING →"}
+                            {showing ? "LOADING…" : "SHOW CREATORS →"}
+                        </button>
+                        {/* the expensive one - actually scores creators. only needed the
+                            first time round, or when you deliberately want a fresh run */}
+                        <button
+                            className="btn-secondary"
+                            onClick={handleRunMatching}
+                            disabled={filtering || matching || showing}
+                            title={hasStoredResults
+                                ? "re-scores every candidate from scratch"
+                                : "score the candidates above for the first time"}
+                        >
+                            {matching ? "MATCHING…" : (hasStoredResults ? "RE-RUN MATCHING" : "RUN MATCHING →")}
                         </button>
                     </div>
+
+                    {/* messages live down here now, next to the controls they're about */}
+                    {notice && (
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "1rem" }}>
+                            {notice}
+                        </p>
+                    )}
+                    {error && <p className="error-text" style={{ marginTop: "0.75rem" }}>{error}</p>}
                 </Container>
             </div>
 
@@ -272,6 +360,11 @@ export default function CreatorShortlistPage() {
                 </button>
                 <button className="btn-secondary" onClick={() => exportAsXlsx(creators, campaign.campaignName)}>
                     Export XLSX
+                </button>
+                {/* pdf gets the whole campaign object, not just the name - it prints the
+                    campaign details up top before the creator table */}
+                <button className="btn-secondary" onClick={() => exportAsPdf(creators, campaign)}>
+                    Export PDF
                 </button>
             </div>
 
