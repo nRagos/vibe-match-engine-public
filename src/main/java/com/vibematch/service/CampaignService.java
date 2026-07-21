@@ -19,6 +19,7 @@ import com.vibematch.dto.CreateCampaignDTO;
 import com.vibematch.dto.CreatorPlatformDTO;
 import com.vibematch.dto.CreatorProfileDTO;
 import com.vibematch.dto.EmotionalProfileDTO;
+import com.vibematch.dto.PlatformFollowerRangeDTO;
 import com.vibematch.model.Brand;
 import com.vibematch.model.Campaign;
 import com.vibematch.model.EmotionalProfile;
@@ -173,11 +174,15 @@ public class CampaignService {
                 .targetEmotionalProfile(buildEmotionalProfile(request.getEmotionalProfile(), now))
                 .vibeMatchThreshold(DEFAULT_VIBE_THRESHOLD)
                 .region(request.getRegion())
-                .followerMax(request.getFollowerMax())
+                .followerMax(request.getPlatformRequirements() == null ? DEFAULT_FOLLOWER_MAX
+                        : request.getPlatformRequirements().stream()
+                                .mapToLong(PlatformFollowerRangeDTO::getFollowerMax)
+                                .max()
+                                .orElse(DEFAULT_FOLLOWER_MAX))
                 .contentCategories(new ArrayList<>())
                 .verificationBadgeRequired(false)
                 .platformRequirements(new ArrayList<>())
-                .keywords(new HashSet<>())
+                .keywords(request.getKeywords() == null ? new HashSet<>() : new HashSet<>(request.getKeywords()))
                 .startDate(parseDate(request.getLaunchDate()))
                 .build();
 
@@ -200,17 +205,22 @@ public class CampaignService {
     }
 
     private List<PlatformRequirement> buildPlatformRequirements(CreateCampaignDTO request, Campaign campaign) {
-        if (request.getPlatforms() == null || request.getPlatforms().isEmpty()) {
+        if (request.getPlatformRequirements() == null || request.getPlatformRequirements().isEmpty()) {
             return new ArrayList<>();
         }
 
-        return request.getPlatforms().stream()
-                .map(this::toPlatform)
-                .distinct()
-                .map(platform -> PlatformRequirement.builder()
+        // dedupe by resolved platform - Campaign hard-rejects duplicates, first entry wins
+        Map<Platform, PlatformFollowerRangeDTO> byPlatform = new LinkedHashMap<>();
+        for (PlatformFollowerRangeDTO range : request.getPlatformRequirements()) {
+            byPlatform.putIfAbsent(toPlatform(range.getPlatform()), range);
+        }
+
+        return byPlatform.entrySet().stream()
+                .map(entry -> PlatformRequirement.builder()
                         .campaign(campaign)
-                        .platform(platform)
-                        .minFollowersOrSubscribers((double) request.getFollowerMin())
+                        .platform(entry.getKey())
+                        .minFollowersOrSubscribers((double) entry.getValue().getFollowerMin())
+                        .maxFollowersOrSubscribers((double) entry.getValue().getFollowerMax())
                         .minEngagementRate(BigDecimal.ZERO)
                         .required(true)
                         .build())
@@ -266,16 +276,20 @@ public class CampaignService {
         List<PlatformRequirement> requirements = campaign.getPlatformRequirements() != null
                 ? campaign.getPlatformRequirements()
                 : new ArrayList<>();
-        long followerMin = requirements.stream()
-                .map(PlatformRequirement::getMinFollowersOrSubscribers)
-                .filter(value -> value != null)
-                .mapToLong(Double::longValue)
-                .min()
-                .orElse(0L);
         List<String> platforms = requirements.stream()
                 .map(PlatformRequirement::getPlatform)
                 .filter(platform -> platform != null)
                 .map(Platform::getDisplayName)
+                .toList();
+        // each platform keeps its own min/max here - no flattening to a single
+        // campaign-wide range, so the UI can read back exactly what it sent on create
+        List<PlatformFollowerRangeDTO> platformRanges = requirements.stream()
+                .filter(req -> req.getPlatform() != null)
+                .map(req -> PlatformFollowerRangeDTO.builder()
+                        .platform(req.getPlatform().getDisplayName())
+                        .followerMin(req.getMinFollowersOrSubscribers() != null ? req.getMinFollowersOrSubscribers().longValue() : 0L)
+                        .followerMax(req.getMaxFollowersOrSubscribers() != null ? req.getMaxFollowersOrSubscribers().longValue() : DEFAULT_FOLLOWER_MAX)
+                        .build())
                 .toList();
 
         return CampaignResponseDTO.builder()
@@ -290,8 +304,7 @@ public class CampaignService {
                 .creatorCount(campaign.getId() == null
                         ? 0
                         : Math.toIntExact(vibeMatchScoreRepository.countByCampaignIdAndMeetsThresholdTrue(campaign.getId())))
-                .followerMin(followerMin)
-                .followerMax(campaign.getFollowerMax() != null ? campaign.getFollowerMax() : DEFAULT_FOLLOWER_MAX)
+                .platformRequirements(platformRanges)
                 .emotionalProfile(toEmotionalProfileDTO(campaign))
                 .build();
     }

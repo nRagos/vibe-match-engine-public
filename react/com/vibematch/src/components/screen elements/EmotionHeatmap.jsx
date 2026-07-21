@@ -93,16 +93,15 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
 
     // only the slice the pager is pointing at (all segments if no window given).
     // numbering stays global so POST 81 is POST 81 on every page.
-    // reversed so the newest post is the FIRST column - history reads left to right
-    // into the past. the [...spread] copy keeps the DTO's array un-mutated.
+    // oldest post is the FIRST column - history reads left to right into the present.
     // note: OVERALL is always the whole-history aggregate, not just this window
     const windowStart = postWindow?.start ?? 0;
-    const segments = [...(postWindow ? heatmap.segments.slice(postWindow.start, postWindow.end) : heatmap.segments)].reverse();
+    const segments = postWindow ? heatmap.segments.slice(postWindow.start, postWindow.end) : heatmap.segments;
 
     const hasOverall = Object.keys(heatmap.overall).length > 0;
     const columns = [
         ...segments.map((segment, index) => ({
-            label: segmentLabel(windowStart + segments.length - 1 - index),
+            label: segmentLabel(windowStart + index),
             emotions: segment.emotions ?? {},
             isOverall: false,
         })),
@@ -207,7 +206,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                             ))}
                         </div>
                         <p style={{ ...axisLabelStyle, fontSize: "10px", color: "var(--text)", textAlign: "center", marginTop: "0.35rem" }}>
-                            analysed content, newest → oldest
+                            analysed content, oldest → newest
                         </p>
                     </div>
 

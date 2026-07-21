@@ -528,6 +528,34 @@ a {
     color: var(--text);
 }
 
+/* the MIN/MAX numbers you can now type into - dressed down so they read as
+   part of the slider until you actually click in */
+.slider-value-input {
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    color: var(--text-h);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 0.1rem 0.3rem;
+    width: 12ch; /* fits "2,000,000,000" so a big typed number never clips */
+}
+
+.slider-value-input:hover {
+    border-color: var(--border);
+}
+
+.slider-value-input:focus {
+    outline: none;
+    border-color: var(--primary);
+    background: var(--container-bg);
+}
+
+/* MAX box lines up with the right edge, matching the read-only version's layout */
+.slider-value-input--right {
+    text-align: right;
+}
+
 /* vibe axis sliders in step 2 */
 .vibe-slider-row {
     display: flex;

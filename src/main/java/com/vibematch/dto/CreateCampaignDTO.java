@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.PositiveOrZero;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -42,13 +41,10 @@ public class CreateCampaignDTO {
     private String region;
 
     @Builder.Default
-    private List<String> platforms = new ArrayList<>();
+    private List<PlatformFollowerRangeDTO> platformRequirements = new ArrayList<>();
 
-    @PositiveOrZero
-    private long followerMin;
-
-    @PositiveOrZero
-    private long followerMax;
+    @Builder.Default
+    private List<String> keywords = new ArrayList<>();
 
     private EmotionalProfileDTO emotionalProfile;
 }

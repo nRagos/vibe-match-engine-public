@@ -19,8 +19,10 @@ export default function NewCampaignPage() {
         // budget removed 
         // budget: '',
         region: '',
-        followerRange: [0, 1000000], // minmax for the slider
+        // followerRange: [0, 1000000],  <- benched, sliders are per-platform now
+        platformFollowerRanges: {}, // e.g. { Instagram: [0, 1000000] } - one [min,max] per selected platform
         platforms: [],
+        keywords: '', // raw comma-separated string, gets split into a list at submit time
         // Step 2: Creator Criteria
         excitement: 0,
         serenity: 0,

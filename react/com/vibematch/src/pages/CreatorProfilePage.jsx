@@ -82,14 +82,14 @@ export default function CreatorProfilePage() {
 
     // the ‹ posts x-y of z › control, rendered in both chart headers.
     // only shows up once a creator has more posts than one window can hold.
-    // charts read newest -> oldest, so ‹ goes toward newer and › digs into history
+    // charts read oldest -> newest now, so ‹ digs into history and › comes back toward now
     const pager = !heatmapLoading && !heatmapError && totalPosts > WINDOW_SIZE ? (
         <div className="pager">
-            <button className="icon-btn" type="button" onClick={showNewer} disabled={windowEndResolved >= totalPosts} aria-label="newer posts">
+            <button className="icon-btn" type="button" onClick={showOlder} disabled={windowStart === 0} aria-label="older posts">
                 <ChevronLeft size={16} />
             </button>
-            <span>POSTS {windowEndResolved}–{windowStart + 1} OF {totalPosts}</span>
-            <button className="icon-btn" type="button" onClick={showOlder} disabled={windowStart === 0} aria-label="older posts">
+            <span>POSTS {windowStart + 1}–{windowEndResolved} OF {totalPosts}</span>
+            <button className="icon-btn" type="button" onClick={showNewer} disabled={windowEndResolved >= totalPosts} aria-label="newer posts">
                 <ChevronRight size={16} />
             </button>
         </div>

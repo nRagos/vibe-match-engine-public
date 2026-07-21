@@ -146,6 +146,15 @@ public class PlatformRequirement {
     private Double minFollowersOrSubscribers;
 
     /**
+     * Optional upper follower bound from the campaign builder's range slider.
+     *
+     * <p>Nullable: rows created before this column existed have no ceiling, and
+     * matching currently ignores it (display/persistence only for now).</p>
+     */
+    @Column(name = "max_followers_or_subscribers")
+    private Double maxFollowersOrSubscribers;
+
+    /**
      * The minimum engagement rate the creator must achieve on this platform.
      *
      * <p>Expressed as a decimal between {@code 0.0} and {@code 1.0} inclusive, where
