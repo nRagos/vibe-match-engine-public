@@ -24,7 +24,6 @@ import com.vibematch.config.YoutubeApiProperties;
  */
 @SpringBootApplication
 @EnableConfigurationProperties({HumeApiProperties.class, YoutubeApiProperties.class})
-@EnableConfigurationProperties(HumeApiProperties.class)
 @EnableCaching
 public class VibeMatchApplication {
     /**

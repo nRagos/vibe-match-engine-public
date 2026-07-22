@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EMOTION_COLOURS, EMOTION_KEYS } from "./EmotionHeatmap";
+import { EMOTION_COLOURS, EMOTION_KEYS } from "./emotionHeatmapConfig";
 import { formatPercent } from "../../utils/formatters";
 
 // chart geometry - one set of numbers, everything else derives from these

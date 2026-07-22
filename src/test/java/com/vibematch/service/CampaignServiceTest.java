@@ -89,6 +89,7 @@ class CampaignServiceTest {
         assertEquals(List.of(first, second), vibeMatchService.scoredCreators);
         assertEquals(List.of(campaign, campaign), vibeMatchService.scoredCampaigns);
         verify(campaignRepository).save(campaign);
+        verify(vibeMatchScoreRepository).deleteByCampaignId(campaignId);
         verify(vibeMatchScoreRepository).findQualifyingScoresByCampaignId(campaignId);
     }
 
@@ -119,6 +120,7 @@ class CampaignServiceTest {
 
         assertTrue(ex.getMessage().contains("Run filtering before matching"));
         assertTrue(vibeMatchService.scoredCreators.isEmpty());
+        verify(vibeMatchScoreRepository, never()).deleteByCampaignId(campaignId);
         verify(creatorRepository, never()).findWithEmotionalProfileByIdIn(anyList());
     }
 

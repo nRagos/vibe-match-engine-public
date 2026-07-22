@@ -3,7 +3,8 @@ import { useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
-import EmotionHeatmap, { EMOTION_COLOURS } from "../components/screen elements/EmotionHeatmap";
+import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
+import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 import EmotionTimeline from "../components/screen elements/EmotionTimeline";
 import { fetchCreatorEmotionHeatmap } from "../controllers/creatorController";
 import { clampPercent, formatScore, formatPercent } from "../utils/formatters";
@@ -19,27 +20,37 @@ export default function CreatorProfilePage() {
     const location = useLocation();
     const { creator, campaign } = location.state ?? {};
 
-    const [heatmap, setHeatmap] = useState(null);
-    // no creator means there's no heatmap to wait for, so don't start out "loading"
-    // just to switch it off again inside the effect
-    const [heatmapLoading, setHeatmapLoading] = useState(() => Boolean(creator?.id));
-    const [heatmapError, setHeatmapError] = useState("");
+    const [heatmapResult, setHeatmapResult] = useState(null);
 
     // which slice of posts the charts are looking at - null means "pinned to newest",
     // so fresh analyses always show up without the user touching anything
     const [windowEnd, setWindowEnd] = useState(null);
 
     useEffect(() => {
-        // nothing to fetch without a creator - the render below handles that case
         if (!creator?.id) return;
 
-        setHeatmapLoading(true);
-        setHeatmapError("");
+        let cancelled = false;
         fetchCreatorEmotionHeatmap(creator.id)
-            .then(setHeatmap)
-            .catch(() => setHeatmapError("Could not load the emotion heatmap for this creator."))
-            .finally(() => setHeatmapLoading(false));
+            .then((data) => {
+                if (!cancelled) setHeatmapResult({ creatorId: creator.id, data, error: "" });
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setHeatmapResult({
+                        creatorId: creator.id,
+                        data: null,
+                        error: "Could not load the emotion heatmap for this creator.",
+                    });
+                }
+            });
+
+        return () => { cancelled = true; };
     }, [creator?.id]);
+
+    const currentHeatmapResult = heatmapResult?.creatorId === creator?.id ? heatmapResult : null;
+    const heatmap = currentHeatmapResult?.data ?? null;
+    const heatmapError = currentHeatmapResult?.error ?? "";
+    const heatmapLoading = Boolean(creator?.id) && currentHeatmapResult === null;
 
     if (!creator) {
         return (

@@ -21,9 +21,7 @@ export default function CreatorShortlistPage() {
     const navigate = useNavigate();
     const campaign = location.state?.campaign;
     const [creators, setCreators] = useState([]);
-    // nothing to load when we arrived without a campaign, so don't start in a
-    // loading state we'd immediately have to switch off inside the effect
-    const [loading, setLoading] = useState(() => Boolean(campaign?.id));
+    const [loadedCampaignId, setLoadedCampaignId] = useState(null);
     const [error, setError] = useState("");
     // informational (not an error) - e.g. "matching ran before but nobody qualified"
     const [notice, setNotice] = useState("");
@@ -37,6 +35,7 @@ export default function CreatorShortlistPage() {
     const [candidateCount, setCandidateCount] = useState(null);
     const [filtering, setFiltering] = useState(false);
     const [matching, setMatching] = useState(false);
+    const loading = Boolean(campaign?.id) && loadedCampaignId !== campaign.id;
 
     // bumped every time a filter goes out, so a slow older response can't
     // overwrite the result of a newer one
@@ -86,21 +85,17 @@ export default function CreatorShortlistPage() {
         const runId = ++filterRunRef.current;
         let cancelled = false;
 
-        setLoading(true);
-        setError("");
-        // switching campaigns without unmounting would otherwise carry the previous
-        // campaign's notice across
-        setNotice("");
-
         fetchCreatorsForCampaign(campaign.id)
             .then((stored) => {
                 if (cancelled || runId !== filterRunRef.current) return;
 
+                setError("");
+                setNotice("");
+                setLoadedCampaignId(campaign.id);
                 if (stored.length > 0) {
                     // already matched - just show it. no filtering, no scoring
                     setCreators(stored);
                     setHasStoredResults(true);
-                    setLoading(false);
                     return;
                 }
 
@@ -110,14 +105,13 @@ export default function CreatorShortlistPage() {
                 if (["REVIEWING", "FINALISED", "ARCHIVED"].includes(campaign.status)) {
                     setNotice(`Matching ran before, but no creators cleared the ${campaign.vibeThreshold ?? 70}% threshold.`);
                 }
-                setLoading(false);
                 // work out who WOULD be considered, so run matching is ready to go
                 return runFilter(activeDimensions);
             })
             .catch(() => {
                 if (cancelled) return;
                 setError("Could not load this campaign's creators.");
-                setLoading(false);
+                setLoadedCampaignId(campaign.id);
             });
 
         return () => { cancelled = true; };

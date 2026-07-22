@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { clampPercent, formatPercent } from "../../utils/formatters";
-import { EMOTION_COLOURS, EMOTION_KEYS } from "./EmotionHeatmap";
+import { EMOTION_COLOURS, EMOTION_KEYS } from "./emotionHeatmapConfig";
 
 // chart box - fixed viewBox, the svg scales itself to fit the card.
 // extra room on the left and bottom for the axis titles

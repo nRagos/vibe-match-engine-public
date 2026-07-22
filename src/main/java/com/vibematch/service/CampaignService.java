@@ -153,6 +153,12 @@ public class CampaignService {
             throw new IllegalStateException("No filter results cached. Run filtering before matching.");
         }
 
+        // A matching run is a snapshot of the current filters. Remove scores from
+        // earlier runs first so creators that are no longer candidates cannot leak
+        // back into the returned shortlist. The surrounding transaction restores
+        // the old scores if recalculation fails partway through.
+        vibeMatchScoreRepository.deleteByCampaignId(campaignId);
+
         List<Creator> candidates = creatorRepository.findWithEmotionalProfileByIdIn(candidateIds);
         candidates.forEach(creator -> vibeMatchService.calculateAndSave(creator, campaign));
 

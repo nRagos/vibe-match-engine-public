@@ -40,8 +40,13 @@ export default function NewCampaignPage() {
     });
 
     async function handleSubmit() {
-        await submitCampaign(formData);
-        navigate("/viewcampaigns");
+        setSubmitError("");
+        try {
+            await submitCampaign(formData);
+            navigate("/viewcampaigns");
+        } catch {
+            setSubmitError("Could not create this campaign. Please check the details and try again.");
+        }
     }
 
     return (

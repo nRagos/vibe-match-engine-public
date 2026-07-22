@@ -2,6 +2,7 @@ package com.vibematch.repository;
 
 import com.vibematch.model.VibeMatchScore;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -51,6 +52,15 @@ public interface VibeMatchScoreRepository extends JpaRepository<VibeMatchScore, 
      * Counts scored creators whose overall score cleared the campaign threshold.
      */
     long countByCampaignIdAndMeetsThresholdTrue(@Param("campaignId") UUID campaignId);
+
+    /**
+     * Removes the previous matching run before the current filtered candidate set
+     * is scored. Without this, creators excluded by a later filter remain visible
+     * in the campaign shortlist through their stale qualifying score.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM VibeMatchScore s WHERE s.campaign.id = :campaignId")
+    void deleteByCampaignId(@Param("campaignId") UUID campaignId);
 
     /**
      * Returns only scores that beat the campaign threshold, strongest match first.

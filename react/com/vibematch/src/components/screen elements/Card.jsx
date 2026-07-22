@@ -1,4 +1,4 @@
-import { EMOTION_COLOURS } from "./EmotionHeatmap";
+import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
 
 // menu tile for the home page. used to be a loud coloured block screaming for
 // attention - now it's a calm white card with a lil icon chip, very grown up

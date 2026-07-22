@@ -1,26 +1,20 @@
 package com.vibematch.controller;
 
 import com.vibematch.dto.CreatorPickerResponse;
+import com.vibematch.dto.CreatorEmotionHeatmapDTO;
 import com.vibematch.dto.youtube.PagedResponse;
+import com.vibematch.service.CreatorEmotionHeatmapService;
 import com.vibematch.service.CreatorQueryService;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
-
-import java.util.UUID;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.vibematch.dto.CreatorEmotionHeatmapDTO;
-import com.vibematch.service.CreatorEmotionHeatmapService;
+import java.util.UUID;
 
 /**
  * REST controller exposing creator-centric views to the React UI.
@@ -38,21 +32,21 @@ import com.vibematch.service.CreatorEmotionHeatmapService;
 public class CreatorController {
 
     private final CreatorQueryService creatorQueryService;
+    private final CreatorEmotionHeatmapService heatmapService;
 
-    public CreatorController(CreatorQueryService creatorQueryService) {
+    public CreatorController(
+            CreatorQueryService creatorQueryService,
+            CreatorEmotionHeatmapService heatmapService) {
         this.creatorQueryService = creatorQueryService;
+        this.heatmapService = heatmapService;
     }
 
     @GetMapping
     public PagedResponse<CreatorPickerResponse> listCreators(
             @RequestParam(defaultValue = "") String query,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+             @RequestParam(defaultValue = "20") int size) {
         return creatorQueryService.list(query, page, size);
-    private final CreatorEmotionHeatmapService heatmapService;
-
-    public CreatorController(CreatorEmotionHeatmapService heatmapService) {
-        this.heatmapService = heatmapService;
     }
 
     /**

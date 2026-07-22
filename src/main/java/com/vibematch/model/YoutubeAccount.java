@@ -7,6 +7,7 @@ import jakarta.persistence.Column;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.math.BigDecimal;
 
@@ -43,10 +44,12 @@ public class YoutubeAccount extends SocialMediaAccount {
     @Column(name = "youtube_channel_id", unique = true, length = 32)
     private String channelId;
 
-    @Column
+    @Column(nullable = false)
+    @ColumnDefault("false")
     private boolean subscriberCountHidden;
 
-    @Column
+    @Column(nullable = false)
+    @ColumnDefault("false")
     private boolean apiManaged;
 
     /**

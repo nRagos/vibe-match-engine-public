@@ -11,6 +11,7 @@ import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
 import com.vibematch.service.EmotionalProfileHandler;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ public class YoutubeAnalysisPersistenceService {
     private final EmotionalProfileHandler emotionalProfileHandler;
     private final Clock clock;
 
+    @Autowired
     public YoutubeAnalysisPersistenceService(
             YoutubeShortCandidateRepository candidateRepository,
             CreatorRepository creatorRepository,

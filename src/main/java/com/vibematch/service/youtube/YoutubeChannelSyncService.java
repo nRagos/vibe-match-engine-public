@@ -3,6 +3,7 @@ package com.vibematch.service.youtube;
 import com.vibematch.config.YoutubeApiProperties;
 import com.vibematch.dto.youtube.YoutubeChannelSyncRequest;
 import com.vibematch.dto.youtube.YoutubeChannelSyncResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -27,6 +28,7 @@ public class YoutubeChannelSyncService {
     private final YoutubeApiProperties properties;
     private final Clock clock;
 
+    @Autowired
     public YoutubeChannelSyncService(
             YoutubeDataApiClient youtubeDataApiClient,
             YoutubeShortClassifier classifier,

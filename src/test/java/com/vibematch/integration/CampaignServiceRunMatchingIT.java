@@ -116,6 +116,32 @@ class CampaignServiceRunMatchingIT {
         assertTrue(vibeMatchScoreRepository.findByCreatorId(onTiktokOnly.getId()).isEmpty());
     }
 
+    @Test
+    void rerunningMatchingRemovesScoresForCreatorsExcludedByCurrentFilters() {
+        Campaign campaign = saveCampaign("Refiltered Campaign");
+        UUID campaignId = campaign.getId();
+
+        Creator fashionCreator = saveCreatorWithAccount("Fashion Creator",
+                new InstagramAccount("ig_fashion_refilter", 5_000L, BigDecimal.ZERO, false));
+        Creator techCreator = saveCreatorWithAccount("Tech Creator",
+                new InstagramAccount("ig_tech_refilter", 5_000L, BigDecimal.ZERO, false));
+        techCreator.getContentCategories().clear();
+        techCreator.getContentCategories().add("tech");
+        creatorRepository.save(techCreator);
+
+        creatorFilterService.filter(campaignId, Set.of());
+        campaignService.runMatching(campaignId);
+        assertEquals(2, vibeMatchScoreRepository.countByCampaignId(campaignId));
+
+        creatorFilterService.filter(campaignId, Set.of(FilterDimension.CONTENT_CATEGORY));
+        campaignService.runMatching(campaignId);
+
+        assertEquals(1, vibeMatchScoreRepository.countByCampaignId(campaignId));
+        assertTrue(vibeMatchScoreRepository.findByCreatorId(fashionCreator.getId()).stream()
+                .anyMatch(score -> score.getCampaign().getId().equals(campaignId)));
+        assertTrue(vibeMatchScoreRepository.findByCreatorId(techCreator.getId()).isEmpty());
+    }
+
     private Campaign saveCampaign(String name) {
         Brand brand = brandRepository.save(Brand.builder()
                 .name(name + " Brand")

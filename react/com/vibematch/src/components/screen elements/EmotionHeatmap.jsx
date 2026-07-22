@@ -2,11 +2,11 @@ import { clampPercent, formatPercent } from "../../utils/formatters";
 
 // Same row order as the EMOTION BREAKDOWN section on CreatorProfilePage.
 // exported so EmotionTimeline can borrow them instead of keeping its own copy
-export const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
+const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
 // Mirrors the .emotion-colours palette in index.css — one signature colour per emotion.
 // if you tweak a colour, change it in BOTH places or the sliders and the heatmap will disagree
-export const EMOTION_COLOURS = {
+const EMOTION_COLOURS = {
     excitement:  "#f97316",
     serenity:    "#38bdf8",
     empowerment: "#ef4444",
