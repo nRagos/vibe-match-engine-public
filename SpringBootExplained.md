@@ -138,7 +138,19 @@ This is the correct setting for a collaborative team environment. Settings such 
 
 ### What this means for the team
 
-Every time a new JPA entity is added or an existing entity is changed, the corresponding database schema change must be applied manually to the PostgreSQL database. The team should use a migration tool to manage this. The migration strategy, including which tool to use, is to be confirmed. Until a migration tool is in place, schema changes must be communicated to the full team and applied consistently across all local environments.
+Flyway is now the agreed migration tool for the project. It is the single source of truth for every schema change. Hibernate is no longer responsible for altering the schema; it only validates that the database matches the entity model. This means that whenever a JPA entity changes, the corresponding SQL migration must be added in the same pull request so that the database stays consistent across local development, integration tests, and the hosted database.
+
+### Flyway migration rules
+
+- Flyway is the single source of truth for all schema changes. The `spring.jpa.hibernate.ddl-auto` setting is `validate`, so Hibernate checks the schema but never modifies it.
+- All migration SQL files live in `src/main/resources/db/migration/` and follow the naming convention `V<number>__<description>.sql`. Example: `V4__add_index_to_creator_email.sql`.
+- Version numbers must be strictly increasing integers. If two developers both create a migration with the same version, the one who merges second must renumber their migration after rebasing.
+- A migration file must never be edited after it has been applied. Flyway stores a checksum for each applied migration, and any change to an old file will cause the application to fail startup. If a mistake is found, the fix must be recorded in a new migration.
+- Every schema change must be committed in the same pull request as the entity change that requires it. The migration file is the SQL itself, such as `CREATE TABLE`, `ALTER TABLE`, or `CREATE INDEX`; JPA is not the mechanism for writing the schema.
+- `spring.jpa.hibernate.ddl-auto=update`, `create`, or `create-drop` must never be used against a shared or production database. Only `validate` is permitted outside of the H2 test profile.
+- Flyway is disabled in the integration-test profile (`application-integration.yml`) because those tests run against H2 with `ddl-auto: create-drop`.
+- The baseline version is set to 1. This means Flyway treats the existing schema as already applied and will only run migrations from V2 onward against the current database. On a fresh empty database, such as the Neon hosted database, Flyway will run V1 and all later migrations automatically.
+- The `flyway_schema_history` table in PostgreSQL records which migrations have been applied. It should not be edited or cleared manually.
 
 ---
 

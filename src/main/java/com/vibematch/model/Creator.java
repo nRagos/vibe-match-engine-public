@@ -17,6 +17,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import jakarta.persistence.ElementCollection;
 import java.time.Instant;
@@ -134,16 +135,17 @@ public class Creator {
      * insertion order for display purposes.
      * </p>
      */
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "creator_content_categories", joinColumns = @JoinColumn(name = "creator_id"))
     @Column(name = "category")
+    @BatchSize(size = 100)
     @Builder.Default
     private List<String> contentCategories = new ArrayList<>();
 
     /**
      * Languages the creator commonly uses in content or captions.
      */
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "creator_languages", joinColumns = @JoinColumn(name = "creator_id"))
     @Column(name = "language")
     @Builder.Default
@@ -162,7 +164,7 @@ public class Creator {
     /**
      * Primary locations represented in the creator's audience.
      */
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "creator_audience_locations", joinColumns = @JoinColumn(name = "creator_id"))
     @Column(name = "location")
     @Builder.Default
@@ -171,7 +173,7 @@ public class Creator {
     /**
      * Interests inferred or supplied for the creator's audience.
      */
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "creator_audience_interests", joinColumns = @JoinColumn(name = "creator_id"))
     @Column(name = "interest")
     @Builder.Default
@@ -204,10 +206,11 @@ public class Creator {
      * <li><b>{@code orphanRemoval = true}</b>: removing an account from this list
      * deletes
      * it from the database.</li>
-     * <li><b>EAGER fetch</b>: accounts are small (typically 1–3 per creator) and
-     * are
-     * almost always needed when evaluating a creator against campaign requirements.
-     * Eager loading prevents N+1 queries during bulk matching.</li>
+     * <li><b>LAZY fetch with {@code @BatchSize(100)}</b>: accounts are almost
+     * always needed when evaluating a creator against campaign requirements, but
+     * plain EAGER fetch loads them with a separate query per creator during bulk
+     * matching. Batch fetching loads accounts for up to 100 creators in one query
+     * instead, avoiding N+1 without forcing eager loading on every access path.</li>
      * <li><b>{@link List} over {@link java.util.Set}</b>: JPA {@code Set}
      * collections
      * require correct {@code equals}/{@code hashCode} on entity instances, which is
@@ -216,7 +219,8 @@ public class Creator {
      * {@code @Data} for the same reason.</li>
      * </ul>
      */
-    @OneToMany(mappedBy = "creator", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "creator", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @BatchSize(size = 100)
     @Builder.Default
     private List<SocialMediaAccount> socialMediaAccounts = new ArrayList<>();
 

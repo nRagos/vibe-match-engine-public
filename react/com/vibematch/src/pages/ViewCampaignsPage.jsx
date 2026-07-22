@@ -1,11 +1,10 @@
 import { ExitButton } from "../components/screen elements/Exit";
 import { CampaignCard } from "../components/screen elements/Card";
-import {useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { fetchCampaigns } from "../controllers/campaignController";
 import LoadingPage from "./LoadingPage";
 
-const CARD_COLORS = ["var(--card-coral)", "var(--card-amber)", "var(--card-teal)", "var(--card-sage)", "var(--card-slate)", "var(--card-purple)"];
 
 export default function ViewCampaignsPage() {
     const navigate = useNavigate();
@@ -23,18 +22,19 @@ export default function ViewCampaignsPage() {
     if (loading) return <LoadingPage />;
 
     return (
-        
+
         <div style={{ position: "relative" }}>
-            <ExitButton />
+            {/* nudged up a smidge so the x stops headbutting the top-right card */}
+            <ExitButton style={{ top: "-0.3rem" }} />
             <h1> View Campaigns </h1>
-            {error && <p style={{ color: "#c0392b" }}>{error}</p>}
-           
+            {error && <p className="error-text">{error}</p>}
+
 
             <div className="campaign-grid">
-    {campaigns.map((campaign, index) => (
-        <CampaignCard key={campaign.id} {...campaign} color={CARD_COLORS[index % CARD_COLORS.length]} onClick={() => navigate('/creatorshortlist', { state: { campaign } })} />
-    ))}
-           </div>
+                {campaigns.map((campaign) => (
+                    <CampaignCard key={campaign.id} {...campaign} onClick={() => navigate('/creatorshortlist', { state: { campaign } })} />
+                ))}
+            </div>
 
         </div>
     );

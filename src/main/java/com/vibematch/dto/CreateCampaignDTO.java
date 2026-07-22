@@ -3,8 +3,9 @@ package com.vibematch.dto;
 import java.util.ArrayList;
 import java.util.List;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.PositiveOrZero;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -42,13 +43,19 @@ public class CreateCampaignDTO {
     private String region;
 
     @Builder.Default
-    private List<String> platforms = new ArrayList<>();
+    private List<PlatformFollowerRangeDTO> platformRequirements = new ArrayList<>();
 
-    @PositiveOrZero
-    private long followerMin;
+    @Builder.Default
+    private List<String> keywords = new ArrayList<>();
 
-    @PositiveOrZero
-    private long followerMax;
+    /**
+     * Minimum vibe-match score a creator must reach to be shortlisted, as a whole
+     * percent. Null means the builder did not supply one and the service default
+     * (70%) applies.
+     */
+    @Min(0)
+    @Max(100)
+    private Integer vibeThreshold;
 
     private EmotionalProfileDTO emotionalProfile;
 }

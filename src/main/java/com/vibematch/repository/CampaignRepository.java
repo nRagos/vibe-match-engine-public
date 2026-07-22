@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -114,4 +115,16 @@ public interface CampaignRepository extends JpaRepository<Campaign, UUID> {
             "LEFT JOIN FETCH ep.emotions " +
             "WHERE c.id = :id")
     Optional<Campaign> findByIdWithEmotionalProfile(@Param("id") UUID id);
+
+    /**
+     * Counts campaigns whose status is NOT any of the given values.
+     * <p>
+     * Used by the dashboard stats endpoint with {@code FINALISED, ARCHIVED} to
+     * get the "still in flight" count without pulling every row into memory.
+     * </p>
+     *
+     * @param statuses lifecycle statuses to exclude from the count
+     * @return how many campaigns fall outside the excluded statuses
+     */
+    long countByStatusNotIn(Collection<CampaignStatus> statuses);
 }

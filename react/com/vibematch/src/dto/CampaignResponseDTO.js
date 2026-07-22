@@ -1,5 +1,4 @@
 // Inbound DTO — maps GET /api/v1/campaigns response → ViewCampaignsPage
-// Reassembles followerMin/followerMax back into the [min,max] array the UI uses.
 export class CampaignResponseDTO {
     constructor(apiData) {
         this.id            = apiData.id;
@@ -7,14 +6,23 @@ export class CampaignResponseDTO {
         this.brand         = apiData.brand;
         this.description   = apiData.description;
         this.launchDate    = apiData.launchDate;
-        this.budget        = apiData.budget;
+        // budget benched - the backend stopped sending it, so this was always undefined
+        // this.budget        = apiData.budget;
         this.region        = apiData.region;
         this.platforms     = apiData.platforms ?? [];
         this.status        = apiData.status ?? "DRAFT";
         this.creatorCount  = apiData.creatorCount ?? 0;
 
-        // Rebuild the array shape the UI expects
-        this.followerRange = [apiData.followerMin ?? 0, apiData.followerMax ?? 1_000_000];
+        // same { Platform: [min, max] } shape formData.platformFollowerRanges uses in the
+        // wizard - each platform keeps its own range, nothing gets flattened into one pair
+        this.platformFollowerRanges = Object.fromEntries(
+            (apiData.platformRequirements ?? []).map(r => [r.platform, [r.followerMin ?? 0, r.followerMax ?? 1_000_000]])
+        );
+
+        // the campaign's keywords - double as its content-category filter
+        this.keywords = apiData.keywords ?? [];
+        // minimum match score a creator needs to make the shortlist, as a whole percent
+        this.vibeThreshold = apiData.vibeThreshold ?? 70;
 
         this.emotionalProfile = apiData.emotionalProfile ?? {};
     }

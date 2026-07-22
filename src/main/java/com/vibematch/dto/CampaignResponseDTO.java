@@ -14,8 +14,9 @@ import lombok.Setter;
  * {@code POST /api/v1/campaigns} result.
  * <p>
  * Field names match the frontend {@code CampaignResponseDTO}
- * ({@code react/com/vibematch/src/dto/CampaignResponseDTO.js}). The UI
- * recombines {@code followerMin}/{@code followerMax} into its slider range.
+ * ({@code react/com/vibematch/src/dto/CampaignResponseDTO.js}). {@code platformRequirements}
+ * carries each platform's own follower range independently, mirroring the shape the
+ * campaign builder sends on create ({@code PlatformFollowerRangeDTO}).
  * </p>
  */
 @Getter
@@ -42,8 +43,15 @@ public class CampaignResponseDTO {
 
     private int creatorCount;
 
-    private long followerMin;
-    private long followerMax;
+    @Builder.Default
+    private List<PlatformFollowerRangeDTO> platformRequirements = new ArrayList<>();
+
+    /** The campaign's keywords, also used as its content-category filter. */
+    @Builder.Default
+    private List<String> keywords = new ArrayList<>();
+
+    /** Minimum vibe-match score a creator must reach to be shortlisted, as a whole percent. */
+    private int vibeThreshold;
 
     private EmotionalProfileDTO emotionalProfile;
 }

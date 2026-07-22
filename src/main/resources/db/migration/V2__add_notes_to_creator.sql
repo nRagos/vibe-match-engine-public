@@ -1,0 +1,1 @@
+ALTER TABLE creators ADD COLUMN notes VARCHAR(500);

@@ -3,6 +3,9 @@ package com.vibematch;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Profile;
 
 import com.vibematch.config.HumeApiProperties;
 import com.vibematch.config.YoutubeApiProperties;
@@ -21,6 +24,8 @@ import com.vibematch.config.YoutubeApiProperties;
  */
 @SpringBootApplication
 @EnableConfigurationProperties({HumeApiProperties.class, YoutubeApiProperties.class})
+@EnableConfigurationProperties(HumeApiProperties.class)
+@EnableCaching
 public class VibeMatchApplication {
     /**
      * Starts the Spring application context.

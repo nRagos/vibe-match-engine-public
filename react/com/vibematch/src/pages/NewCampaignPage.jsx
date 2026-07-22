@@ -9,6 +9,7 @@ export default function NewCampaignPage() {
     const navigate = useNavigate();
 
     const [step, setStep] = useState(1);
+    const [submitError, setSubmitError] = useState("");
     const [formData, setFormData] = useState({
         // Step 1: Campaign Details
         campaignName: '',
@@ -18,8 +19,11 @@ export default function NewCampaignPage() {
         // budget removed 
         // budget: '',
         region: '',
-        followerRange: [0, 1000000], // minmax for the slider
+        // followerRange: [0, 1000000],  <- benched, sliders are per-platform now
+        platformFollowerRanges: {}, // e.g. { Instagram: [0, 1000000] } - one [min,max] per selected platform
         platforms: [],
+        keywords: '', // raw comma-separated string, gets split into a list at submit time
+        vibeThreshold: 70, // % a creator must score to make the shortlist
         // Step 2: Creator Criteria
         excitement: 0,
         serenity: 0,
@@ -41,12 +45,31 @@ export default function NewCampaignPage() {
     }
 
     return (
-        <div style={{ position: "relative", padding: "0.01rem"}}>
+        // page-narrow squeezes the wizard into a comfy centered column
+        <div className="page-narrow" style={{ position: "relative" }}>
             <ExitButton />
+
+            {/* the lil breadcrumb circles so you always know which step you're on */}
+            <div className="stepper" style={{ marginTop: "1.5rem" }}>
+                <div className="stepper-step">
+                    <div className={step === 1 ? "stepper-circle stepper-circle--active" : "stepper-circle"}>1</div>
+                    <span className="stepper-label">Setup</span>
+                </div>
+                <div className="stepper-step">
+                    <div className={step === 2 ? "stepper-circle stepper-circle--active" : "stepper-circle"}>2</div>
+                    <span className="stepper-label">Emotion Vibe</span>
+                </div>
+            </div>
+
             {step === 1
                 ? <StepOne formData={formData} setFormData={setFormData} onNext={() => setStep(2)} />
                 : <StepTwo formData={formData} setFormData={setFormData} onSubmit={handleSubmit} onBack={() => setStep(1)} />
             }
+            {submitError && (
+                <p className="error-text" style={{ marginTop: "1rem" }}>
+                    {submitError}
+                </p>
+            )}
         </div>
     );
 }

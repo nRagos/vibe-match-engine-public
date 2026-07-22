@@ -21,9 +21,10 @@ const SLIDERS = [
 export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     const [error, setError] = useState(null);
 
-    // updates a single vibe slider value in formData
+    // updates a single vibe slider value in formData - functional update so
+    // rapid-fire slider drags can't clobber each other's changes
     function handleSlider(key, value) {
-        setFormData({ ...formData, [key]: Number(value) });
+        setFormData(prev => ({ ...prev, [key]: Number(value) }));
     }
 /*OKAY here we go some validation
 Need at least 4? sliders above zero
@@ -75,8 +76,27 @@ But they cant be within a 20 point range- its the same as having no preference? 
 
                 {/* <hr className="vibe-divider" /> */}
 
+                {/* the bar a creator has to clear to make the shortlist. defaults to 70%,
+                    drag it up for a pickier campaign or down to cast a wider net */}
+                <div style={{ marginTop: "1.5rem" }}>
+                    <p className="form-label">MINIMUM MATCH TO SHORTLIST — DEFAULTS TO 70%</p>
+                    <div className="vibe-slider-row">
+                        <span className="vibe-slider-label">Threshold</span>
+                        <Slider
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={[formData.vibeThreshold]}
+                            onValueChange={(val) => setFormData(prev => ({ ...prev, vibeThreshold: val[0] }))}
+                        />
+                    </div>
+                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginTop: "-0.25rem" }}>
+                        only creators scoring {formData.vibeThreshold}% or higher get shortlisted
+                    </p>
+                </div>
+
                 {/* shows validation error if something is wrong */}
-                {error && <p style={{ color: "red", fontFamily: "var(--custom-badge)", fontSize: "12px" }}>{error}</p>}
+                {error && <p className="error-text">{error}</p>}
 
                 {/* back goes to step 1, submit sends the whole form */}
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
