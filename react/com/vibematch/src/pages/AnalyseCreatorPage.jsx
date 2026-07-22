@@ -27,6 +27,7 @@ export default function AnalyseCreatorPage() {
         [creators, selectedCreatorId],
     );
     const handleLocked = Boolean(selectedCreator?.youtubeHandle);
+    const youtubeHandle = selectedCreator?.youtubeHandle ?? handle;
     const working = status === "DISCOVERING" || status === "ANALYSING";
 
     useEffect(() => {
@@ -59,14 +60,6 @@ export default function AnalyseCreatorPage() {
         };
     }, [mode, query]);
 
-    useEffect(() => {
-        if (selectedCreator?.youtubeHandle) {
-            setHandle(selectedCreator.youtubeHandle);
-        } else if (mode === "existing") {
-            setHandle("");
-        }
-    }, [mode, selectedCreator]);
-
     function changeMode(nextMode) {
         setMode(nextMode);
         setSelectedCreatorId("");
@@ -92,7 +85,7 @@ export default function AnalyseCreatorPage() {
             setError("Choose an existing creator first.");
             return;
         }
-        if (!handle.trim()) {
+        if (!youtubeHandle.trim()) {
             setError("Enter a YouTube handle or channel URL.");
             return;
         }
@@ -106,7 +99,7 @@ export default function AnalyseCreatorPage() {
         try {
             setStatus("DISCOVERING");
             const syncResult = await syncYoutubeChannel({
-                handle,
+                handle: youtubeHandle,
                 creatorId: mode === "existing" ? selectedCreator.id : null,
                 displayName: mode === "new" ? displayName : null,
                 maxVideos: searchDepth,
@@ -149,14 +142,29 @@ export default function AnalyseCreatorPage() {
     }
 
     return (
-        <main className="analyse-creator-page">
+        <main className="analyse-creator-page emotion-colours">
             <header className="analyse-creator-header">
-                <p className="form-label">YOUTUBE URL ANALYSIS</p>
+                <div className="page-kicker">
+                    <span className="page-kicker-dot" />
+                    Creator intelligence
+                </div>
                 <h1>Analyse a Creator</h1>
-                <p>Find their latest likely Short and build their VibeMatch emotional profile.</p>
+                <p>Find a creator’s latest likely Short, analyse its emotional signals, and refresh their VibeMatch profile.</p>
             </header>
 
+            <ol className="analysis-workflow" aria-label="Analysis workflow">
+                <li><span>1</span>Find latest Short</li>
+                <li><span>2</span>Analyse emotional cues</li>
+                <li><span>3</span>Update creator profile</li>
+            </ol>
+
             <form className="form-container analyse-creator-form" onSubmit={startAnalysis}>
+                <div className="section-heading">
+                    <div>
+                        <p className="form-label">CREATOR SOURCE</p>
+                        <h2>Choose who to analyse</h2>
+                    </div>
+                </div>
                 <div className="creator-mode-picker" aria-label="Creator type">
                     <button
                         type="button"
@@ -192,6 +200,7 @@ export default function AnalyseCreatorPage() {
                                 value={selectedCreatorId}
                                 onChange={(event) => {
                                     setSelectedCreatorId(event.target.value);
+                                    setHandle("");
                                     resetResult();
                                 }}
                             >
@@ -223,7 +232,7 @@ export default function AnalyseCreatorPage() {
                         <span className="form-label">YOUTUBE HANDLE OR CHANNEL URL</span>
                         <input
                             className="form-input"
-                            value={handle}
+                            value={youtubeHandle}
                             onChange={(event) => setHandle(event.target.value)}
                             placeholder="@creator or youtube.com/@creator"
                             disabled={handleLocked}
@@ -245,7 +254,7 @@ export default function AnalyseCreatorPage() {
                     </label>
                 </div>
 
-                <button className="btn-primary" type="submit" disabled={working}>
+                <button className="btn-primary analyse-submit" type="submit" disabled={working}>
                     {status === "DISCOVERING" && "FINDING LATEST SHORT..."}
                     {status === "ANALYSING" && "GEMINI IS ANALYSING..."}
                     {!working && "ANALYSE CREATOR →"}
@@ -343,9 +352,13 @@ function EmotionGrid({ values }) {
     return (
         <div className="emotion-score-grid">
             {Object.entries(values).map(([emotion, value]) => (
-                <div className="emotion-score" key={emotion}>
+                <div
+                    className="emotion-score"
+                    key={emotion}
+                    style={{ "--slider-colour": `var(--${emotion}, var(--secondary))` }}
+                >
                     <span>{emotion}</span>
-                    <strong>{Math.round((value ?? 0) * 100)}</strong>
+                    <strong>{Math.round((value ?? 0) * 100)}%</strong>
                     <div className="progress-track">
                         <div className="progress-fill" style={{ width: `${(value ?? 0) * 100}%` }} />
                     </div>
