@@ -1,10 +1,10 @@
 package com.vibematch.service.support;
 
+import java.util.EnumMap;
+
 import com.vibematch.dto.EmotionalProfileDTO;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.enums.ProfileEmotions;
-
-import java.util.EnumMap;
 
 /**
  * Translates between the UI's campaign vibe sliders and Plutchik emotion vectors.
@@ -14,7 +14,7 @@ import java.util.EnumMap;
  * the single place where those two emotional models are projected onto each other.
  * </p>
  *
- * @author Karabo Motsileng
+ * @author Gabriel Chetty
  * @version 1.0
  * @since 2026-05-18
  */
