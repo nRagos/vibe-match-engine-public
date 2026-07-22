@@ -40,13 +40,8 @@ export default function NewCampaignPage() {
     });
 
     async function handleSubmit() {
-        try {
-            setSubmitError("");
-            await submitCampaign(formData);
-            navigate("/contentupload"); // ITERATION 1 - will nav to campaign overview in future
-        } catch {
-            setSubmitError("Could not create the campaign. Is the backend running on port 8080?");
-        }
+        await submitCampaign(formData);
+        navigate("/viewcampaigns");
     }
 
     return (

@@ -3,6 +3,7 @@ package com.vibematch.model;
 import com.vibematch.model.enums.Platform;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Column;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -38,6 +39,15 @@ import java.math.BigDecimal;
 @Setter
 @NoArgsConstructor
 public class YoutubeAccount extends SocialMediaAccount {
+
+    @Column(name = "youtube_channel_id", unique = true, length = 32)
+    private String channelId;
+
+    @Column
+    private boolean subscriberCountHidden;
+
+    @Column
+    private boolean apiManaged;
 
     /**
      * Creates a YouTube account with the core metrics required for campaign matching.

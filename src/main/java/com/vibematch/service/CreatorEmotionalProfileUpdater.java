@@ -36,62 +36,62 @@ public class CreatorEmotionalProfileUpdater {
     ) {
         Objects.requireNonNull(creator, "creator must not be null");
 
-        int previousUploadedContentCount = Math.max(0, creator.getUploadedContentCount());
+        int previousAnalysedContentCount = Math.max(0, creator.getAnalysedContentCount());
         EmotionalProfile existingProfile = creator.getEmotionalProfile();
         EmotionalProfile newContentProfile = builder.buildCreatorEmotionalProfile(emotionOutputs);
         EmotionalProfile emotionalProfile = newContentProfile;
 
-        if (existingProfile != null && existingProfile.getEmotions() != null && previousUploadedContentCount > 0) {
-            int effectivePreviousContentCount = Math.max(1, previousUploadedContentCount);
+        if (existingProfile != null && existingProfile.getEmotions() != null && previousAnalysedContentCount > 0) {
+            int effectivePreviousContentCount = Math.max(1, previousAnalysedContentCount);
             emotionalProfile = updateExistingProfile(
                     existingProfile,
                     newContentProfile,
                     effectivePreviousContentCount
             );
-            previousUploadedContentCount = effectivePreviousContentCount;
+            previousAnalysedContentCount = effectivePreviousContentCount;
         }
 
         creator.setEmotionalProfile(emotionalProfile);
-        creator.setUploadedContentCount(previousUploadedContentCount + 1);
+        creator.setAnalysedContentCount(previousAnalysedContentCount + 1);
         creator.setUpdatedAt(Instant.now());
         return emotionalProfile;
     }
 
-    public double calculateNewContentBlendWeight(int previousUploadedContentCount) {
-        if (previousUploadedContentCount < 0) {
-            throw new IllegalArgumentException("previousUploadedContentCount must not be negative");
+    public double calculateNewContentBlendWeight(int previousAnalysedContentCount) {
+        if (previousAnalysedContentCount < 0) {
+            throw new IllegalArgumentException("previousAnalysedContentCount must not be negative");
         }
 
-        if (previousUploadedContentCount == 0) {
+        if (previousAnalysedContentCount == 0) {
             return 1.0;
         }
 
         return NEW_CONTENT_RECENCY_WEIGHT;
     }
 
-    public double calculateNewContentInfluence(int previousUploadedContentCount) {
-        if (previousUploadedContentCount < 0) {
-            throw new IllegalArgumentException("previousUploadedContentCount must not be negative");
+    public double calculateNewContentInfluence(int previousAnalysedContentCount) {
+        if (previousAnalysedContentCount < 0) {
+            throw new IllegalArgumentException("previousAnalysedContentCount must not be negative");
         }
 
-        if (previousUploadedContentCount == 0) {
+        if (previousAnalysedContentCount == 0) {
             return 1.0;
         }
 
-        double newContentWeight = calculateNewContentBlendWeight(previousUploadedContentCount);
-        double previousContentWeight = previousUploadedContentCount * PREVIOUS_CONTENT_UNIT_WEIGHT;
+        double newContentWeight = calculateNewContentBlendWeight(previousAnalysedContentCount);
+        double previousContentWeight = previousAnalysedContentCount * PREVIOUS_CONTENT_UNIT_WEIGHT;
         return newContentWeight / (previousContentWeight + newContentWeight);
     }
 
     private EmotionalProfile updateExistingProfile(
             EmotionalProfile existingProfile,
             EmotionalProfile newContentProfile,
-            int previousUploadedContentCount
+            int previousAnalysedContentCount
     ) {
         EmotionVector updatedVector = blendWithNewContent(
                 existingProfile.getEmotions(),
                 newContentProfile.getEmotions(),
-                previousUploadedContentCount
+                previousAnalysedContentCount
         );
         Instant now = Instant.now();
 
@@ -109,9 +109,9 @@ public class CreatorEmotionalProfileUpdater {
     private EmotionVector blendWithNewContent(
             EmotionVector currentVector,
             EmotionVector newContentVector,
-            int previousUploadedContentCount
+            int previousAnalysedContentCount
     ) {
-        double newContentInfluence = calculateNewContentInfluence(previousUploadedContentCount);
+        double newContentInfluence = calculateNewContentInfluence(previousAnalysedContentCount);
         double currentProfileInfluence = 1.0 - newContentInfluence;
 
         EnumMap<ProfileEmotions, Double> blendedScores = new EnumMap<>(ProfileEmotions.class);

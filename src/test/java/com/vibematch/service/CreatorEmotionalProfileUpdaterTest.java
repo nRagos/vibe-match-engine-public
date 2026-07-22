@@ -26,7 +26,7 @@ class CreatorEmotionalProfileUpdaterTest {
     private static final Instant NOW = Instant.parse("2026-05-16T00:00:00Z");
 
     @Test
-    void updateCreatorEmotionalProfileCreatesInitialProfileAndIncrementsUploadedContentCount() {
+    void updateCreatorEmotionalProfileCreatesInitialProfileAndIncrementsAnalysedContentCount() {
         CountingBuilder builder = new CountingBuilder(Clock.fixed(NOW, ZoneOffset.UTC));
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(builder);
         Creator creator = Creator.builder()
@@ -45,11 +45,11 @@ class CreatorEmotionalProfileUpdaterTest {
         assertEquals(ProfileEmotions.TRUST, creator.getEmotionalProfile().getEmotions().getDominantEmotion());
         assertNotNull(creator.getUpdatedAt());
         assertEquals(1, builder.buildCalls);
-        assertEquals(1, creator.getUploadedContentCount());
+        assertEquals(1, creator.getAnalysedContentCount());
     }
 
     @Test
-    void updateCreatorEmotionalProfileBlendsIntoExistingProfileUsingUploadedContentCount() {
+    void updateCreatorEmotionalProfileBlendsIntoExistingProfileUsingAnalysedContentCount() {
         CountingBuilder builder = new CountingBuilder(Clock.fixed(NOW, ZoneOffset.UTC));
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(builder);
         EmotionalProfile existingProfile = EmotionalProfile.builder()
@@ -61,7 +61,7 @@ class CreatorEmotionalProfileUpdaterTest {
         Creator creator = Creator.builder()
                 .name("Creator")
                 .emotionalProfile(existingProfile)
-                .uploadedContentCount(10)
+                .analysedContentCount(10)
                 .build();
         List<ContentEmotionOutput> outputs = List.of(ContentEmotionOutput.defaultImportance(
                 "content-11",
@@ -74,14 +74,14 @@ class CreatorEmotionalProfileUpdaterTest {
 
         assertSame(existingProfile, profile);
         assertSame(profile, creator.getEmotionalProfile());
-        assertEquals(11, creator.getUploadedContentCount());
+        assertEquals(11, creator.getAnalysedContentCount());
         assertEquals(1, builder.buildCalls);
         assertEquals(10.0 / 12.0, profile.getEmotions().getWeight(ProfileEmotions.JOY), 0.0001);
         assertEquals(2.0 / 12.0, profile.getEmotions().getWeight(ProfileEmotions.ANGER), 0.0001);
     }
 
     @Test
-    void calculateNewContentInfluenceUsesUploadedContentCount() {
+    void calculateNewContentInfluenceUsesAnalysedContentCount() {
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
                 new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
         );
