@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Container from "../components/screen elements/Container";
 import Slider from "../components/screen elements/Slider";
+import { suggestVibeWeights } from "../controllers/campaignController";
 
 // each slider represents a vibe axis from 0 (none) to 100 (max)
 const SLIDERS = [
@@ -20,6 +21,43 @@ const SLIDERS = [
 
 export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     const [error, setError] = useState(null);
+
+        // the brief the AI reads. seeded from the description typed in step 1 so nobody
+    // has to write the campaign out twice - still fully editable here
+    const [brief, setBrief] = useState(formData.description ?? "");
+    const [suggesting, setSuggesting] = useState(false);
+    const [summary, setSummary] = useState(null);
+    const [suggestError, setSuggestError] = useState(null);
+
+    // asks the backend to read the brief and drop the sliders where it thinks they go.
+    // purely a starting point - every slider stays draggable afterwards, and a failure
+    // leaves the existing values untouched so the manual path always works
+    async function handleSuggest() {
+        if (!brief.trim()) {
+            setSuggestError("Describe the campaign first.");
+            return;
+        }
+        setSuggesting(true);
+        setSuggestError(null);
+        try {
+            const { emotionalProfile, summary: mood } = await suggestVibeWeights(brief);
+            // only the twelve axes get overwritten - threshold and step 1 data are left alone
+            setFormData(prev => ({
+                ...prev,
+                ...Object.fromEntries(
+                    SLIDERS.map(({ key }) => [key, Math.round(emotionalProfile?.[key] ?? 0)])
+                ),
+            }));
+            setSummary(mood);
+            setError(null);
+        } catch (err) {
+            setSuggestError(err.response?.status === 503
+                ? "AI suggestions aren't configured — set the sliders manually."
+                : "Couldn't read that brief — try again, or set the sliders manually.");
+        } finally {
+            setSuggesting(false);
+        }
+    }
 
     // updates a single vibe slider value in formData - functional update so
     // rapid-fire slider drags can't clobber each other's changes
@@ -58,6 +96,29 @@ But they cant be within a 20 point range- its the same as having no preference? 
             <h1>Dial in the feeling.</h1>
 
             <Container>
+                                {/* plain-language shortcut: describe the campaign, let the model place the
+                    sliders, then adjust. entirely optional - the sliders below work as before */}
+                <div style={{ marginBottom: "1.5rem" }}>
+                    <p className="form-label">DESCRIBE THE VIBE — WE'LL PLACE THE SLIDERS FOR YOU</p>
+                    <textarea
+                        className="form-input"
+                        value={brief}
+                        onChange={(e) => setBrief(e.target.value)}
+                        placeholder="e.g. beach — or a few sentences about the mood you want"
+                    />
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginTop: "0.4rem" }}>
+                        <button className="btn-secondary" onClick={handleSuggest} disabled={suggesting}>
+                            {suggesting ? "READING…" : "SUGGEST WEIGHTS"}
+                        </button>
+                        {summary && (
+                            <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)" }}>
+                                {summary} — adjust anything below.
+                            </span>
+                        )}
+                    </div>
+                    {suggestError && <p className="error-text">{suggestError}</p>}
+                </div>
+
                 <p className="form-label">SLIDE EACH AXIS. THE MATCH ENGINE READS THESE AS WEIGHTS.</p>
 
                 {/* one row per vibe axis — single handle slider from 0 to 100 */}

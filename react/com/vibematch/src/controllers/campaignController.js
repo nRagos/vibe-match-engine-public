@@ -42,3 +42,11 @@ export async function runMatchingForCampaign(campaignId) {
     const response = await axios.post(`${API_BASE}/campaigns/${campaignId}/match`);
     return CreatorProfileDTO.fromList(response.data);
 }
+
+// POST /api/v1/campaigns/suggest-vibe — turns a plain-language brief into the twelve
+// vibe weights. suggestion only: StepTwo drops them onto the sliders and the manager
+// is free to drag anything afterwards.
+export async function suggestVibeWeights(description) {
+    const response = await axios.post(`${API_BASE}/campaigns/suggest-vibe`, { description });
+    return response.data; // { emotionalProfile: {...twelve axes}, summary }
+}

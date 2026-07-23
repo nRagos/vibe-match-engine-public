@@ -24,37 +24,52 @@ import com.vibematch.dto.FilterResultDTO;
 import com.vibematch.model.enums.FilterDimension;
 import com.vibematch.service.CampaignService;
 import com.vibematch.service.CreatorFilterService;
+import com.vibematch.dto.SuggestVibeRequestDTO;
+import com.vibematch.dto.VibeSuggestionDTO;
+import com.vibematch.service.GeminiCampaignVibeSuggestionService;
 
 import jakarta.validation.Valid;
 
 /**
  * REST controller backing the React campaign-builder UI.
  * <p>
- * Exposes the four endpoints consumed by
+ * Exposes the six endpoints consumed by
  * {@code react/com/vibematch/src/controllers/campaignController.js}:
  * </p>
  * <ul>
- *   <li>{@code POST /api/v1/campaigns} — create a campaign</li>
- *   <li>{@code GET  /api/v1/campaigns} — list campaigns</li>
- *   <li>{@code GET  /api/v1/campaigns/{id}/creators} — shortlisted creators</li>
- *   <li>{@code POST /api/v1/campaigns/{id}/filter-creators} — creator-discovery filter chips</li>
+ * <li>{@code POST /api/v1/campaigns} — create a campaign</li>
+ * <li>{@code POST /api/v1/campaigns/suggest-vibe} — suggest vibe slider weights
+ * from a brief</li>
+ * <li>{@code GET  /api/v1/campaigns} — list campaigns</li>
+ * <li>{@code GET  /api/v1/campaigns/{id}/creators} — shortlisted creators</li>
+ * <li>{@code POST /api/v1/campaigns/{id}/match} — run matching and return the
+ * shortlist</li>
+ * <li>{@code POST /api/v1/campaigns/{id}/filter-creators} — creator-discovery
+ * filter chips</li>
  * </ul>
  * <p>
- * Persistence and DTO/entity translation are delegated to {@link CampaignService};
- * creator-discovery filtering is delegated to {@link CreatorFilterService}.
+ * Persistence and DTO/entity translation are delegated to
+ * {@link CampaignService};
+ * creator-discovery filtering is delegated to {@link CreatorFilterService};
+ * vibe
+ * suggestion is delegated to {@link GeminiCampaignVibeSuggestionService}.
  * </p>
  */
 @RestController
 @RequestMapping("/api/v1/campaigns")
-@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
+@CrossOrigin(origins = { "http://localhost:5173", "http://localhost:3000" })
 public class CampaignController {
 
     private final CampaignService campaignService;
     private final CreatorFilterService creatorFilterService;
+    private final GeminiCampaignVibeSuggestionService vibeSuggestionService;
 
-    public CampaignController(CampaignService campaignService, CreatorFilterService creatorFilterService) {
+    public CampaignController(CampaignService campaignService,
+            CreatorFilterService creatorFilterService,
+            GeminiCampaignVibeSuggestionService vibeSuggestionService) {
         this.campaignService = campaignService;
         this.creatorFilterService = creatorFilterService;
+        this.vibeSuggestionService = vibeSuggestionService;
     }
 
     /**
@@ -67,6 +82,31 @@ public class CampaignController {
     public ResponseEntity<CampaignResponseDTO> createCampaign(@Valid @RequestBody CreateCampaignDTO request) {
         CampaignResponseDTO created = campaignService.createCampaign(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    /**
+     * Proposes vibe-slider positions from a plain-language campaign brief.
+     * <p>
+     * Advisory only: the builder seeds the sliders with this and the manager edits
+     * freely. Failures are non-fatal by design — the manual sliders always work, so
+     * the UI just tells the manager to set them by hand.
+     * </p>
+     *
+     * @param request the brief typed on "Dial in the feeling"
+     * @return suggested weights for all twelve axes plus a one-line mood summary
+     */
+    @PostMapping("/suggest-vibe")
+    public VibeSuggestionDTO suggestVibe(@Valid @RequestBody SuggestVibeRequestDTO request) {
+        try {
+            return vibeSuggestionService.suggest(request.getDescription());
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), ex);
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        } catch (RuntimeException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY, "Vibe suggestion failed — set the sliders manually.", ex);
+        }
     }
 
     /**
@@ -120,7 +160,8 @@ public class CampaignController {
      *
      * @param id      the campaign identifier
      * @param request the toggleable filter dimensions currently enabled
-     * @return the matching creator IDs, the count, and the dimensions actually applied
+     * @return the matching creator IDs, the count, and the dimensions actually
+     *         applied
      * @throws ResponseStatusException 404 if the campaign does not exist
      */
     @PostMapping("/{id}/filter-creators")
