@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,7 @@ import com.vibematch.dto.CreateCampaignDTO;
 import com.vibematch.dto.CreatorPlatformDTO;
 import com.vibematch.dto.CreatorProfileDTO;
 import com.vibematch.dto.EmotionalProfileDTO;
+import com.vibematch.dto.PlatformFollowerRangeDTO;
 import com.vibematch.model.Brand;
 import com.vibematch.model.Campaign;
 import com.vibematch.model.Creator;
@@ -151,6 +153,12 @@ public class CampaignService {
             throw new IllegalStateException("No filter results cached. Run filtering before matching.");
         }
 
+        // A matching run is a snapshot of the current filters. Remove scores from
+        // earlier runs first so creators that are no longer candidates cannot leak
+        // back into the returned shortlist. The surrounding transaction restores
+        // the old scores if recalculation fails partway through.
+        vibeMatchScoreRepository.deleteByCampaignId(campaignId);
+
         List<Creator> candidates = creatorRepository.findWithEmotionalProfileByIdIn(candidateIds);
         candidates.forEach(creator -> vibeMatchService.calculateAndSave(creator, campaign));
 
@@ -188,12 +196,15 @@ public class CampaignService {
                 .proposition(UNSPECIFIED)
                 .brand(resolveBrand(request.getBrand()))
                 .targetEmotionalProfile(buildEmotionalProfile(request.getEmotionalProfile(), now))
-                .vibeMatchThreshold(DEFAULT_VIBE_THRESHOLD)
+                .vibeMatchThreshold(resolveThreshold(request.getVibeThreshold()))
                 .region(request.getRegion())
-                .contentCategories(new ArrayList<>())
+                // keywords do double duty: kept on the campaign for display, and mirrored
+                // into contentCategories because that is what the CONTENT_CATEGORY filter
+                // dimension actually matches creators against
+                .contentCategories(safeKeywords(request.getKeywords()))
                 .verificationBadgeRequired(false)
                 .platformRequirements(new ArrayList<>())
-                .keywords(new HashSet<>())
+                .keywords(new HashSet<>(safeKeywords(request.getKeywords())))
                 .startDate(parseDate(request.getLaunchDate()))
                 .build();
 
@@ -216,18 +227,22 @@ public class CampaignService {
     }
 
     private List<PlatformRequirement> buildPlatformRequirements(CreateCampaignDTO request, Campaign campaign) {
-        if (request.getPlatforms() == null || request.getPlatforms().isEmpty()) {
+        if (request.getPlatformRequirements() == null || request.getPlatformRequirements().isEmpty()) {
             return new ArrayList<>();
         }
 
-        return request.getPlatforms().stream()
-                .map(this::toPlatform)
-                .distinct()
-                .map(platform -> PlatformRequirement.builder()
+        // dedupe by resolved platform - Campaign hard-rejects duplicates, first entry wins
+        Map<Platform, PlatformFollowerRangeDTO> byPlatform = new LinkedHashMap<>();
+        for (PlatformFollowerRangeDTO range : request.getPlatformRequirements()) {
+            byPlatform.putIfAbsent(toPlatform(range.getPlatform()), range);
+        }
+
+        return byPlatform.entrySet().stream()
+                .map(entry -> PlatformRequirement.builder()
                         .campaign(campaign)
-                        .platform(platform)
-                        .minFollowersOrSubscribers((double) request.getFollowerMin())
-                        .maxFollowersOrSubscribers((double) request.getFollowerMax())
+                        .platform(entry.getKey())
+                        .minFollowersOrSubscribers((double) entry.getValue().getFollowerMin())
+                        .maxFollowersOrSubscribers((double) entry.getValue().getFollowerMax())
                         .minEngagementRate(BigDecimal.ZERO)
                         .required(true)
                         .build())
@@ -283,22 +298,20 @@ public class CampaignService {
         List<PlatformRequirement> requirements = campaign.getPlatformRequirements() != null
                 ? campaign.getPlatformRequirements()
                 : new ArrayList<>();
-        long followerMin = requirements.stream()
-                .map(PlatformRequirement::getMinFollowersOrSubscribers)
-                .filter(value -> value != null)
-                .mapToLong(Double::longValue)
-                .min()
-                .orElse(0L);
-        long followerMax = requirements.stream()
-                .map(PlatformRequirement::getMaxFollowersOrSubscribers)
-                .filter(value -> value != null)
-                .mapToLong(Double::longValue)
-                .max()
-                .orElse(DEFAULT_FOLLOWER_MAX);
         List<String> platforms = requirements.stream()
                 .map(PlatformRequirement::getPlatform)
                 .filter(platform -> platform != null)
                 .map(Platform::getDisplayName)
+                .toList();
+        // each platform keeps its own min/max here - no flattening to a single
+        // campaign-wide range, so the UI can read back exactly what it sent on create
+        List<PlatformFollowerRangeDTO> platformRanges = requirements.stream()
+                .filter(req -> req.getPlatform() != null)
+                .map(req -> PlatformFollowerRangeDTO.builder()
+                        .platform(req.getPlatform().getDisplayName())
+                        .followerMin(req.getMinFollowersOrSubscribers() != null ? req.getMinFollowersOrSubscribers().longValue() : 0L)
+                        .followerMax(req.getMaxFollowersOrSubscribers() != null ? req.getMaxFollowersOrSubscribers().longValue() : DEFAULT_FOLLOWER_MAX)
+                        .build())
                 .toList();
 
         return CampaignResponseDTO.builder()
@@ -313,8 +326,9 @@ public class CampaignService {
                 .creatorCount(campaign.getId() == null
                         ? 0
                         : Math.toIntExact(vibeMatchScoreRepository.countByCampaignIdAndMeetsThresholdTrue(campaign.getId())))
-                .followerMin(followerMin)
-                .followerMax(followerMax)
+                .platformRequirements(platformRanges)
+                .keywords(campaign.getKeywords() == null ? new ArrayList<>() : new ArrayList<>(campaign.getKeywords()))
+                .vibeThreshold(toThresholdPercent(campaign.getVibeMatchThreshold()))
                 .emotionalProfile(toEmotionalProfileDTO(campaign))
                 .build();
     }
@@ -425,6 +439,57 @@ public class CampaignService {
     }
 
     // --- helpers -------------------------------------------------------------
+
+    /**
+     * Normalises the builder's keyword list into a non-null, trimmed, lowercase,
+     * de-duplicated list.
+     * <p>
+     * Lowercasing matters: {@code CreatorFilterSpecifications.hasCategoryOverlap}
+     * matches campaign categories against creator categories with an exact
+     * {@code IN} comparison, so a case difference would silently exclude every
+     * creator.
+     * </p>
+     *
+     * @param keywords the raw keywords from the campaign builder, possibly null
+     * @return a normalised list, empty when none were supplied
+     */
+    private static List<String> safeKeywords(List<String> keywords) {
+        if (keywords == null) {
+            return new ArrayList<>();
+        }
+        return keywords.stream()
+                .filter(keyword -> keyword != null && !keyword.isBlank())
+                .map(keyword -> keyword.trim().toLowerCase())
+                .distinct()
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    /**
+     * Converts the builder's whole-percent qualification threshold into the
+     * {@code 0.0}-{@code 1.0} scale the entity and scoring engine use.
+     *
+     * @param percent the requested threshold as a whole percent, or null for the default
+     * @return the threshold as a decimal, defaulting to {@link #DEFAULT_VIBE_THRESHOLD}
+     */
+    private static BigDecimal resolveThreshold(Integer percent) {
+        if (percent == null) {
+            return DEFAULT_VIBE_THRESHOLD;
+        }
+        int clamped = Math.max(0, Math.min(100, percent));
+        return BigDecimal.valueOf(clamped).divide(BigDecimal.valueOf(100));
+    }
+
+    /**
+     * Converts a stored {@code 0.0}-{@code 1.0} threshold back to the whole percent
+     * the UI displays, falling back to the default when a campaign predates the field.
+     *
+     * @param threshold the stored threshold, possibly null
+     * @return the threshold as a whole percent
+     */
+    private static int toThresholdPercent(BigDecimal threshold) {
+        BigDecimal safe = threshold != null ? threshold : DEFAULT_VIBE_THRESHOLD;
+        return safe.multiply(BigDecimal.valueOf(100)).intValue();
+    }
 
     private static LocalDate parseDate(String value) {
         if (value == null || value.isBlank()) {

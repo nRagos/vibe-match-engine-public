@@ -19,8 +19,11 @@ export default function NewCampaignPage() {
         // budget removed 
         // budget: '',
         region: '',
-        followerRange: [0, 1000000], // minmax for the slider
+        // followerRange: [0, 1000000],  <- benched, sliders are per-platform now
+        platformFollowerRanges: {}, // e.g. { Instagram: [0, 1000000] } - one [min,max] per selected platform
         platforms: [],
+        keywords: '', // raw comma-separated string, gets split into a list at submit time
+        vibeThreshold: 70, // % a creator must score to make the shortlist
         // Step 2: Creator Criteria
         excitement: 0,
         serenity: 0,
@@ -37,12 +40,12 @@ export default function NewCampaignPage() {
     });
 
     async function handleSubmit() {
+        setSubmitError("");
         try {
-            setSubmitError("");
             await submitCampaign(formData);
-            navigate("/contentupload"); // ITERATION 1 - will nav to campaign overview in future
+            navigate("/viewcampaigns");
         } catch {
-            setSubmitError("Could not create the campaign. Is the backend running on port 8080?");
+            setSubmitError("Could not create this campaign. Please check the details and try again.");
         }
     }
 

@@ -6,7 +6,7 @@ import java.util.UUID;
 /**
  * Gemini visual-analysis result for one image upload.
  *
- * @param contentId identifier of the uploaded content
+ * @param contentId identifier of the analysed content
  * @param imageId image identifier returned by Gemini or inferred from the filename
  * @param model Gemini model used for analysis
  * @param promptVersion prompt contract version used for reproducibility

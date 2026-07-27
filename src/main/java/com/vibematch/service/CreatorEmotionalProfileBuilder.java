@@ -49,9 +49,9 @@ public class CreatorEmotionalProfileBuilder {
     }
 
     /**
-     * Builds the first EmotionalProfile from one uploaded content item's analysed outputs.
+     * Builds the first EmotionalProfile from one analysed content item's outputs.
      *
-     * @param emotionOutputs analysed emotion outputs from one uploaded content item
+     * @param emotionOutputs emotion outputs from one analysed content item
      * @return a standard EmotionalProfile entity graph ready to be assigned to a Creator
      */
     public EmotionalProfile buildCreatorEmotionalProfile(Collection<ContentEmotionOutput> emotionOutputs) {
@@ -68,7 +68,7 @@ public class CreatorEmotionalProfileBuilder {
     }
 
     /**
-     * Aggregates all analysis outputs for one uploaded content item into one normalised vector.
+     * Aggregates all analysis outputs for one content item into one normalised vector.
      *
      * @param emotionOutputs analysed emotion outputs to combine
      * @return a normalised EmotionVector

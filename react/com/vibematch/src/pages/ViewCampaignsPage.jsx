@@ -24,7 +24,8 @@ export default function ViewCampaignsPage() {
     return (
 
         <div style={{ position: "relative" }}>
-            <ExitButton />
+            {/* nudged up a smidge so the x stops headbutting the top-right card */}
+            <ExitButton style={{ top: "-0.3rem" }} />
             <h1> View Campaigns </h1>
             {error && <p className="error-text">{error}</p>}
 
