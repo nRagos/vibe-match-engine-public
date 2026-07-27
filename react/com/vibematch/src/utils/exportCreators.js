@@ -104,13 +104,11 @@ export function exportAsPdf(creators, campaign = {}) {
         y += 14;
     });
 
-    // one row per creator. sub-scores get a dash when the backend didn't send them
+    // one row per creator. the sub-score gets a dash when the backend didn't send it
     const body = creators.map(c => [
         c.name,
         formatScore(c.vibeMatchScore),
         c.emotionalAlignmentScore != null ? formatPercent(c.emotionalAlignmentScore) : '—',
-        c.categoryOverlapScore != null ? formatPercent(c.categoryOverlapScore) : '—',
-        c.platformCompatibilityScore != null ? formatPercent(c.platformCompatibilityScore) : '—',
         (c.platforms ?? []).map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`).join('\n') || '—',
         emotionEntries(c)
             .sort(([, a], [, b]) => b - a)
@@ -121,11 +119,11 @@ export function exportAsPdf(creators, campaign = {}) {
 
     autoTable(doc, {
         startY: y + 6,
-        head: [['Creator', 'Match', 'Emotional', 'Category', 'Platform', 'Platforms', 'Top emotions']],
+        head: [['Creator', 'Match', 'Emotional', 'Platforms', 'Top emotions']],
         body,
         styles: { fontSize: 8, cellPadding: 4, valign: 'top' },
         headStyles: { fillColor: [11, 28, 48] },
-        columnStyles: { 5: { cellWidth: 180 }, 6: { cellWidth: 150 } },
+        columnStyles: { 3: { cellWidth: 180 }, 4: { cellWidth: 150 } },
         margin: { left: marginX, right: marginX },
     });
 
