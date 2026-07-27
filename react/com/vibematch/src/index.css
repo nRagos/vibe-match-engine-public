@@ -758,7 +758,7 @@ a {
     margin-top: 0.25rem;
 }
 
-/* one stripe, three slices - how much each signal chips into the match score */
+/* one stripe, filled to the emotional alignment score */
 .align-bar {
     display: flex;
     height: 8px;
@@ -801,7 +801,7 @@ a {
     margin-top: 0.75rem;
 }
 
-/* EMO / CAT / PLAT numbers under the stripe */
+/* alignment score readout under the stripe */
 .align-bar-labels {
     display: flex;
     justify-content: space-between;

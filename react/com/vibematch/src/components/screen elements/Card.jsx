@@ -72,9 +72,6 @@ export function CampaignCard({ campaignName, brand, launchDate, onClick, status 
     );
 }
 
-// same weights the backend blends the score with (VibeMatchService.java) - keep em matching!
-const SCORE_WEIGHTS = { emotional: 0.60, category: 0.25, platform: 0.15 };
-
 export function CreatorCard({ creator, onClick }) {
     // top 2 emotions by score
     const topVibes = Object.entries(creator.emotionalProfile ?? {})
@@ -83,22 +80,10 @@ export function CreatorCard({ creator, onClick }) {
         .slice(0, 2)
         .map(([k]) => k.toUpperCase());
 
-    // the alignment bar: each signal's slice is its weighted contribution to the
-    // overall score, so the bar literally shows what the match is made of
+    // the alignment bar: vibe matching is emotional-only, so this one fill
+    // is the whole match score, not a slice of it
     const emo = creator.emotionalAlignmentScore;
-    const cat = creator.categoryOverlapScore;
-    const plat = creator.platformCompatibilityScore;
-    const hasSignals = emo != null && cat != null && plat != null;
-    let segments = [];
-    if (hasSignals) {
-        const contributions = [
-            { colour: "var(--secondary-container)", value: emo * SCORE_WEIGHTS.emotional },
-            { colour: "var(--secondary)", value: cat * SCORE_WEIGHTS.category },
-            { colour: "var(--primary)", value: plat * SCORE_WEIGHTS.platform },
-        ];
-        const total = contributions.reduce((sum, c) => sum + c.value, 0) || 1;
-        segments = contributions.map(c => ({ ...c, width: (c.value / total) * 100 }));
-    }
+    const hasSignal = emo != null;
 
     return (
         <div className="campaign-card" onClick={onClick}>
@@ -118,18 +103,14 @@ export function CreatorCard({ creator, onClick }) {
                 </p>
             ))}
 
-            {/* alignment bar - the three signals stacked into one stripe */}
-            {hasSignals && (
+            {/* alignment bar - fills to the emotional alignment score */}
+            {hasSignal && (
                 <>
                     <div className="align-bar">
-                        {segments.map(s => (
-                            <div key={s.colour} className="align-bar-seg" style={{ width: `${s.width}%`, backgroundColor: s.colour }} />
-                        ))}
+                        <div className="align-bar-seg" style={{ width: `${emo}%`, backgroundColor: "var(--secondary-container)" }} />
                     </div>
                     <div className="align-bar-labels">
-                        <span>EMO {Math.round(emo)}</span>
-                        <span>CAT {Math.round(cat)}</span>
-                        <span>PLAT {Math.round(plat)}</span>
+                        <span>EMOTIONAL ALIGNMENT {Math.round(emo)}</span>
                     </div>
                 </>
             )}

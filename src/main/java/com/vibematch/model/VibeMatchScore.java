@@ -9,13 +9,15 @@ import java.util.UUID;
 /**
  * Persisted scoring result for one creator evaluated against one campaign.
  * <p>
- * A VibeMatchScore stores the component scores used by the matching engine,
- * the final weighted score, and whether that score clears the campaign's
- * configured threshold. The unique constraint ensures each creator/campaign
- * pair has at most one current score row, allowing recalculation to update the
- * existing result instead of producing duplicates.
+ * A VibeMatchScore stores the emotional alignment score used by the matching engine,
+ * the final score (currently identical to the emotional alignment score, since vibe
+ * matching is emotional-only), and whether that score clears the campaign's configured
+ * threshold. The unique constraint ensures each creator/campaign pair has at most one
+ * current score row, allowing recalculation to update the existing result instead of
+ * producing duplicates.
  * </p>
  *
+ * @author Kendall Sables
  * @author Karabo Motsileng
  * @version 1.0
  * @since 2026-05-18
@@ -58,22 +60,12 @@ public class VibeMatchScore {
     private BigDecimal overallScore;
 
     /**
-     * Component score: cosine similarity between creator and campaign emotion vectors.
+     * Component score: per-emotion RMSD-derived similarity between creator and campaign
+     * emotional profiles. Vibe matching is emotional-only, so this always equals
+     * {@link #overallScore}.
      */
     @Column(name = "emotional_alignment_score", precision = 5, scale = 4, nullable = false)
     private BigDecimal emotionalAlignmentScore;
-
-    /**
-     * Component score: Jaccard similarity between creator and campaign content categories.
-     */
-    @Column(name = "category_overlap_score", precision = 5, scale = 4, nullable = false)
-    private BigDecimal categoryOverlapScore;
-
-    /**
-     * Component score: fraction of campaign platform requirements this creator satisfies.
-     */
-    @Column(name = "platform_compatibility_score", precision = 5, scale = 4, nullable = false)
-    private BigDecimal platformCompatibilityScore;
 
     /**
      * Whether {@link #overallScore} is greater than or equal to the campaign threshold.

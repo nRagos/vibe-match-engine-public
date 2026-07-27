@@ -79,12 +79,10 @@ function slugify(name) {
     return slug || 'creator';
 }
 
-// the three signals behind the match score - skips any the backend didn't send
+// the signal behind the match score - skips it if the backend didn't send it
 function subScoreEntries(creator) {
     const entries = [];
     if (creator.emotionalAlignmentScore != null) entries.push(['Emotional Alignment', formatPercent(creator.emotionalAlignmentScore)]);
-    if (creator.categoryOverlapScore != null) entries.push(['Category Overlap', formatPercent(creator.categoryOverlapScore)]);
-    if (creator.platformCompatibilityScore != null) entries.push(['Platform Compatibility', formatPercent(creator.platformCompatibilityScore)]);
     return entries;
 }
 

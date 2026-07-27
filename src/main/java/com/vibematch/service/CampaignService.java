@@ -370,10 +370,8 @@ public class CampaignService {
                 .id(creator.getId() != null ? creator.getId().toString() : null)
                 .name(creator.getName())
                 .vibeMatchScore(score.getOverallScore() != null ? score.getOverallScore().doubleValue() * 100.0 : 0.0)
-                // the three signals behind the score, so the UI can draw its alignment bar
+                // the signal behind the score, so the UI can draw its alignment bar
                 .emotionalAlignmentScore(toPercentOrNull(score.getEmotionalAlignmentScore()))
-                .categoryOverlapScore(toPercentOrNull(score.getCategoryOverlapScore()))
-                .platformCompatibilityScore(toPercentOrNull(score.getPlatformCompatibilityScore()))
                 .platforms(toCreatorPlatformDTOs(creator.getSocialMediaAccounts()))
                 .emotionalProfile(toCampaignEmotionMap(creator.getEmotionalProfile()))
                 .build();
