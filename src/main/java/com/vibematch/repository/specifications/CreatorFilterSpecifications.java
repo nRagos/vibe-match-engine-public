@@ -123,30 +123,4 @@ public final class CreatorFilterSpecifications {
             return cb.exists(subquery);
         };
     }
-
-    /**
-     * Matches creators with at least one verified account, on any platform.
-     * <p>
-     * Toggleable filter dimension: {@link com.vibematch.model.enums.FilterDimension#VERIFICATION_BADGE}.
-     * Deliberately platform-agnostic and independent of {@link PlatformRequirement}
-     * — verification is a creator-authenticity signal, not a per-platform
-     * threshold, so this is a plain {@code EXISTS} on {@code social_media_accounts}
-     * with no join to {@code platform_requirements}.
-     * </p>
-     *
-     * @return a specification matching creators with at least one verified account
-     */
-    public static Specification<Creator> hasAnyVerifiedAccount() {
-        return (root, query, cb) -> {
-            Subquery<UUID> subquery = query.subquery(UUID.class);
-            Root<SocialMediaAccount> account = subquery.from(SocialMediaAccount.class);
-            subquery.select(account.get("id"))
-                    .where(
-                            cb.equal(account.get("creator"), root),
-                            cb.isTrue(account.get("verified"))
-                    );
-
-            return cb.exists(subquery);
-        };
-    }
 }

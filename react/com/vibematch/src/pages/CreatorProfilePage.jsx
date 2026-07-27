@@ -3,7 +3,8 @@ import { useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
-import EmotionHeatmap, { EMOTION_COLOURS } from "../components/screen elements/EmotionHeatmap";
+import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
+import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 import EmotionTimeline from "../components/screen elements/EmotionTimeline";
 import { fetchCreatorEmotionHeatmap } from "../controllers/creatorController";
 import { clampPercent, formatScore, formatPercent } from "../utils/formatters";
@@ -19,27 +20,37 @@ export default function CreatorProfilePage() {
     const location = useLocation();
     const { creator, campaign } = location.state ?? {};
 
-    const [heatmap, setHeatmap] = useState(null);
-    const [heatmapLoading, setHeatmapLoading] = useState(true);
-    const [heatmapError, setHeatmapError] = useState("");
+    const [heatmapResult, setHeatmapResult] = useState(null);
 
     // which slice of posts the charts are looking at - null means "pinned to newest",
     // so fresh analyses always show up without the user touching anything
     const [windowEnd, setWindowEnd] = useState(null);
 
     useEffect(() => {
-        if (!creator?.id) {
-            setHeatmapLoading(false);
-            return;
-        }
+        if (!creator?.id) return;
 
-        setHeatmapLoading(true);
-        setHeatmapError("");
+        let cancelled = false;
         fetchCreatorEmotionHeatmap(creator.id)
-            .then(setHeatmap)
-            .catch(() => setHeatmapError("Could not load the emotion heatmap for this creator."))
-            .finally(() => setHeatmapLoading(false));
+            .then((data) => {
+                if (!cancelled) setHeatmapResult({ creatorId: creator.id, data, error: "" });
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setHeatmapResult({
+                        creatorId: creator.id,
+                        data: null,
+                        error: "Could not load the emotion heatmap for this creator.",
+                    });
+                }
+            });
+
+        return () => { cancelled = true; };
     }, [creator?.id]);
+
+    const currentHeatmapResult = heatmapResult?.creatorId === creator?.id ? heatmapResult : null;
+    const heatmap = currentHeatmapResult?.data ?? null;
+    const heatmapError = currentHeatmapResult?.error ?? "";
+    const heatmapLoading = Boolean(creator?.id) && currentHeatmapResult === null;
 
     if (!creator) {
         return (
@@ -82,14 +93,14 @@ export default function CreatorProfilePage() {
 
     // the ‹ posts x-y of z › control, rendered in both chart headers.
     // only shows up once a creator has more posts than one window can hold.
-    // charts read newest -> oldest, so ‹ goes toward newer and › digs into history
+    // charts read oldest -> newest now, so ‹ digs into history and › comes back toward now
     const pager = !heatmapLoading && !heatmapError && totalPosts > WINDOW_SIZE ? (
         <div className="pager">
-            <button className="icon-btn" type="button" onClick={showNewer} disabled={windowEndResolved >= totalPosts} aria-label="newer posts">
+            <button className="icon-btn" type="button" onClick={showOlder} disabled={windowStart === 0} aria-label="older posts">
                 <ChevronLeft size={16} />
             </button>
-            <span>POSTS {windowEndResolved}–{windowStart + 1} OF {totalPosts}</span>
-            <button className="icon-btn" type="button" onClick={showOlder} disabled={windowStart === 0} aria-label="older posts">
+            <span>POSTS {windowStart + 1}–{windowEndResolved} OF {totalPosts}</span>
+            <button className="icon-btn" type="button" onClick={showNewer} disabled={windowEndResolved >= totalPosts} aria-label="newer posts">
                 <ChevronRight size={16} />
             </button>
         </div>

@@ -1,5 +1,5 @@
 import { NavLink, Link } from 'react-router-dom';
-import { Home, Megaphone, Upload, Plus } from 'lucide-react';
+import { Home, Megaphone, Plus, ScanSearch } from 'lucide-react';
 // LogIn and Users icons are on the bench too, only used by the commented-out links below
 
 // NavLink is like Link but it knows when you're already on that page,
@@ -22,25 +22,25 @@ function Sidebar() {
             </div>
 
             {/* main event button, always one click from a new campaign */}
-            <Link to="/newcampaign" className="sidebar-cta">
-                <Plus size={18} /> New Campaign
+            <Link to="/newcampaign" className="sidebar-cta" aria-label="New Campaign">
+                <Plus size={18} /> <span className="sidebar-cta-label">New Campaign</span>
             </Link>
 
             {/* the actual nav - "end" on home stops it lighting up for every route */}
             <div className="sidebar-nav">
-                <NavLink to="/" end className={linkClass}>
-                    <Home size={18} /> Home
+                <NavLink to="/" end className={linkClass} aria-label="Home">
+                    <Home size={18} /> <span className="sidebar-link-label">Home</span>
                 </NavLink>
-                <NavLink to="/viewcampaigns" className={linkClass}>
-                    <Megaphone size={18} /> Campaigns
+                <NavLink to="/viewcampaigns" className={linkClass} aria-label="Campaigns">
+                    <Megaphone size={18} /> <span className="sidebar-link-label">Campaigns</span>
+                </NavLink>
+                <NavLink to="/analysecreator" className={linkClass} aria-label="Creator Analysis">
+                    <ScanSearch size={18} /> <span className="sidebar-link-label">Creator Analysis</span>
                 </NavLink>
                 {/* creator lists is benched for now, nothing built behind it yet */}
                 {/* <NavLink to="/customlist" className={linkClass}>
                     <Users size={18} /> Creator Lists
                 </NavLink> */}
-                <NavLink to="/contentupload" className={linkClass}>
-                    <Upload size={18} /> Content Upload
-                </NavLink>
             </div>
 
 

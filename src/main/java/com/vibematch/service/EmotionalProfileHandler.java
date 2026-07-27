@@ -3,6 +3,7 @@ package com.vibematch.service;
 import com.vibematch.dto.ContentEmotionOutput;
 import com.vibematch.dto.gemini.ImageEmotionAnalysisResult;
 import com.vibematch.dto.gemini.VideoEmotionAnalysisResult;
+import com.vibematch.dto.gemini.YoutubeVideoEmotionAnalysisResult;
 import com.vibematch.service.mapper.GeminiEmotionAnalysisMapper;
 import com.vibematch.model.Creator;
 import com.vibematch.model.EmotionalProfile;
@@ -38,7 +39,7 @@ public class EmotionalProfileHandler {
         this(updater, new GeminiEmotionAnalysisMapper());
     }
 
-    public EmotionalProfile handleCreatorContentUploadAnalysis(
+    public EmotionalProfile handleCreatorContentAnalysis(
             Creator creator,
             Collection<ContentEmotionOutput> emotionOutputs) {
         return updater.updateCreatorEmotionalProfile(creator, emotionOutputs);
@@ -47,7 +48,7 @@ public class EmotionalProfileHandler {
     public EmotionalProfile handleCreatorProfileUpdate(
             Creator creator,
             Collection<ContentEmotionOutput> emotionOutputs) {
-        return handleCreatorContentUploadAnalysis(creator, emotionOutputs);
+        return handleCreatorContentAnalysis(creator, emotionOutputs);
     }
 
     public EmotionalProfile handleGeminiVideoAnalysis(
@@ -62,7 +63,7 @@ public class EmotionalProfileHandler {
             Instant postedAt) {
         ContentEmotionOutput visualOutput = geminiEmotionAnalysisMapper.toVisualAnalysisOutput(analysisResult,
                 postedAt);
-        return handleCreatorContentUploadAnalysis(creator, List.of(visualOutput));
+        return handleCreatorContentAnalysis(creator, List.of(visualOutput));
     }
 
     public EmotionalProfile handleGeminiImageAnalysis(
@@ -77,6 +78,15 @@ public class EmotionalProfileHandler {
             Instant postedAt) {
         ContentEmotionOutput visualOutput = geminiEmotionAnalysisMapper.toVisualAnalysisOutput(analysisResult,
                 postedAt);
-        return handleCreatorContentUploadAnalysis(creator, List.of(visualOutput));
+        return handleCreatorContentAnalysis(creator, List.of(visualOutput));
+    }
+
+    public EmotionalProfile handleGeminiYoutubeVideoAnalysis(
+            Creator creator,
+            YoutubeVideoEmotionAnalysisResult analysisResult,
+            Instant postedAt) {
+        ContentEmotionOutput visualOutput =
+                geminiEmotionAnalysisMapper.toVisualAnalysisOutput(analysisResult, postedAt);
+        return handleCreatorContentAnalysis(creator, List.of(visualOutput));
     }
 }

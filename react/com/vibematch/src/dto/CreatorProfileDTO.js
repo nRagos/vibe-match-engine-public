@@ -8,11 +8,9 @@ export class CreatorProfileDTO {
         this.country        = apiData.country;
         this.vibeMatchScore = apiData.vibeMatchScore ?? 0;
 
-        // the three signals behind the score (0-100 each) - null on old data,
-        // in which case the card just skips drawing the alignment bar
+        // the signal behind the score (0-100) - null on old data, in which
+        // case the card just skips drawing the alignment bar
         this.emotionalAlignmentScore     = apiData.emotionalAlignmentScore ?? null;
-        this.categoryOverlapScore        = apiData.categoryOverlapScore ?? null;
-        this.platformCompatibilityScore  = apiData.platformCompatibilityScore ?? null;
 
         // Each platform: { name, handle, followers }
         this.platforms      = apiData.platforms ?? [];

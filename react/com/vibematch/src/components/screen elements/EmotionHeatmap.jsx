@@ -2,11 +2,11 @@ import { clampPercent, formatPercent } from "../../utils/formatters";
 
 // Same row order as the EMOTION BREAKDOWN section on CreatorProfilePage.
 // exported so EmotionTimeline can borrow them instead of keeping its own copy
-export const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
+const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
 // Mirrors the .emotion-colours palette in index.css — one signature colour per emotion.
 // if you tweak a colour, change it in BOTH places or the sliders and the heatmap will disagree
-export const EMOTION_COLOURS = {
+const EMOTION_COLOURS = {
     excitement:  "#f97316",
     serenity:    "#38bdf8",
     empowerment: "#ef4444",
@@ -93,16 +93,15 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
 
     // only the slice the pager is pointing at (all segments if no window given).
     // numbering stays global so POST 81 is POST 81 on every page.
-    // reversed so the newest post is the FIRST column - history reads left to right
-    // into the past. the [...spread] copy keeps the DTO's array un-mutated.
+    // oldest post is the FIRST column - history reads left to right into the present.
     // note: OVERALL is always the whole-history aggregate, not just this window
     const windowStart = postWindow?.start ?? 0;
-    const segments = [...(postWindow ? heatmap.segments.slice(postWindow.start, postWindow.end) : heatmap.segments)].reverse();
+    const segments = postWindow ? heatmap.segments.slice(postWindow.start, postWindow.end) : heatmap.segments;
 
     const hasOverall = Object.keys(heatmap.overall).length > 0;
     const columns = [
         ...segments.map((segment, index) => ({
-            label: segmentLabel(windowStart + segments.length - 1 - index),
+            label: segmentLabel(windowStart + index),
             emotions: segment.emotions ?? {},
             isOverall: false,
         })),
@@ -207,7 +206,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                             ))}
                         </div>
                         <p style={{ ...axisLabelStyle, fontSize: "10px", color: "var(--text)", textAlign: "center", marginTop: "0.35rem" }}>
-                            analysed content, newest → oldest
+                            analysed content, oldest → newest
                         </p>
                     </div>
 

@@ -70,9 +70,9 @@ class FilterCreatorsEndpointIT {
     private CreatorRepository creatorRepository;
 
     @Test
-    void omittedActiveDimensionsDefaultsToAllThree() throws Exception {
+    void omittedActiveDimensionsDefaultsToBoth() throws Exception {
         Campaign campaign = saveCampaign("Omitted Dimensions Campaign");
-        Creator qualifying = saveCreator("Qualifying Creator", 5_000L, true);
+        Creator qualifying = saveCreator("Qualifying Creator", 5_000L);
 
         mockMvc.perform(post("/api/v1/campaigns/{id}/filter-creators", campaign.getId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -81,21 +81,21 @@ class FilterCreatorsEndpointIT {
                 .andExpect(jsonPath("$.candidateIds", hasSize(1)))
                 .andExpect(jsonPath("$.candidateIds[0]").value(qualifying.getId().toString()))
                 .andExpect(jsonPath("$.matchCount").value(1))
-                .andExpect(jsonPath("$.activeDimensions", hasSize(3)))
+                .andExpect(jsonPath("$.activeDimensions", hasSize(2)))
                 .andExpect(jsonPath("$.activeDimensions", containsInAnyOrder(
-                        "CONTENT_CATEGORY", "FOLLOWER_RANGE", "VERIFICATION_BADGE")));
+                        "CONTENT_CATEGORY", "FOLLOWER_RANGE")));
     }
 
     @Test
     void explicitActiveDimensionsSubsetIsEchoedBackAndApplied() throws Exception {
         Campaign campaign = saveCampaign("Explicit Dimensions Campaign");
-        saveCreator("Unverified Creator", 5_000L, false);
+        saveCreator("Wrong Category Creator", 5_000L, "tech");
 
         String body = objectMapper.writeValueAsString(
-                new FilterRequestBody(List.of(FilterDimension.VERIFICATION_BADGE)));
+                new FilterRequestBody(List.of(FilterDimension.CONTENT_CATEGORY)));
 
-        // Campaign requires verification (see saveCampaign), and the only seeded
-        // creator is unverified, so the VERIFICATION_BADGE dimension excludes them.
+        // Campaign requires "fashion" (see saveCampaign), and the only seeded
+        // creator is "tech", so the CONTENT_CATEGORY dimension excludes them.
         mockMvc.perform(post("/api/v1/campaigns/{id}/filter-creators", campaign.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -103,7 +103,7 @@ class FilterCreatorsEndpointIT {
                 .andExpect(jsonPath("$.candidateIds", hasSize(0)))
                 .andExpect(jsonPath("$.matchCount").value(0))
                 .andExpect(jsonPath("$.activeDimensions", hasSize(1)))
-                .andExpect(jsonPath("$.activeDimensions[0]").value("VERIFICATION_BADGE"));
+                .andExpect(jsonPath("$.activeDimensions[0]").value("CONTENT_CATEGORY"));
     }
 
     @Test
@@ -137,7 +137,6 @@ class FilterCreatorsEndpointIT {
                         .build())
                 .vibeMatchThreshold(new BigDecimal("0.70"))
                 .contentCategories(new ArrayList<>(List.of("fashion")))
-                .verificationBadgeRequired(true)
                 .platformRequirements(new ArrayList<>())
                 .build();
 
@@ -154,14 +153,18 @@ class FilterCreatorsEndpointIT {
         return campaignRepository.save(campaign);
     }
 
-    private Creator saveCreator(String name, long followerCount, boolean verified) {
+    private Creator saveCreator(String name, long followerCount) {
+        return saveCreator(name, followerCount, "fashion");
+    }
+
+    private Creator saveCreator(String name, long followerCount, String contentCategory) {
         Creator creator = Creator.builder()
                 .name(name)
-                .contentCategories(new ArrayList<>(List.of("fashion")))
+                .contentCategories(new ArrayList<>(List.of(contentCategory)))
                 .build();
         creator.addSocialMediaAccount(
                 new InstagramAccount(name.toLowerCase().replace(" ", "_"), followerCount,
-                        new BigDecimal("0.05"), verified));
+                        new BigDecimal("0.05"), false));
         return creatorRepository.save(creator);
     }
 

@@ -3,7 +3,7 @@ package com.vibematch.service.exception;
 /**
  * Runtime exception used when an external or internal emotion analysis step fails.
  * <p>
- * The upload pipeline wraps provider failures, malformed responses, and unsupported
+ * The analysis pipeline wraps provider failures, malformed responses, and unsupported
  * analysis states in this exception so controllers and callers can distinguish
  * analysis failures from ordinary validation errors.
  * </p>

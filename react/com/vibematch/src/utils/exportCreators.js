@@ -1,3 +1,5 @@
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import { formatPercent, formatScore } from "./formatters";
 
 function triggerDownload(blob, filename) {
@@ -71,6 +73,63 @@ export function exportAsCsv(creators, campaignName = 'campaign') {
     triggerDownload(new Blob([csv], { type: 'text/csv' }), `${campaignName}-creators.csv`);
 }
 
+// the whole campaign as a pdf - campaign details up top, then a table of everyone
+// who made the shortlist. jspdf writes the file, autotable draws the table
+export function exportAsPdf(creators, campaign = {}) {
+    const campaignName = campaign.campaignName ?? 'campaign';
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    const marginX = 40;
+    let y = 48;
+
+    doc.setFontSize(18);
+    doc.text(`${campaignName}`, marginX, y);
+
+    y += 18;
+    doc.setFontSize(10);
+    doc.setTextColor(90);
+    doc.text(`${campaign.brand ?? '—'}  ·  generated ${new Date().toLocaleString()}`, marginX, y);
+
+    // campaign details, two per line so it stays readable on one page
+    y += 22;
+    doc.setTextColor(20);
+    const details = [
+        `Launch date: ${orDash(campaign.launchDate)}`,
+        `Platforms: ${(campaign.platforms ?? []).join(', ') || '—'}`,
+        `Threshold: ${campaign.vibeThreshold ?? 70}%  (only creators at or above this are shortlisted)`,
+        `Keywords: ${(campaign.keywords ?? []).join(', ') || '—'}`,
+        `Creators shortlisted: ${creators.length}`,
+    ];
+    details.forEach(line => {
+        doc.text(line, marginX, y);
+        y += 14;
+    });
+
+    // one row per creator. the sub-score gets a dash when the backend didn't send it
+    const body = creators.map(c => [
+        c.name,
+        formatScore(c.vibeMatchScore),
+        c.emotionalAlignmentScore != null ? formatPercent(c.emotionalAlignmentScore) : '—',
+        (c.platforms ?? []).map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`).join('\n') || '—',
+        emotionEntries(c)
+            .sort(([, a], [, b]) => b - a)
+            .slice(0, 3)
+            .map(([key, value]) => `${key.toUpperCase()} ${formatPercent(value)}`)
+            .join(', ') || '—',
+    ]);
+
+    autoTable(doc, {
+        startY: y + 6,
+        head: [['Creator', 'Match', 'Emotional', 'Platforms', 'Top emotions']],
+        body,
+        styles: { fontSize: 8, cellPadding: 4, valign: 'top' },
+        headStyles: { fillColor: [11, 28, 48] },
+        columnStyles: { 3: { cellWidth: 180 }, 4: { cellWidth: 150 } },
+        margin: { left: marginX, right: marginX },
+    });
+
+    doc.save(`${slugify(campaignName)}-creators.pdf`);
+}
+
 // ===== single-creator dossier exports (used by the creator profile page) =====
 
 // turns "Maya Moodring" into "maya-moodring" for tidy filenames
@@ -79,12 +138,10 @@ function slugify(name) {
     return slug || 'creator';
 }
 
-// the three signals behind the match score - skips any the backend didn't send
+// the signal behind the match score - skips it if the backend didn't send it
 function subScoreEntries(creator) {
     const entries = [];
     if (creator.emotionalAlignmentScore != null) entries.push(['Emotional Alignment', formatPercent(creator.emotionalAlignmentScore)]);
-    if (creator.categoryOverlapScore != null) entries.push(['Category Overlap', formatPercent(creator.categoryOverlapScore)]);
-    if (creator.platformCompatibilityScore != null) entries.push(['Platform Compatibility', formatPercent(creator.platformCompatibilityScore)]);
     return entries;
 }
 

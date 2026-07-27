@@ -29,9 +29,9 @@ import java.util.stream.Collectors;
  * {@code hasPresenceOnAnyRequiredPlatform} is always applied: a creator absent
  * from every platform the campaign requires can never qualify, independent of
  * which toggleable filter chips the Brand Manager has selected. The remaining
- * three dimensions ({@link FilterDimension#CONTENT_CATEGORY},
- * {@link FilterDimension#FOLLOWER_RANGE}, {@link FilterDimension#VERIFICATION_BADGE})
- * are applied only when present in {@code activeDimensions}.
+ * two dimensions ({@link FilterDimension#CONTENT_CATEGORY},
+ * {@link FilterDimension#FOLLOWER_RANGE}) are applied only when present in
+ * {@code activeDimensions}.
  * </p>
  *
  * @author Karabo Motsileng
@@ -50,12 +50,10 @@ public class CreatorFilterService {
      * chosen toggleable dimensions, caching the resulting candidate ID list under
      * {@code campaignId}.
      * <p>
-     * The {@link FilterDimension#VERIFICATION_BADGE} dimension only takes effect if
-     * the campaign itself requires verification
-     * ({@code campaign.isVerificationBadgeRequired()}). If the campaign doesn't
-     * require it, toggling that chip has no effect on results — a campaign that
-     * never asked for verified creators shouldn't start excluding unverified ones
-     * just because the chip is on.
+     * Verification badge is deliberately not a filter dimension: campaign creation
+     * always sets {@code verificationBadgeRequired = false}, and neither creators
+     * nor social media accounts collect verification data yet, so there is nothing
+     * meaningful to filter on.
      * </p>
      *
      * @param campaignId       the campaign to filter creators against
@@ -83,10 +81,6 @@ public class CreatorFilterService {
         }
         if (activeDimensions.contains(FilterDimension.FOLLOWER_RANGE)) {
             spec = spec.and(CreatorFilterSpecifications.meetsFollowerRangeOnRequiredPlatforms(campaignId));
-        }
-        if (activeDimensions.contains(FilterDimension.VERIFICATION_BADGE)
-                && campaign.isVerificationBadgeRequired()) {
-            spec = spec.and(CreatorFilterSpecifications.hasAnyVerifiedAccount());
         }
 
         return creatorRepository.findAll(spec).stream()

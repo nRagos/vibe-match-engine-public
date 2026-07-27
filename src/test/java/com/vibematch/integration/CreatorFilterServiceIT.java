@@ -40,9 +40,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * <p>
  * {@code ddl-auto=create-drop} creates the H2 schema once for the whole test class
  * run rather than per test method, so without isolation, creators saved by one test
- * remain visible to the next. The class is {@code @Transactional} so each
+ * would remain visible to the next. The class is {@code @Transactional} so each
  * {@code @Test} method runs in its own transaction that Spring's test framework
- * rolls back afterward, keeping the two scenarios independent.
+ * rolls back afterward.
  * </p>
  *
  * @author Karabo Motsileng
@@ -68,11 +68,11 @@ class CreatorFilterServiceIT {
 
     @Test
     void filterAppliesToggleableDimensionsAndCachesResult() {
-        Campaign campaign = saveCampaign("Campus Launch", true, "fashion");
+        Campaign campaign = saveCampaign("Campus Launch", "fashion");
         UUID campaignId = campaign.getId();
 
-        Creator qualifying = saveCreator("Qualifying Creator", "fashion", 5_000L, true);
-        Creator disqualified = saveCreator("Disqualified Creator", "tech", 200_000L, false);
+        Creator qualifying = saveCreator("Qualifying Creator", "fashion", 5_000L);
+        Creator disqualified = saveCreator("Disqualified Creator", "tech", 200_000L);
 
         // Baseline only: both creators are present on the campaign's required
         // platform (Instagram), so neither is excluded yet.
@@ -80,12 +80,11 @@ class CreatorFilterServiceIT {
         assertEquals(2, baseline.size());
         assertEquals(Set.of(qualifying.getId(), disqualified.getId()), Set.copyOf(baseline));
 
-        // All three toggleable dimensions active: the disqualified creator fails
-        // category overlap, follower range, AND verification simultaneously.
+        // Both toggleable dimensions active: the disqualified creator fails
+        // category overlap AND follower range simultaneously.
         List<UUID> filtered = creatorFilterService.filter(campaignId, Set.of(
                 FilterDimension.CONTENT_CATEGORY,
-                FilterDimension.FOLLOWER_RANGE,
-                FilterDimension.VERIFICATION_BADGE));
+                FilterDimension.FOLLOWER_RANGE));
         assertEquals(1, filtered.size());
         assertEquals(List.of(qualifying.getId()), filtered);
 
@@ -99,23 +98,7 @@ class CreatorFilterServiceIT {
         assertNull(creatorFilterService.getCachedCandidates(UUID.randomUUID()));
     }
 
-    @Test
-    void verificationDimensionHasNoEffectWhenCampaignDoesNotRequireIt() {
-        // verificationBadgeRequired = false this time.
-        Campaign campaign = saveCampaign("Non-Verified Launch", false, "tech");
-        UUID campaignId = campaign.getId();
-
-        Creator unverified = saveCreator("Unverified Creator", "tech", 5_000L, false);
-
-        // VERIFICATION_BADGE is toggled on, but the campaign never asked for it,
-        // so the unverified creator must still qualify.
-        List<UUID> filtered = creatorFilterService.filter(campaignId, Set.of(
-                FilterDimension.CONTENT_CATEGORY,
-                FilterDimension.VERIFICATION_BADGE));
-        assertEquals(List.of(unverified.getId()), filtered);
-    }
-
-    private Campaign saveCampaign(String name, boolean verificationBadgeRequired, String contentCategory) {
+    private Campaign saveCampaign(String name, String contentCategory) {
         Brand brand = brandRepository.save(Brand.builder()
                 .name(name + " Brand")
                 .industry("Lifestyle")
@@ -134,7 +117,6 @@ class CreatorFilterServiceIT {
                         .build())
                 .vibeMatchThreshold(new BigDecimal("0.70"))
                 .contentCategories(new ArrayList<>(List.of(contentCategory)))
-                .verificationBadgeRequired(verificationBadgeRequired)
                 .platformRequirements(new ArrayList<>())
                 .build();
 
@@ -151,14 +133,14 @@ class CreatorFilterServiceIT {
         return campaignRepository.save(campaign);
     }
 
-    private Creator saveCreator(String name, String contentCategory, long followerCount, boolean verified) {
+    private Creator saveCreator(String name, String contentCategory, long followerCount) {
         Creator creator = Creator.builder()
                 .name(name)
                 .contentCategories(new ArrayList<>(List.of(contentCategory)))
                 .build();
         creator.addSocialMediaAccount(
                 new InstagramAccount(name.toLowerCase().replace(" ", "_"), followerCount,
-                        new BigDecimal("0.05"), verified));
+                        new BigDecimal("0.05"), false));
         return creatorRepository.save(creator);
     }
 }

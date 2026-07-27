@@ -66,9 +66,103 @@ DB_URL=jdbc:postgresql://localhost:5432/vibematch
 DB_USER=postgres
 DB_PASS=postgres
 HUME_API_KEY=your_hume_api_key_here
+GEMINI_API_KEY=your_gemini_api_key_here
+YOUTUBE_API_KEY=your_youtube_data_api_key_here
+YOUTUBE_MAX_UPLOADS_PER_SYNC=10
 ```
 
-If you do not have the Hume or Gemini API keys, the basic app can still start, but AI/emotion-analysis features that need those keys may fail. (I've included my personal api keys as hardcoded)
+Keep API keys in `.env`; never hardcode or commit them. Gemini-backed analysis
+requires `GEMINI_API_KEY`, while YouTube discovery additionally requires
+`YOUTUBE_API_KEY`.
+
+## YouTube Shorts URL Analysis
+
+Creator videos are discovered through YouTube Data API v3 and analysed by Gemini
+from their public YouTube watch URLs. The application does not download, proxy, or
+store YouTube video files.
+
+Configure both Google API keys in `.env`:
+
+```env
+YOUTUBE_API_KEY=your_youtube_data_api_key
+GEMINI_API_KEY=your_gemini_api_key
+YOUTUBE_MAX_UPLOADS_PER_SYNC=10
+```
+
+Open `http://localhost:5173/analysecreator` to choose an existing creator or
+enter a new creator, find the newest likely Short among their latest 10 uploads,
+and automatically analyse it with Gemini.
+
+The same workflow is available through the REST API. Synchronise a channel and
+select its newest qualifying Short:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/youtube/channels/sync \
+  -H "Content-Type: application/json" \
+  -d '{"handle":"@creator_handle","displayName":"Creator Name"}'
+```
+
+The sync response includes `latestShortCandidate` when a qualifying public,
+non-live Short is found. Pass its `id` to the analysis endpoint shown below.
+If no candidate is found, the field is `null` and Gemini must not be called.
+
+To change the metadata search depth, pass `maxVideos` in the request body. The
+accepted range is `1` to `100`:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/youtube/channels/sync \
+  -H "Content-Type: application/json" \
+  -d '{"handle":"@creator_handle","displayName":"Creator Name","maxVideos":10}'
+```
+
+List likely Shorts, starting at medium confidence:
+
+```bash
+curl "http://localhost:8080/api/v1/youtube/accounts/{accountId}/short-candidates?minConfidence=MEDIUM"
+```
+
+Analyse a selected candidate:
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/youtube/short-candidates/{candidateId}/analyse"
+```
+
+The analysis endpoint is idempotent: an already analysed candidate returns its
+stored result and does not update the creator profile twice.
+
+The creator picker uses:
+
+```bash
+curl "http://localhost:8080/api/v1/creators?query=creator&page=0&size=20"
+```
+
+### Optional: Run a Live YouTube API Smoke Test
+
+Normal tests use mocked HTTP responses and do not consume YouTube quota. To make
+one real YouTube Data API call and scan exactly one upload, keep
+`YOUTUBE_API_KEY` in `.env`, then enable and run only the opt-in test.
+
+Add this to `.env` when you want the live smoke test enabled:
+
+```env
+RUN_YOUTUBE_INTEGRATION_TESTS=true
+YOUTUBE_TEST_HANDLE=@YouTube
+```
+
+Or leave `.env` unchanged and enable it for a single Maven run with the system
+property below.
+
+Windows PowerShell:
+
+```powershell
+.\mvnw.cmd -DrunYoutubeIntegrationTests=true -Dtest=YoutubeDataApiIntegrationTest test
+```
+
+macOS/Linux/Git Bash:
+
+```bash
+./mvnw -DrunYoutubeIntegrationTests=true -Dtest=YoutubeDataApiIntegrationTest test
+```
 
 ### 4. Start the Database
 
@@ -182,16 +276,6 @@ Its API docs are available at:
 
 ```text
 http://localhost:8000/docs
-```
-
-### Optional: Run the Legacy Upload Server
-
-Only use this if you specifically need the older `iteration-1-upload-server`.
-
-```bash
-cd iteration-1-upload-server
-npm install
-node index.js
 ```
 
 ## Team Setup Guide

@@ -9,11 +9,25 @@ export class CreateCampaignDTO {
         // budget removed from the campaign builder
         // this.budget        = formData.budget ? Number(formData.budget) : null;
         this.region        = formData.region;
-        this.platforms     = formData.platforms ?? [];
 
-        // Split JS [min, max] array into two discrete fields Java can bind
-        this.followerMin   = formData.followerRange?.[0] ?? 0;
-        this.followerMax   = formData.followerRange?.[1] ?? 1_000_000;
+        // one entry per selected channel - platform name plus its own follower range
+        this.platformRequirements = (formData.platforms ?? []).map(p => ({
+            platform: p,
+            followerMin: formData.platformFollowerRanges?.[p]?.[0] ?? 0,
+            followerMax: formData.platformFollowerRanges?.[p]?.[1] ?? 1_000_000,
+        }));
+
+        // "lifestyle, vlog, , ootd" -> ["lifestyle", "vlog", "ootd"]
+        // split on commas only (multi-word keywords are a thing), trim, drop empties, dedupe
+        this.keywords = [...new Set(
+            (formData.keywords ?? "")
+                .split(",")
+                .map(k => k.trim().toLowerCase())
+                .filter(Boolean)
+        )];
+
+        // minimum match score to make the shortlist, as a whole percent
+        this.vibeThreshold = formData.vibeThreshold ?? 70;
 
         this.emotionalProfile = {
             excitement:  formData.excitement  ?? 0,

@@ -10,7 +10,7 @@ import java.util.UUID;
  * messages produced while analysing the frame batch.
  * </p>
  *
- * @param contentId identifier of the uploaded content
+ * @param contentId identifier of the analysed content
  * @param model Gemini model used for analysis
  * @param promptVersion prompt contract version used for reproducibility
  * @param frames frame-level Plutchik scores

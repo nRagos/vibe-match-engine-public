@@ -1,5 +1,8 @@
 # Emotion Processing Pipeline
 
+> Legacy/local-file pipeline: the active YouTube Shorts workflow now sends public
+> YouTube watch URLs directly to Gemini and does not download or store media files.
+
 The emotion processing pipeline is responsible for taking a raw video file and producing a
 ranked map of emotion scores that represent the overall emotional content of that video.
 It is split across two services: `HumeEmotionExtractionService`, which handles all

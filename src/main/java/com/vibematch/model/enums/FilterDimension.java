@@ -9,6 +9,5 @@ package com.vibematch.model.enums;
  */
 public enum FilterDimension {
     CONTENT_CATEGORY,
-    FOLLOWER_RANGE,
-    VERIFICATION_BADGE
+    FOLLOWER_RANGE
 }

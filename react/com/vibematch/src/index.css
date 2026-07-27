@@ -22,6 +22,10 @@
   --secondary: #00668a;        /* deep blue for progress bars n stuff */
   --secondary-container: #40c2fd; /* the bright pop of blue */
   --error: #ba1a1a;
+  --success: #067647;
+  --success-container: #ecfdf3;
+  --warning-container: #fffaeb;
+  --error-container: #fef3f2;
 
   /* shadows are soft and subtle now instead of the hard offset ones */
   --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
@@ -391,6 +395,22 @@ a {
     box-shadow: 0 0 0 1px var(--primary);
 }
 
+.form-input:disabled {
+    background-color: var(--surface-container-low);
+    color: var(--text);
+    cursor: not-allowed;
+}
+
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.pill:focus-visible,
+.pill-active:focus-visible,
+.sidebar-link:focus-visible,
+.sidebar-cta:focus-visible {
+    outline: 3px solid var(--secondary-container);
+    outline-offset: 2px;
+}
+
 .pill {
     padding: 0.35rem 0.85rem;
     border: 1px solid var(--border);
@@ -528,6 +548,34 @@ a {
     color: var(--text);
 }
 
+/* the MIN/MAX numbers you can now type into - dressed down so they read as
+   part of the slider until you actually click in */
+.slider-value-input {
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    color: var(--text-h);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 0.1rem 0.3rem;
+    width: 12ch; /* fits "2,000,000,000" so a big typed number never clips */
+}
+
+.slider-value-input:hover {
+    border-color: var(--border);
+}
+
+.slider-value-input:focus {
+    outline: none;
+    border-color: var(--primary);
+    background: var(--container-bg);
+}
+
+/* MAX box lines up with the right edge, matching the read-only version's layout */
+.slider-value-input--right {
+    text-align: right;
+}
+
 /* vibe axis sliders in step 2 */
 .vibe-slider-row {
     display: flex;
@@ -591,19 +639,7 @@ a {
     margin: 0.5rem 0;
 }
 
-/* individual file row in the upload list */
-.file-item {
-    background-color: var(--container-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    text-align: left;
-}
-
-/* track behind the progress fill */
+/* grey track behind progress bars */
 .progress-track {
     width: 100%;
     height: 8px;
@@ -612,9 +648,7 @@ a {
     overflow: hidden;
 }
 
-/* fill that grows as the file uploads (or as an emotion score climbs).
-   same trick as the sliders: set --slider-colour on a parent and the fill
-   takes that colour, otherwise it stays the default blue */
+/* yellow progress fill */
 .progress-fill {
     height: 100%;
     background-color: var(--slider-colour, var(--secondary));
@@ -639,126 +673,70 @@ a {
     padding: 1.5rem;
     text-align: left;
     cursor: pointer;
-    transition: box-shadow 0.2s ease, transform 0.2s ease;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .campaign-card:hover {
-    box-shadow: var(--shadow-float);
     transform: translateY(-2px);
+    border-color: #a9abb3;
+    box-shadow: var(--shadow-float);
 }
 
-/* ===== small utility bits ===== */
-
-/* numbers that should line up in neat columns (follower counts etc) */
-.stat-value {
-    font-family: var(--custom-badge);
-    font-variant-numeric: tabular-nums;
-    font-weight: 700;
-    color: var(--text-h);
+.page-header,
+.analyse-creator-header {
+    max-width: 720px;
 }
 
-/* the big match percentage - was a yellow pill, now just a confident number */
-.match-score {
-    font-family: var(--custom-heading);
-    font-weight: 800;
-    font-size: 1.5rem;
-    color: var(--text-h);
-    line-height: 1;
+.page-header h1,
+.analyse-creator-header h1 {
+    margin: 0.35rem 0 0.65rem;
 }
 
-/* a plain row with a border, for platform lists and friends */
-.list-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background-color: var(--input-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.75rem 1rem;
+.page-header > p:last-child,
+.analyse-creator-header > p:last-child {
+    color: var(--text);
+    font-family: var(--custom-body);
+    font-size: 16px;
+    line-height: 1.6;
 }
 
-/* red mono text for when the user did a whoopsie */
-.error-text {
-    font-family: var(--custom-badge);
-    font-size: 12px;
-    color: var(--error);
-}
-
-/* the loading spinner - a ring where one edge is black so you can see it spin */
-.spinner {
-    width: 40px;
-    height: 40px;
-    border: 3px solid var(--surface-container-high);
-    border-top-color: var(--primary);
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-    to { transform: rotate(360deg); }
-}
-
-/* ===== the score explainer + alignment bar (creator shortlist) ===== */
-
-/* three little cards explaining what goes into the vibematch score */
 .signal-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 16px;
-    margin-top: 0.5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 2rem;
 }
 
 .signal-card {
-    background-color: var(--container-bg);
+    padding: 1.35rem 1.5rem;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1rem 1.25rem;
-}
-
-/* big weight number on the left, colour swatch chilling on the right */
-.signal-card-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+    border-radius: var(--radius-card);
+    background: var(--container-bg);
+    box-shadow: var(--shadow-card);
 }
 
 .signal-weight {
+    display: block;
+    margin-bottom: 0.45rem;
+    color: var(--text-h);
     font-family: var(--custom-heading);
+    font-size: 2rem;
     font-weight: 800;
-    font-size: 1.75rem;
-    color: var(--text-h);
+    line-height: 1;
 }
 
-/* the little % after the avg match score number, deep blue like the mockup's accent */
-.stat-percent {
-    font-size: 1.1rem;
-    color: var(--secondary);
-}
-
-/* the swatch matches that signal's slice in the cards' alignment bars */
-.signal-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
-    margin-top: 8px;
-}
-
-.signal-title {
-    font-family: var(--custom-body);
-    font-weight: 700;
-    font-size: 14px;
-    color: var(--text-h);
-    margin-top: 0.25rem;
-}
-
-.signal-body {
-    font-family: var(--custom-body);
-    font-size: 13px;
+.signal-card .form-label {
+    margin: 0;
     color: var(--text);
-    margin-top: 0.25rem;
 }
 
-/* one stripe, three slices - how much each signal chips into the match score */
+.stat-percent {
+    margin-left: 0.1rem;
+    color: var(--text);
+    font-size: 1rem;
+}
+
+/* one stripe, filled to the emotional alignment score */
 .align-bar {
     display: flex;
     height: 8px;
@@ -801,7 +779,7 @@ a {
     margin-top: 0.75rem;
 }
 
-/* EMO / CAT / PLAT numbers under the stripe */
+/* alignment score readout under the stripe */
 .align-bar-labels {
     display: flex;
     justify-content: space-between;
@@ -810,6 +788,10 @@ a {
     letter-spacing: 0.05em;
     color: var(--text);
     margin-top: 0.3rem;
+}
+
+.home-actions {
+    margin-top: 2.5rem;
 }
 
 /* ===== wizard stepper - the little 1 -> 2 breadcrumbs ===== */
@@ -871,4 +853,409 @@ a {
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--text);
+}
+
+.section-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.section-heading h2 {
+    margin: 0;
+}
+
+.analyse-creator-page {
+    width: min(920px, 100%);
+    margin: 0 auto;
+    padding: 0 0 4rem;
+    text-align: left;
+}
+
+.analyse-creator-header {
+    margin-bottom: 1.25rem;
+}
+
+.page-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--container-bg);
+    color: var(--text-h);
+    font-family: var(--custom-badge);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.page-kicker-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--secondary-container);
+    box-shadow: 0 0 0 3px rgba(64, 194, 253, 0.2);
+}
+
+.analysis-workflow {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-container-low);
+    list-style: none;
+    overflow: hidden;
+}
+
+.analysis-workflow li {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.8rem 1rem;
+    color: var(--text);
+    font-family: var(--custom-body);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.analysis-workflow li + li {
+    border-left: 1px solid var(--border);
+}
+
+.analysis-workflow span {
+    display: inline-grid;
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--container-bg);
+    color: var(--text-h);
+    font-family: var(--custom-badge);
+    font-size: 10px;
+    box-shadow: var(--shadow-card);
+}
+
+.analyse-creator-form {
+    gap: 1.25rem;
+}
+
+.analyse-creator-form label {
+    display: block;
+}
+
+.creator-mode-picker,
+.analyse-field-row,
+.analysis-heading-row {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.analyse-field-row {
+    align-items: flex-start;
+}
+
+.analyse-field-grow {
+    flex: 1;
+}
+
+.analyse-limit-field {
+    width: 150px;
+}
+
+.analyse-creator-form small {
+    display: block;
+    margin-top: 0.4rem;
+    color: var(--text);
+    font-family: var(--custom-body);
+    font-size: 12px;
+}
+
+.analyse-creator-form button:disabled {
+    cursor: wait;
+    opacity: 0.72;
+}
+
+.analyse-submit {
+    width: 100%;
+    margin-top: 0.25rem;
+}
+
+.analysis-results,
+.analysis-notice {
+    margin-top: 1.5rem;
+}
+
+.analysis-results {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.candidate-card,
+.analysis-panel,
+.analysis-notice {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    background: var(--container-bg);
+    color: var(--text-h);
+    padding: 1.5rem;
+}
+
+.candidate-card {
+    display: grid;
+    grid-template-columns: minmax(180px, 280px) 1fr;
+    gap: 1.25rem;
+    align-items: center;
+}
+
+.candidate-thumbnail {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.candidate-card a {
+    display: inline-block;
+    margin: 0.5rem 0;
+    color: var(--secondary);
+    font-family: var(--custom-body);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.analysis-heading-row {
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.analysis-confidence {
+    padding: 0.35rem 0.7rem;
+    border: 1px solid #abefc6;
+    border-radius: 999px;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    background: var(--success-container);
+    color: var(--success);
+    white-space: nowrap;
+}
+
+.emotion-score-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.8rem;
+    margin-top: 1rem;
+}
+
+.emotion-score {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.85rem;
+    background: var(--surface-container-low);
+    overflow: hidden;
+}
+
+.emotion-score::before {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--slider-colour, var(--secondary));
+    content: "";
+}
+
+.emotion-score span {
+    display: block;
+    text-transform: uppercase;
+    font-family: var(--custom-badge);
+    font-size: 10px;
+    color: var(--text);
+}
+
+.emotion-score strong {
+    display: block;
+    margin: 0.3rem 0;
+    font-family: var(--custom-heading);
+    font-size: 1.35rem;
+}
+
+.analysis-copy-list,
+.analysis-footnote {
+    margin-top: 1.25rem;
+}
+
+.analysis-copy-list ul {
+    margin: 0.5rem 0 0 1.25rem;
+}
+
+.analysis-copy-list li {
+    margin-top: 0.35rem;
+    color: var(--text);
+    font-family: var(--custom-body);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.analysis-warning-list {
+    padding: 1rem;
+    border: 1px solid #fedf89;
+    border-radius: var(--radius);
+    background: var(--warning-container);
+}
+
+.analysis-error {
+    border-color: #fecdca;
+    background: var(--error-container);
+}
+
+.analysis-error h2,
+.analysis-error p {
+    color: var(--error);
+}
+
+.analysis-error button {
+    margin-top: 1rem;
+}
+
+@media (max-width: 720px) {
+    .signal-grid,
+    .analysis-workflow {
+        grid-template-columns: 1fr;
+    }
+
+    .analysis-workflow li + li {
+        border-top: 1px solid var(--border);
+        border-left: 0;
+    }
+
+    .analyse-field-row,
+    .candidate-card {
+        grid-template-columns: 1fr;
+        flex-direction: column;
+    }
+
+    .analyse-limit-field {
+        width: 100%;
+    }
+
+    .analyse-field-grow {
+        width: 100%;
+    }
+
+    .emotion-score-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 860px) {
+    .sidebar {
+        position: sticky;
+        top: 0;
+        width: 100%;
+        height: auto;
+        flex-direction: row;
+        align-items: center;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+        overflow-x: auto;
+    }
+
+    .sidebar-brand {
+        padding: 10px 16px;
+        border-bottom: 0;
+    }
+
+    .sidebar-logo {
+        width: 36px;
+        height: 36px;
+    }
+
+    .sidebar-tagline {
+        display: none;
+    }
+
+    .sidebar-cta {
+        margin: 8px;
+        white-space: nowrap;
+    }
+
+    .sidebar-nav {
+        flex: none;
+        flex-direction: row;
+        padding: 8px;
+    }
+
+    .sidebar-link {
+        white-space: nowrap;
+    }
+
+    .app-main {
+        margin-left: 0;
+        padding: 32px 20px;
+    }
+}
+
+@media (max-width: 560px) {
+    .sidebar-name {
+        display: none;
+    }
+
+    .sidebar-brand {
+        padding-right: 4px;
+    }
+
+    .sidebar-cta {
+        width: 40px;
+        height: 40px;
+        margin-inline: 4px;
+        padding: 0;
+    }
+
+    .sidebar-nav {
+        margin-left: auto;
+        gap: 2px;
+        overflow: visible;
+    }
+
+    .sidebar-link {
+        width: 40px;
+        height: 40px;
+        justify-content: center;
+        padding: 0;
+        border-right: 0;
+    }
+
+    .sidebar-link-active {
+        border-right: 0;
+        box-shadow: inset 0 -3px 0 var(--primary);
+    }
+
+    .sidebar-link-label,
+    .sidebar-cta-label {
+        display: none;
+    }
+
+    .form-container,
+    .candidate-card,
+    .analysis-panel,
+    .analysis-notice {
+        padding: 1.25rem;
+    }
+
+    .creator-mode-picker {
+        flex-wrap: wrap;
+    }
+
+    .creator-mode-picker button {
+        flex: 1;
+    }
 }

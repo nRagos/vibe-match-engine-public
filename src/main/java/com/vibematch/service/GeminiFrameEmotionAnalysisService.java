@@ -38,7 +38,7 @@ import com.vibematch.service.support.EmotionScoreNormalizer;
  * predictable values.
  * </p>
  *
- * @author Karabo Motsileng
+ * @author Gabriel Chetty
  * @version 1.0
  * @since 2026-05-18
  */

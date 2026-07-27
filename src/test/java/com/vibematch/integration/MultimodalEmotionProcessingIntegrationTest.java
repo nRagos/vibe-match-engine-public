@@ -6,6 +6,7 @@ import com.vibematch.service.hume.EmotionProcessingService;
 import com.vibematch.service.hume.HumeEmotionExtractionService;
 import com.vibematch.service.hume.MultimodalEmotionProcessingService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -41,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @SpringBootTest(properties = "gemini.api-key=test-gemini-key")
 @ActiveProfiles("integration")
+@EnabledIfEnvironmentVariable(named = "RUN_HUME_INTEGRATION_TESTS", matches = "(?i)true")
 class MultimodalEmotionProcessingIntegrationTest {
 
     @Autowired

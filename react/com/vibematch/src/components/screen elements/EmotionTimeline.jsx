@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { clampPercent, formatPercent } from "../../utils/formatters";
-import { EMOTION_COLOURS, EMOTION_KEYS } from "./EmotionHeatmap";
+import { EMOTION_COLOURS, EMOTION_KEYS } from "./emotionHeatmapConfig";
 
 // chart box - fixed viewBox, the svg scales itself to fit the card.
 // extra room on the left and bottom for the axis titles
@@ -38,11 +38,10 @@ export default function EmotionTimeline({ heatmap, window: postWindow }) {
     }
 
     // only draw the slice the pager is pointing at (all of them if no window given).
-    // reversed on purpose: newest post sits on the LEFT, history trails off right.
-    // the [...spread] matters - .reverse() flips in place and we don't own that array
+    // oldest post on the left, story reads left to right like a book
     const allSegments = heatmap.segments ?? [];
     const windowStart = postWindow?.start ?? 0;
-    const segments = [...(postWindow ? allSegments.slice(postWindow.start, postWindow.end) : allSegments)].reverse();
+    const segments = postWindow ? allSegments.slice(postWindow.start, postWindow.end) : allSegments;
     if (segments.length < 2) {
         // can't draw a journey through a single point
         return (
@@ -71,8 +70,8 @@ export default function EmotionTimeline({ heatmap, window: postWindow }) {
     const y = (v) => PAD.top + INNER_H * (1 - clampPercent(v) / 100);
     // the x axis speaks in posts, not seconds - numbering is global, so paging
     // back through history still says POST 81, not POST 1 all over again.
-    // leftmost display slot = the newest post in the window, hence the countdown
-    const postLabel = (i) => `POST ${windowStart + segments.length - i}`;
+    // leftmost display slot = the oldest post in the window, so it's a count-up
+    const postLabel = (i) => `POST ${windowStart + i + 1}`;
 
     const axisText = {
         fontFamily: "var(--custom-badge)",
@@ -111,7 +110,7 @@ export default function EmotionTimeline({ heatmap, window: postWindow }) {
 
                     {/* axis titles so nobody has to guess what they're looking at */}
                     <text x={PAD.left + INNER_W / 2} y={H - 8} textAnchor="middle" style={{ ...axisText, letterSpacing: "0.08em" }}>
-                        POSTS (NEWEST → OLDEST)
+                        POSTS (OLDEST → NEWEST)
                     </text>
                     <text
                         transform="rotate(-90)"

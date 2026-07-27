@@ -1,4 +1,4 @@
-import { EMOTION_COLOURS } from "./EmotionHeatmap";
+import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
 
 // menu tile for the home page. used to be a loud coloured block screaming for
 // attention - now it's a calm white card with a lil icon chip, very grown up
@@ -31,7 +31,7 @@ export function GeneralCard({ title, content, icon: Icon }) {
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
-export function CampaignCard({ campaignName, brand, launchDate, onClick, status = "NEW", creatorCount = null, emotionalProfile = {} }) {
+export function CampaignCard({ campaignName, brand = "", launchDate, onClick, status = "NEW", creatorCount = null, emotionalProfile = {}, keywords = [], vibeThreshold = 70 }) {
     // derive the top 2 emotions by score to show as vibe pills.
     // raw lowercase keys kept around for the colour lookup, uppercased only at render
     const topVibes = EMOTION_KEYS
@@ -48,7 +48,19 @@ export function CampaignCard({ campaignName, brand, launchDate, onClick, status 
                 <span className="form-label">{launchDate}</span>
             </div>
             <h2>{campaignName}</h2>
-            <p className="form-label">{brand.toUpperCase()}</p>
+            {/* brand comes back null if a campaign lost its brand row - without the
+                fallback this one line takes the whole campaigns page down with it */}
+            <p className="form-label">{(brand ?? "").toUpperCase()}</p>
+
+            {/* the campaign's keywords - what creators get filtered against */}
+            {keywords.length > 0 && (
+                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
+                    {keywords.map(k => (
+                        <span key={k} className="pill">{k}</span>
+                    ))}
+                </div>
+            )}
+
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "1rem" }}>
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                     {/* each vibe pill wears its own emotion colour now */}
@@ -60,20 +72,17 @@ export function CampaignCard({ campaignName, brand, launchDate, onClick, status 
                 </div>
                 {/* same translate trick as the status pill up top - nudges this block right
                     without dragging the vibe pills next to it along for the ride */}
-                <div style={{ transform: "translateX(8px)" }}>
+                <div style={{ transform: "translateX(8px)", textAlign: "right" }}>
                     {/* stat-value = mono font so the numbers line up card to card.
                         0 is a real answer (no matches yet), so we only fall back to
                         the dash when the count is actually missing */}
                     <span className="stat-value" style={{ fontSize: "1.5rem" }}>{creatorCount ?? "—"}</span>
-                    <p className="form-label">CREATORS</p>
+                    <p className="form-label">CREATORS · ≥{vibeThreshold}%</p>
                 </div>
             </div>
         </div>
     );
 }
-
-// same weights the backend blends the score with (VibeMatchService.java) - keep em matching!
-const SCORE_WEIGHTS = { emotional: 0.60, category: 0.25, platform: 0.15 };
 
 export function CreatorCard({ creator, onClick }) {
     // top 2 emotions by score
@@ -83,22 +92,10 @@ export function CreatorCard({ creator, onClick }) {
         .slice(0, 2)
         .map(([k]) => k.toUpperCase());
 
-    // the alignment bar: each signal's slice is its weighted contribution to the
-    // overall score, so the bar literally shows what the match is made of
+    // the alignment bar: vibe matching is emotional-only, so this one fill
+    // is the whole match score, not a slice of it
     const emo = creator.emotionalAlignmentScore;
-    const cat = creator.categoryOverlapScore;
-    const plat = creator.platformCompatibilityScore;
-    const hasSignals = emo != null && cat != null && plat != null;
-    let segments = [];
-    if (hasSignals) {
-        const contributions = [
-            { colour: "var(--secondary-container)", value: emo * SCORE_WEIGHTS.emotional },
-            { colour: "var(--secondary)", value: cat * SCORE_WEIGHTS.category },
-            { colour: "var(--primary)", value: plat * SCORE_WEIGHTS.platform },
-        ];
-        const total = contributions.reduce((sum, c) => sum + c.value, 0) || 1;
-        segments = contributions.map(c => ({ ...c, width: (c.value / total) * 100 }));
-    }
+    const hasSignal = emo != null;
 
     return (
         <div className="campaign-card" onClick={onClick}>
@@ -118,18 +115,14 @@ export function CreatorCard({ creator, onClick }) {
                 </p>
             ))}
 
-            {/* alignment bar - the three signals stacked into one stripe */}
-            {hasSignals && (
+            {/* alignment bar - fills to the emotional alignment score */}
+            {hasSignal && (
                 <>
                     <div className="align-bar">
-                        {segments.map(s => (
-                            <div key={s.colour} className="align-bar-seg" style={{ width: `${s.width}%`, backgroundColor: s.colour }} />
-                        ))}
+                        <div className="align-bar-seg" style={{ width: `${emo}%`, backgroundColor: "var(--secondary-container)" }} />
                     </div>
                     <div className="align-bar-labels">
-                        <span>EMO {Math.round(emo)}</span>
-                        <span>CAT {Math.round(cat)}</span>
-                        <span>PLAT {Math.round(plat)}</span>
+                        <span>EMOTIONAL ALIGNMENT {Math.round(emo)}</span>
                     </div>
                 </>
             )}
