@@ -8,6 +8,7 @@ import { exportAsTxt, exportAsCsv, exportAsXlsx, exportAsPdf } from "../utils/ex
 import { useState, useEffect, useRef } from "react";
 import LoadingPage from "./LoadingPage";
 import { fetchCreatorsForCampaign, filterCreatorsForCampaign, runMatchingForCampaign } from "../controllers/campaignController";
+import HowScoreIsCalculatedModal from "../components/HowScoreIsCalculatedModal";
 
 // the two filter chips the backend lets us toggle. platform presence is always
 // checked and deliberately isn't in here - you can't turn it off
@@ -35,6 +36,7 @@ export default function CreatorShortlistPage() {
     const [candidateCount, setCandidateCount] = useState(null);
     const [filtering, setFiltering] = useState(false);
     const [matching, setMatching] = useState(false);
+    const [scoreModalOpen, setScoreModalOpen] = useState(false);
     const loading = Boolean(campaign?.id) && loadedCampaignId !== campaign.id;
 
     // bumped every time a filter goes out, so a slow older response can't
@@ -254,50 +256,61 @@ export default function CreatorShortlistPage() {
                 </div>
             </Container>
 
-            {/* how-the-score-works explainer, straight from the design mockup.
-                weights live in the backend's VibeMatchService - update both if they change */}
+            {/* how-the-score-works overview. two steps: filter, then score.
+                full explanation lives in HowScoreIsCalculatedModal, opened by the header link.
+                if the scoring formula changes, update the modal too (VibeMatchService owns the truth) */}
             <div style={{ marginTop: "1.5rem" }}>
                 <Container>
-                    <p className="form-label">HOW THE VIBEMATCH SCORE IS CALCULATED</p>
-                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
-                        three signals, weighted and blended into one score for every creator
-                    </p>
-                    <div className="signal-grid">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1rem" }}>
+                        <div>
+                            <p className="form-label">HOW THE VIBEMATCH SCORE IS CALCULATED</p>
+                            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
+                                two steps: creators are filtered, then scored on emotional alignment.
+                            </p>
+                        </div>
+                        <button
+                            onClick={() => setScoreModalOpen(true)}
+                            style={{
+                                fontFamily: "var(--custom-badge)",
+                                fontSize: "12px",
+                                background: "transparent",
+                                color: "var(--text-h)",
+                                border: "0.5px solid var(--border)",
+                                borderRadius: "6px",
+                                padding: "6px 12px",
+                                cursor: "pointer",
+                                whiteSpace: "nowrap",
+                            }}
+                        >
+                            See how it all works ↗
+                        </button>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
                         <div className="signal-card">
                             <div className="signal-card-top">
-                                <span className="signal-weight">60%</span>
-                                <span className="signal-dot" style={{ backgroundColor: "var(--secondary-container)" }} />
+                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", fontWeight: 500 }}>STEP 1</span>
+                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Pre-processing</span>
                             </div>
-                            <p className="signal-title">Emotional alignment (cosine similarity)</p>
+                            <p className="signal-title">Who gets considered</p>
                             <p className="signal-body">
-                                Cosine similarity between the creator's aggregate emotion vector
-                                and the campaign's target emotional profile.
+                                Creators are narrowed to a candidate set before scoring runs. To qualify, a creator must be present on at least one of the campaign's required platforms. Optional filters, such as follower range and content category, narrow the pool further.
                             </p>
                         </div>
                         <div className="signal-card">
                             <div className="signal-card-top">
-                                <span className="signal-weight">25%</span>
-                                <span className="signal-dot" style={{ backgroundColor: "var(--secondary)" }} />
+                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", fontWeight: 500 }}>STEP 2</span>
+                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Vibe scoring</span>
                             </div>
-                            <p className="signal-title">Category overlap (Jaccard)</p>
+                            <p className="signal-title">Root mean squared deviation</p>
                             <p className="signal-body">
-                                Set overlap between the creator's content categories and the
-                                campaign's requested categories.
-                            </p>
-                        </div>
-                        <div className="signal-card">
-                            <div className="signal-card-top">
-                                <span className="signal-weight">15%</span>
-                                <span className="signal-dot" style={{ backgroundColor: "var(--primary)" }} />
-                            </div>
-                            <p className="signal-title">Platform compatibility</p>
-                            <p className="signal-body">
-                                Share of the campaign's platform requirements the creator satisfies.
+                                The campaign's target vibe, dialled in by the brand manager, is compared to the creator's measured vibe, extracted from their content by multimodal affective computing models. Both are expressed across 8 Plutchik emotions. RMSD scores per-dimension alignment.
                             </p>
                         </div>
                     </div>
                 </Container>
             </div>
+
+            <HowScoreIsCalculatedModal open={scoreModalOpen} onClose={() => setScoreModalOpen(false)} />
 
             {/* filter step - narrows the creator pool BEFORE anything gets scored.
                 has to run before matching, the backend won't score without it */}
