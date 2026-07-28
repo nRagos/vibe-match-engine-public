@@ -99,7 +99,8 @@ public class GeminiCampaignVibeSuggestionService {
             brief = brief.substring(0, MAX_BRIEF_LENGTH);
         }
 
-        try {
+        try { // deliberately broad catch: any failure is advisory only, so the manager can
+              // set the sliders manually
             Map<String, Object> requestBody = Map.of(
                     "contents", List.of(Map.of("parts", List.of(
                             Map.of("text", prompt()),
@@ -137,6 +138,9 @@ public class GeminiCampaignVibeSuggestionService {
         }
     }
 
+    // The prompt is deliberately long and detailed, so Gemini has enough context to
+    // propose a full twelve-axis profile. The schema is also supplied so the model
+    // knows exactly what to return.
     private String prompt() {
         return """
                 You are helping a brand manager set up a VibeMatch campaign.

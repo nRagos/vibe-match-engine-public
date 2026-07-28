@@ -96,8 +96,8 @@ But they cant be within a 20 point range- its the same as having no preference? 
             <h1>Dial in the feeling.</h1>
 
             <Container>
-                                {/* plain-language shortcut: describe the campaign, let the model place the
-                    sliders, then adjust. entirely optional - the sliders below work as before */}
+                {/* Need to somehow word this that the user knows that they can
+                both describe the vibe and adjust the sliders */}
                 <div style={{ marginBottom: "1.5rem" }}>
                     <p className="form-label">DESCRIBE THE VIBE — WE'LL PLACE THE SLIDERS FOR YOU</p>
                     <textarea
@@ -112,7 +112,7 @@ But they cant be within a 20 point range- its the same as having no preference? 
                         </button>
                         {summary && (
                             <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)" }}>
-                                {summary} — adjust anything below.
+                                {summary} — adjust anything below. {/* Need to somehow make it more obvious that they can still adjust*/}
                             </span>
                         )}
                     </div>
