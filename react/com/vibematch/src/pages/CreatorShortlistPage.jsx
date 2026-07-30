@@ -261,23 +261,24 @@ export default function CreatorShortlistPage() {
                 if the scoring formula changes, update the modal too (VibeMatchService owns the truth) */}
             <div style={{ marginTop: "1.5rem" }}>
                 <Container>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1rem" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1.5rem" }}>
                         <div>
                             <p className="form-label">HOW THE VIBEMATCH SCORE IS CALCULATED</p>
-                            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
-                                two steps: creators are filtered, then scored on emotional alignment.
+                            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "14px", color: "var(--text-h)", margin: 0, lineHeight: 1.5 }}>
+                                Two steps: creators are filtered, then scored on emotional alignment.
                             </p>
                         </div>
                         <button
                             onClick={() => setScoreModalOpen(true)}
                             style={{
                                 fontFamily: "var(--custom-badge)",
-                                fontSize: "12px",
+                                fontSize: "13px",
+                                fontWeight: 500,
                                 background: "transparent",
                                 color: "var(--text-h)",
                                 border: "0.5px solid var(--border)",
                                 borderRadius: "6px",
-                                padding: "6px 12px",
+                                padding: "8px 14px",
                                 cursor: "pointer",
                                 whiteSpace: "nowrap",
                             }}
@@ -286,24 +287,122 @@ export default function CreatorShortlistPage() {
                         </button>
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
-                        <div className="signal-card">
-                            <div className="signal-card-top">
-                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", fontWeight: 500 }}>STEP 1</span>
-                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Pre-processing</span>
+                        <div style={{
+                            background: "var(--surface-container-low)",
+                            border: "0.5px solid var(--border)",
+                            borderRadius: "12px",
+                            padding: "24px 26px",
+                        }}>
+                            <div style={{ display: "flex", alignItems: "baseline", gap: "14px", marginBottom: "16px" }}>
+                                <div style={{
+                                    fontFamily: "'SF Mono', 'Consolas', 'Roboto Mono', monospace",
+                                    fontSize: "28px",
+                                    fontWeight: 500,
+                                    color: "var(--text)",
+                                    opacity: 0.55,
+                                    lineHeight: 1,
+                                    letterSpacing: "-0.02em",
+                                }}>
+                                    01
+                                </div>
+                                <div style={{ height: "1px", background: "var(--border)", flexGrow: 1, marginBottom: "4px" }} />
+                                <p style={{
+                                    fontFamily: "var(--custom-badge)",
+                                    fontSize: "11px",
+                                    letterSpacing: "0.1em",
+                                    textTransform: "uppercase",
+                                    color: "var(--text)",
+                                    fontWeight: 500,
+                                    margin: 0,
+                                }}>
+                                    Pre-processing
+                                </p>
                             </div>
-                            <p className="signal-title">Who gets considered</p>
-                            <p className="signal-body">
-                                Creators are narrowed to a candidate set before scoring runs. To qualify, a creator must be present on at least one of the campaign's required platforms. Optional filters, such as follower range and content category, narrow the pool further.
+                            <h4 style={{
+                                fontFamily: "var(--custom-heading)",
+                                fontSize: "20px",
+                                fontWeight: 500,
+                                color: "var(--text-h)",
+                                margin: "0 0 12px",
+                                lineHeight: 1.3,
+                                letterSpacing: "-0.01em",
+                            }}>
+                                Who gets considered
+                            </h4>
+                            <p style={{
+                                fontFamily: "var(--custom-badge)",
+                                fontSize: "14px",
+                                color: "var(--text)",
+                                lineHeight: 1.65,
+                                margin: 0,
+                            }}>
+                                Creators are narrowed to a candidate set before scoring runs. To qualify, a creator must be present on at least one of the campaign's required platforms. Optional filters (follower range, content category) narrow the pool further.
                             </p>
                         </div>
-                        <div className="signal-card">
-                            <div className="signal-card-top">
-                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", fontWeight: 500 }}>STEP 2</span>
-                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Vibe scoring</span>
+
+                        <div style={{
+                            background: "var(--surface-container-low)",
+                            border: "0.5px solid var(--border)",
+                            borderRadius: "12px",
+                            padding: "24px 26px",
+                        }}>
+                            <div style={{ display: "flex", alignItems: "baseline", gap: "14px", marginBottom: "16px" }}>
+                                <div style={{
+                                    fontFamily: "'SF Mono', 'Consolas', 'Roboto Mono', monospace",
+                                    fontSize: "28px",
+                                    fontWeight: 500,
+                                    color: "var(--text)",
+                                    opacity: 0.55,
+                                    lineHeight: 1,
+                                    letterSpacing: "-0.02em",
+                                }}>
+                                    02
+                                </div>
+                                <div style={{ height: "1px", background: "var(--border)", flexGrow: 1, marginBottom: "4px" }} />
+                                <p style={{
+                                    fontFamily: "var(--custom-badge)",
+                                    fontSize: "11px",
+                                    letterSpacing: "0.1em",
+                                    textTransform: "uppercase",
+                                    color: "var(--text)",
+                                    fontWeight: 500,
+                                    margin: 0,
+                                }}>
+                                    Vibe scoring
+                                </p>
                             </div>
-                            <p className="signal-title">Root mean squared deviation</p>
-                            <p className="signal-body">
-                                The campaign's target vibe, dialled in by the brand manager, is compared to the creator's measured vibe, extracted from their content by multimodal affective computing models. Both are expressed across 8 Plutchik emotions. RMSD scores per-dimension alignment.
+                            <div style={{ margin: "0 0 12px" }}>
+                                <h4 style={{
+                                    fontFamily: "var(--custom-heading)",
+                                    fontSize: "20px",
+                                    fontWeight: 500,
+                                    color: "var(--text-h)",
+                                    margin: 0,
+                                    lineHeight: 1.3,
+                                    letterSpacing: "-0.01em",
+                                }}>
+                                    RMSD
+                                </h4>
+                                <p style={{
+                                    fontFamily: "var(--custom-badge)",
+                                    fontSize: "13px",
+                                    color: "var(--text)",
+                                    opacity: 0.75,
+                                    margin: "2px 0 0",
+                                    fontStyle: "italic",
+                                    letterSpacing: "0.01em",
+                                }}>
+                                    Root Mean Squared Deviation
+                                </p>
+                            </div>
+                            <p style={{
+                                fontFamily: "var(--custom-badge)",
+                                fontSize: "14px",
+                                color: "var(--text)",
+                                lineHeight: 1.65,
+                                margin: 0,
+                            }}>
+                                The campaign's target vibe, dialled in by the brand, is compared to the creator's measured vibe, extracted by multimodal affective computing models. Both are expressed across 8 Plutchik emotions. RMSD scores per-dimension alignment.
                             </p>
                         </div>
                     </div>
@@ -318,7 +417,7 @@ export default function CreatorShortlistPage() {
                 <Container>
                     <p className="form-label">WHO GETS CONSIDERED</p>
                     <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
-                        these chips shape a matching run - they don't filter the list below.
+                        These chips shape a matching run - they don't filter the list below.
                         being on one of the campaign's channels is always required.
                     </p>
 

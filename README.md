@@ -9,7 +9,7 @@ Use these steps if someone sent you the whole project as a `.zip` file instead o
 
 Install these first:
 
-- **Java JDK 21 or newer:** https://adoptium.net
+- **Java JDK 25 or newer:** https://adoptium.net
 - **Node.js LTS:** https://nodejs.org
 - **Docker Desktop:** https://www.docker.com/products/docker-desktop
 - **Git Bash or another terminal:** optional, but useful on Windows
@@ -287,7 +287,7 @@ Follow these steps after cloning the repository to get your local environment ru
 Verify the following tools are installed by running each command in your terminal. Each should return a version number.
 
 ```bash
-java -version   # requires Java 21+
+java -version   # requires Java 25+
 mvn -version
 git -version
 docker -version
@@ -295,7 +295,7 @@ docker -version
 
 If any are missing, install from:
 
-- **JDK 21:** https://adoptium.net
+- **JDK 25:** https://adoptium.net
 - **Maven:** https://maven.apache.org
 - **Docker Desktop:** https://docker.com
 
