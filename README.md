@@ -28,6 +28,8 @@ npm -v
 docker -v
 ```
 
+> Note: this repository is expected to be used with Java 25. VS Code is already configured to use the Java 25 JDK for the workspace, and new integrated terminals should pick it up automatically.
+
 ### 2. Unzip and Open the Project
 
 Unzip the project somewhere easy to find, then open a terminal in the unzipped project folder.
