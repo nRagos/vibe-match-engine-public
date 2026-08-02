@@ -1,5 +1,5 @@
 import { ExitButton } from "../components/screen elements/Exit";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import Container from "../components/screen elements/Container";
 import { CreatorCard } from "../components/screen elements/Card";
 import PillButton from "../components/screen elements/PillButton";
@@ -8,7 +8,6 @@ import { exportAsTxt, exportAsCsv, exportAsXlsx, exportAsPdf } from "../utils/ex
 import { useState, useEffect, useRef } from "react";
 import LoadingPage from "./LoadingPage";
 import { fetchCreatorsForCampaign, filterCreatorsForCampaign, runMatchingForCampaign } from "../controllers/campaignController";
-import HowScoreIsCalculatedModal from "../components/HowScoreIsCalculatedModal";
 
 // the two filter chips the backend lets us toggle. platform presence is always
 // checked and deliberately isn't in here - you can't turn it off
@@ -36,7 +35,6 @@ export default function CreatorShortlistPage() {
     const [candidateCount, setCandidateCount] = useState(null);
     const [filtering, setFiltering] = useState(false);
     const [matching, setMatching] = useState(false);
-    const [scoreModalOpen, setScoreModalOpen] = useState(false);
     const loading = Boolean(campaign?.id) && loadedCampaignId !== campaign.id;
 
     // bumped every time a filter goes out, so a slow older response can't
@@ -210,7 +208,11 @@ export default function CreatorShortlistPage() {
         
         <div style={{ position: "relative", padding: "2rem" }}>
             <ExitButton />
-            <h1>Creator Shortlist</h1>
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap" }}>
+                <h1>Creator Shortlist</h1>
+                {/* the full explainer lives on the home roadmap now, this just points at it */}
+                <Link to="/" className="btn-secondary">HOW DOES MATCHING WORK? →</Link>
+            </div>
 
             {/* campaign info card- text on the left, pie  on right
                  */}
@@ -256,160 +258,10 @@ export default function CreatorShortlistPage() {
                 </div>
             </Container>
 
-            {/* how-the-score-works overview. two steps: filter, then score.
-                full explanation lives in HowScoreIsCalculatedModal, opened by the header link.
-                if the scoring formula changes, update the modal too (VibeMatchService owns the truth) */}
-            <div style={{ marginTop: "1.5rem" }}>
-                <Container>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1.5rem" }}>
-                        <div>
-                            <p className="form-label">HOW THE VIBEMATCH SCORE IS CALCULATED</p>
-                            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "14px", color: "var(--text-h)", margin: 0, lineHeight: 1.5 }}>
-                                Two steps: creators are filtered, then scored on emotional alignment.
-                            </p>
-                        </div>
-                        <button
-                            onClick={() => setScoreModalOpen(true)}
-                            style={{
-                                fontFamily: "var(--custom-badge)",
-                                fontSize: "13px",
-                                fontWeight: 500,
-                                background: "transparent",
-                                color: "var(--text-h)",
-                                border: "0.5px solid var(--border)",
-                                borderRadius: "6px",
-                                padding: "8px 14px",
-                                cursor: "pointer",
-                                whiteSpace: "nowrap",
-                            }}
-                        >
-                            See how it all works ↗
-                        </button>
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
-                        <div style={{
-                            background: "var(--surface-container-low)",
-                            border: "0.5px solid var(--border)",
-                            borderRadius: "12px",
-                            padding: "24px 26px",
-                        }}>
-                            <div style={{ display: "flex", alignItems: "baseline", gap: "14px", marginBottom: "16px" }}>
-                                <div style={{
-                                    fontFamily: "'SF Mono', 'Consolas', 'Roboto Mono', monospace",
-                                    fontSize: "28px",
-                                    fontWeight: 500,
-                                    color: "var(--text)",
-                                    opacity: 0.55,
-                                    lineHeight: 1,
-                                    letterSpacing: "-0.02em",
-                                }}>
-                                    01
-                                </div>
-                                <div style={{ height: "1px", background: "var(--border)", flexGrow: 1, marginBottom: "4px" }} />
-                                <p style={{
-                                    fontFamily: "var(--custom-badge)",
-                                    fontSize: "11px",
-                                    letterSpacing: "0.1em",
-                                    textTransform: "uppercase",
-                                    color: "var(--text)",
-                                    fontWeight: 500,
-                                    margin: 0,
-                                }}>
-                                    Pre-processing
-                                </p>
-                            </div>
-                            <h4 style={{
-                                fontFamily: "var(--custom-heading)",
-                                fontSize: "20px",
-                                fontWeight: 500,
-                                color: "var(--text-h)",
-                                margin: "0 0 12px",
-                                lineHeight: 1.3,
-                                letterSpacing: "-0.01em",
-                            }}>
-                                Who gets considered
-                            </h4>
-                            <p style={{
-                                fontFamily: "var(--custom-badge)",
-                                fontSize: "14px",
-                                color: "var(--text)",
-                                lineHeight: 1.65,
-                                margin: 0,
-                            }}>
-                                Creators are narrowed to a candidate set before scoring runs. To qualify, a creator must be present on at least one of the campaign's required platforms. Optional filters (follower range, content category) narrow the pool further.
-                            </p>
-                        </div>
-
-                        <div style={{
-                            background: "var(--surface-container-low)",
-                            border: "0.5px solid var(--border)",
-                            borderRadius: "12px",
-                            padding: "24px 26px",
-                        }}>
-                            <div style={{ display: "flex", alignItems: "baseline", gap: "14px", marginBottom: "16px" }}>
-                                <div style={{
-                                    fontFamily: "'SF Mono', 'Consolas', 'Roboto Mono', monospace",
-                                    fontSize: "28px",
-                                    fontWeight: 500,
-                                    color: "var(--text)",
-                                    opacity: 0.55,
-                                    lineHeight: 1,
-                                    letterSpacing: "-0.02em",
-                                }}>
-                                    02
-                                </div>
-                                <div style={{ height: "1px", background: "var(--border)", flexGrow: 1, marginBottom: "4px" }} />
-                                <p style={{
-                                    fontFamily: "var(--custom-badge)",
-                                    fontSize: "11px",
-                                    letterSpacing: "0.1em",
-                                    textTransform: "uppercase",
-                                    color: "var(--text)",
-                                    fontWeight: 500,
-                                    margin: 0,
-                                }}>
-                                    Vibe scoring
-                                </p>
-                            </div>
-                            <div style={{ margin: "0 0 12px" }}>
-                                <h4 style={{
-                                    fontFamily: "var(--custom-heading)",
-                                    fontSize: "20px",
-                                    fontWeight: 500,
-                                    color: "var(--text-h)",
-                                    margin: 0,
-                                    lineHeight: 1.3,
-                                    letterSpacing: "-0.01em",
-                                }}>
-                                    RMSD
-                                </h4>
-                                <p style={{
-                                    fontFamily: "var(--custom-badge)",
-                                    fontSize: "13px",
-                                    color: "var(--text)",
-                                    opacity: 0.75,
-                                    margin: "2px 0 0",
-                                    fontStyle: "italic",
-                                    letterSpacing: "0.01em",
-                                }}>
-                                    Root Mean Squared Deviation
-                                </p>
-                            </div>
-                            <p style={{
-                                fontFamily: "var(--custom-badge)",
-                                fontSize: "14px",
-                                color: "var(--text)",
-                                lineHeight: 1.65,
-                                margin: 0,
-                            }}>
-                                The campaign's target vibe, dialled in by the brand, is compared to the creator's measured vibe, extracted by multimodal affective computing models. Both are expressed across 8 Plutchik emotions. RMSD scores per-dimension alignment.
-                            </p>
-                        </div>
-                    </div>
-                </Container>
-            </div>
-
-            <HowScoreIsCalculatedModal open={scoreModalOpen} onClose={() => setScoreModalOpen(false)} />
+            {/* the how-it-works explainer moved to the home page roadmap (step 4) - it makes
+                more sense to meet it before you're staring at scores than after. the actual
+                content wasn't binned, it lives in MatchExplainer.jsx + HowScoreIsCalculatedModal
+                now. left a link up by the heading so nobody lands here stranded */}
 
             {/* filter step - narrows the creator pool BEFORE anything gets scored.
                 has to run before matching, the backend won't score without it */}

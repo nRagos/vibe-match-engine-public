@@ -151,13 +151,13 @@ a {
   color: inherit;
 }
 
-/* ===== the app shell - sidebar on the left, skinny bar up top ===== */
+/* ===== the app shell - nav bar across the top, page underneath ===== */
 
-/* main content scoots right past the sidebar and down past the topbar */
+/* main content used to scoot right past the 256px sidebar. sidebar's gone, so now
+   it just needs to clear the 64px top bar */
 .app-main {
-    margin-left: 256px;
-    /* used to be 88px up top to clear the topbar - it's benched now, so less padding needed */
-    padding: 48px 40px;
+    margin-left: 0;
+    padding: 112px 40px 48px;   /* 64px bar + 48px breathing room */
     text-align: left;
 }
 
@@ -168,6 +168,92 @@ a {
     margin-left: auto;
     margin-right: auto;
 }
+
+/* ===== the top nav - logo, links, and a gear ===== */
+
+.topnav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 0 24px;
+    background-color: rgba(248, 249, 255, 0.85);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    z-index: 40;
+}
+
+.topnav-brand { display: flex; align-items: center; gap: 12px; }
+
+/* the little black square with the V in it */
+.topnav-logo {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    background-color: var(--primary);
+    color: var(--on-primary);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--custom-heading);
+    font-weight: 800;
+    font-size: 18px;
+    flex-shrink: 0;
+}
+
+.topnav-name {
+    font-family: var(--custom-heading);
+    font-weight: 700;
+    font-size: 18px;
+    color: var(--text-h);
+    line-height: 1.1;
+}
+
+.topnav-tagline {
+    font-family: var(--custom-badge);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text);
+}
+
+.topnav-links { display: flex; align-items: center; gap: 0.25rem; }
+
+/* one per page link */
+.topnav-link {
+    display: flex; align-items: center; gap: 8px;
+    padding: 0.5rem 0.9rem;
+    border-radius: var(--radius);
+    /* invisible border so the active one doesn't nudge its neighbours up */
+    border-bottom: 3px solid transparent;
+    color: var(--text);
+    font-family: var(--custom-body);
+    font-weight: 500;
+    font-size: 14px;
+    transition: background-color 0.15s ease;
+}
+
+.topnav-link:hover { background-color: var(--surface-container-high); }
+
+/* the page you're currently on gets bold + a black underline */
+.topnav-link-active {
+    color: var(--text-h);
+    font-weight: 700;
+    border-bottom: 3px solid var(--primary);
+}
+
+/* eats the leftover space so the gear ends up pinned right */
+.topnav-spacer { flex: 1; }
+
+/* tight screens: the tagline and link labels go, icons carry the load */
+@media (max-width: 860px) {
+    .topnav-tagline { display: none; }
+    .topnav-link-label { display: none; }
+    .topnav { gap: 0.75rem; }
+}
+
+/* ===== everything .sidebar* below is BENCHED - the rail moved up top (see .topnav).
+   left in place because Sidebar.jsx still references these, so un-benching the
+   component is just a matter of un-benching this block too ===== */
 
 /* the big left rail. fixed so it stays put while you scroll */
 .sidebar {
@@ -401,12 +487,51 @@ a {
     cursor: not-allowed;
 }
 
+/* the red line under a field that's unhappy, plus the summary version at the
+   bottom of a form. turns out .error-text was being used everywhere without
+   ever being styled, so these messages were just... quietly beige */
+.error-text {
+    font-family: var(--custom-body);
+    font-size: 14px;
+    color: var(--error);
+    margin-top: 0.5rem;
+}
+
+/* the small one that sits right under the input that caused it */
+.field-error {
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    color: var(--error);
+    margin-top: 0.35rem;
+}
+
+/* softer than an error - "heads up" rather than "no" */
+.field-warning {
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    color: #92400e;
+    background: var(--warning-container);
+    border: 1px solid #fcd34d;
+    border-radius: var(--radius);
+    padding: 0.5rem 0.75rem;
+    margin-top: 0.5rem;
+}
+
+/* red border so you can spot the broken field without reading anything */
+.form-input--invalid {
+    border-color: var(--error);
+}
+
+.form-input--invalid:focus {
+    border-color: var(--error);
+    box-shadow: 0 0 0 1px var(--error);
+}
+
 .btn-primary:focus-visible,
 .btn-secondary:focus-visible,
 .pill:focus-visible,
 .pill-active:focus-visible,
-.sidebar-link:focus-visible,
-.sidebar-cta:focus-visible {
+.topnav-link:focus-visible {
     outline: 3px solid var(--secondary-container);
     outline-offset: 2px;
 }
@@ -682,6 +807,28 @@ a {
     box-shadow: var(--shadow-float);
 }
 
+/* the coloured quick-action cards. hovering greys them out instead of lighting them
+   up - the colour is there to help you find the card, not to shout while you're on it */
+.campaign-card--accent {
+    background-color: var(--card-accent);
+    border-color: var(--card-accent);
+    --chip-bg: rgba(255, 255, 255, 0.2);
+    transition: filter 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.campaign-card--accent h2,
+.campaign-card--accent p {
+    color: var(--card-ink);
+}
+
+/* grayscale(1) desaturates whatever colour the card happens to be, so this one rule
+   covers all three without hardcoding a grey per card */
+.campaign-card--accent:hover {
+    filter: grayscale(1) brightness(0.95);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-float);
+}
+
 .page-header,
 .analyse-creator-header {
     max-width: 720px;
@@ -792,6 +939,161 @@ a {
 
 .home-actions {
     margin-top: 2.5rem;
+}
+
+/* ===== the home page roadmap - four nodes on a line, click one for the story ===== */
+
+.roadmap {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 2rem;
+    position: relative;
+}
+
+/* the line running behind the nodes, same trick as .stepper::before */
+.roadmap::before {
+    content: "";
+    position: absolute;
+    top: 30px;
+    left: 12%;
+    right: 12%;
+    height: 2px;
+    background-color: var(--surface-container-high);
+    z-index: 0;
+}
+
+.roadmap-step {
+    /* it's a real button so it needs de-buttoning */
+    background: transparent;
+    border: none;
+    padding: 0.5rem;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    position: relative;
+    z-index: 1;
+    border-radius: var(--radius);
+    transition: background-color 0.15s ease;
+}
+
+.roadmap-step:hover { background-color: var(--surface-container-low); }
+.roadmap-step:focus-visible { outline: 3px solid var(--secondary-container); outline-offset: 2px; }
+
+.roadmap-node {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    background-color: var(--container-bg);
+    border: 1px solid var(--border);
+    color: var(--text-h);
+    font-family: var(--custom-badge);
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: var(--shadow-card);
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.roadmap-step:hover .roadmap-node {
+    background-color: var(--primary);
+    color: var(--on-primary);
+    border-color: var(--primary);
+}
+
+.roadmap-label {
+    font-family: var(--custom-heading);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-h);
+    text-align: center;
+    line-height: 1.25;
+}
+
+.roadmap-hint {
+    font-family: var(--custom-badge);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text);
+    opacity: 0.7;
+}
+
+/* narrow screens: stack it vertically and bin the connector line */
+@media (max-width: 720px) {
+    .roadmap { grid-template-columns: 1fr; }
+    .roadmap::before { display: none; }
+    .roadmap-step { flex-direction: row; justify-content: flex-start; gap: 0.75rem; }
+    .roadmap-label { text-align: left; }
+}
+
+/* ===== settings drawer - slides in from the right ===== */
+
+.settings-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 900;
+}
+
+.settings-drawer {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: min(360px, 90vw);
+    background: var(--container-bg);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--shadow-float);
+    z-index: 950;   /* under Modal's 1000 so the theme popup lands on top of the drawer */
+    display: flex;
+    flex-direction: column;
+    padding: 1.5rem;
+    gap: 1rem;
+    animation: drawer-in 0.2s ease;
+}
+
+@keyframes drawer-in {
+    from { transform: translateX(100%); }
+    to   { transform: translateX(0); }
+}
+
+/* if you've asked your machine to calm down on motion, the drawer just appears.
+   also means the panel can never get stranded off-screen if the animation
+   doesn't run for some reason - it only ever slides as a bonus */
+@media (prefers-reduced-motion: reduce) {
+    .settings-drawer { animation: none; }
+}
+
+.settings-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border);
+}
+
+/* one card per theme in the picker */
+.theme-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0.75rem;
+}
+
+.theme-card {
+    text-align: left;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--container-bg);
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.theme-card:hover { border-color: var(--text-h); }
+
+.theme-card--selected {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
 }
 
 /* ===== wizard stepper - the little 1 -> 2 breadcrumbs ===== */

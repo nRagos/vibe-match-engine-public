@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import Modal from "./screen elements/Modal";
 
 // the two profiles compared by RMSD get one colour each, kept consistent everywhere
 // they appear (bars, legend dots, formula letters). t is warm because it's brand-crafted,
@@ -17,100 +17,18 @@ const VIBE_ACCENT = "#be185d";
 const T_HEIGHTS = [70, 55, 40, 25, 15, 30, 45, 60];
 const C_HEIGHTS = [60, 35, 65, 20, 25, 40, 30, 55];
 
+// the overlay/escape-key/close-button plumbing lives in Modal now - this file just
+// brings the content. same modal as before, minus 80 lines of shell
 export default function HowScoreIsCalculatedModal({ open, onClose }) {
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="score-modal-title"
-      onClick={onClose}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.5)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "20px",
-        zIndex: 1000,
-      }}
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="How the vibe match score is calculated"
+      subtitle="A quick tour of the pipeline behind every score."
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: "var(--surface-container-low)",
-          borderRadius: "14px",
-          width: "100%",
-          maxWidth: "744px",
-          border: "0.5px solid var(--border)",
-        }}
-      >
-        {/* header */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            padding: "22px 26px 20px",
-            borderBottom: "0.5px solid var(--border)",
-          }}
-        >
-          <div>
-            <h3
-              id="score-modal-title"
-              style={{
-                fontFamily: "var(--custom-heading)",
-                fontSize: "20px",
-                fontWeight: 500,
-                margin: "0 0 4px",
-                color: "var(--text-h)",
-                letterSpacing: "-0.01em",
-              }}
-            >
-              How the vibe match score is calculated
-            </h3>
-            <p
-              style={{
-                fontFamily: "var(--custom-badge)",
-                fontSize: "14px",
-                color: "var(--text)",
-                margin: 0,
-                lineHeight: 1.5,
-              }}
-            >
-              A quick tour of the pipeline behind every score.
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            style={{
-              background: "transparent",
-              border: "none",
-              padding: "4px",
-              cursor: "pointer",
-              color: "var(--text)",
-              fontSize: "22px",
-              lineHeight: 1,
-            }}
-          >
-            ×
-          </button>
-        </div>
-
-        {/* body */}
-        <div style={{ padding: "20px 26px 22px" }}>
+      {/* body */}
+      <div>
           {/* step 1: filtering */}
           <div style={{ marginBottom: "18px" }}>
             <div
@@ -554,8 +472,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
               .
             </p>
           </div>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }

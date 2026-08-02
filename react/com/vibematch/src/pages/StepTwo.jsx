@@ -2,6 +2,7 @@ import { useState } from "react";
 import Container from "../components/screen elements/Container";
 import Slider from "../components/screen elements/Slider";
 import { suggestVibeWeights } from "../controllers/campaignController";
+import { validateStepTwo } from "../utils/validators";
 
 // each slider represents a vibe axis from 0 (none) to 100 (max)
 const SLIDERS = [
@@ -63,25 +64,21 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     // rapid-fire slider drags can't clobber each other's changes
     function handleSlider(key, value) {
         setFormData(prev => ({ ...prev, [key]: Number(value) }));
+        // drop the red submit error the moment they start fixing it - the softer
+        // amber warning below takes over from here
+        if (error) setError(null);
     }
-/*OKAY here we go some validation
-Need at least 4? sliders above zero
-But they cant be within a 20 point range- its the same as having no preference? or is it????? more thought needed */
-    function validate() {
-        const values = SLIDERS.map(s => formData[s.key]); //gives array of just the values of the sliders
-        const nonZero = values.filter(v => v > 0); //filters out the 0s so we can only see which sliders have been affected
-
-        if (nonZero.length < 4) return "Please set at least 4 vibe axes above zero.";
-
-        const highest = Math.max(...nonZero); //I didnt know Math was a thing holy moly thats nice
-        const lowest = Math.min(...nonZero);
-        if (highest - lowest < 20) return "Your vibe axes are too similar — spread them out more.";
-
-        return null;
-    }
+    // the actual rules moved to validators.js so step one and step two check things
+    // the same way. sliders have no blur to hook, so instead of waiting for the button
+    // we just work out on every render whether the current sliders would pass
+    const liveProblem = validateStepTwo(formData, SLIDERS.map(s => s.key));
+    const hasStartedSliding = SLIDERS.some(s => formData[s.key] > 0);
+    // only nudge once they've actually touched something - a fresh untouched form
+    // going "this is wrong!" immediately is just rude
+    const showLiveWarning = Boolean(liveProblem) && hasStartedSliding && !error;
 
     function handleSubmit() {
-        const err = validate();
+        const err = validateStepTwo(formData, SLIDERS.map(s => s.key));
         if (err) {
             setError(err);
             return;
@@ -155,6 +152,9 @@ But they cant be within a 20 point range- its the same as having no preference? 
                         only creators scoring {formData.vibeThreshold}% or higher get shortlisted
                     </p>
                 </div>
+
+                {/* the gentle version - appears while you're still sliding, doesn't block anything */}
+                {showLiveWarning && <p className="field-warning">{liveProblem}</p>}
 
                 {/* shows validation error if something is wrong */}
                 {error && <p className="error-text">{error}</p>}

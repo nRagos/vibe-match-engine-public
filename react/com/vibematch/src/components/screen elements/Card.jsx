@@ -1,18 +1,25 @@
 import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
 
-// menu tile for the home page. used to be a loud coloured block screaming for
-// attention - now it's a calm white card with a lil icon chip, very grown up
-export function GeneralCard({ title, content, icon: Icon }) {
+// menu tile for the home page. optionally wears a colour now - pass an accent and the
+// whole card takes it on, then greys itself out when you hover, like it's stepping back
+// to let you click it. no accent = the same calm white card it's always been
+export function GeneralCard({ title, content, icon: Icon, accent, ink }) {
+    // the two vars the CSS reads. only set them when there's actually an accent,
+    // otherwise the fallbacks in var() do their job and nothing changes
+    const accentVars = accent
+        ? { "--card-accent": accent, "--card-ink": ink ?? "#ffffff" }
+        : undefined;
+
     return (
-        <div className="campaign-card">
+        <div className={accent ? "campaign-card campaign-card--accent" : "campaign-card"} style={accentVars}>
             {/* only draw the icon chip if the page actually passed us an icon */}
             {Icon && (
                 <div style={{
                     width: "40px",
                     height: "40px",
                     borderRadius: "10px",
-                    backgroundColor: "var(--surface-container)",
-                    color: "var(--text-h)",
+                    backgroundColor: "var(--chip-bg, var(--surface-container))",
+                    color: "var(--card-ink, var(--text-h))",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -22,7 +29,9 @@ export function GeneralCard({ title, content, icon: Icon }) {
                 </div>
             )}
             <h2>{title}</h2>
-            <p style={{ color: "var(--text)", fontSize: "14px" }}>
+            {/* inline styles beat class rules, so the colour has to come through the var
+                here too - otherwise the accent cards keep the grey body text */}
+            <p style={{ color: "var(--card-ink, var(--text))", fontSize: "14px" }}>
                 {content}
             </p>
         </div>
