@@ -1,5 +1,5 @@
 import { ExitButton } from "../components/screen elements/Exit";
-import { useLocation, useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import Container from "../components/screen elements/Container";
 import { CreatorCard } from "../components/screen elements/Card";
 import PillButton from "../components/screen elements/PillButton";
@@ -194,7 +194,8 @@ export default function CreatorShortlistPage() {
         return (
             <div style={{ position: "relative", padding: "2rem" }}>
                 <ExitButton />
-                <h1>Creator Shortlist</h1>
+                {/* same right margin as the real page so the heading can't slide under the x */}
+                <h1 style={{ marginRight: "3.5rem" }}>Creator Shortlist</h1>
                 <p>Select a campaign before viewing its shortlist.</p>
             </div>
         );
@@ -208,11 +209,9 @@ export default function CreatorShortlistPage() {
         
         <div style={{ position: "relative", padding: "2rem" }}>
             <ExitButton />
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap" }}>
-                <h1>Creator Shortlist</h1>
-                {/* the full explainer lives on the home roadmap now, this just points at it */}
-                <Link to="/" className="btn-secondary">HOW DOES MATCHING WORK? →</Link>
-            </div>
+            {/* heading gets a right margin so it can never run under the x button,
+                no matter how long a campaign name makes the page */}
+            <h1 style={{ marginRight: "3.5rem" }}>Creator Shortlist</h1>
 
             {/* campaign info card- text on the left, pie  on right
                  */}
