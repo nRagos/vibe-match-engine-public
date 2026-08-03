@@ -1,4 +1,15 @@
 {
     "java.compile.nullAnalysis.mode": "automatic",
-    "java.configuration.updateBuildConfiguration": "disabled"
+    "java.configuration.updateBuildConfiguration": "disabled",
+    "java.jdt.ls.java.home": "C:\\Users\\Karabo Motsileng\\.jdks\\jdk-25\\jdk-25.0.2",
+    "java.configuration.runtimes": [
+        {
+            "name": "JavaSE-25",
+            "path": "C:\\Users\\Karabo Motsileng\\.jdks\\jdk-25\\jdk-25.0.2"
+        }
+    ],
+    "terminal.integrated.env.windows": {
+        "JAVA_HOME": "C:\\Users\\Karabo Motsileng\\.jdks\\jdk-25\\jdk-25.0.2",
+        "PATH": "C:\\Users\\Karabo Motsileng\\.jdks\\jdk-25\\jdk-25.0.2\\bin;${env:PATH}"
+    }
 }

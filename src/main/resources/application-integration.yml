@@ -10,7 +10,7 @@ spring:
     database-platform: org.hibernate.dialect.H2Dialect
     show-sql: false
   flyway:
-    enabled: true
+    enabled: false
 
 # Hume config is still read from my .env via spring-dotenv
 # No override needed here, as it loads automatically
