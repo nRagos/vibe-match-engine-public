@@ -464,7 +464,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
               >
                 authenticity gap
               </span>{" "}
-              between{" "}
+              between a brand campaign and a creator, using{" "}
               <span style={{ fontWeight: 500 }}>quantitative metrics</span> and{" "}
               <span style={{ fontWeight: 500 }}>
                 qualitative emotional resonance
