@@ -6,6 +6,8 @@ import com.vibematch.dto.gemini.GeminiGenerateContentResponse;
 import com.vibematch.dto.gemini.GeminiVibeSuggestionResponse;
 import com.vibematch.service.exception.EmotionAnalysisException;
 import com.vibematch.service.parser.GeminiGenerateContentResponseParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -33,6 +35,8 @@ import java.util.Objects;
 @Service
 public class GeminiCampaignVibeSuggestionService {
 
+    private static final Logger log = LoggerFactory.getLogger(GeminiCampaignVibeSuggestionService.class);
+
     public static final String PROMPT_VERSION = "campaign-vibe-suggest-v1";
     private static final String GEMINI_API_KEY_HEADER = "x-goog-api-key";
     private static final int MAX_BRIEF_LENGTH = 1000;
@@ -58,10 +62,10 @@ public class GeminiCampaignVibeSuggestionService {
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
             @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-2.5-flash}") String model) {
+            @Value("${gemini.model:gemini-3.5-flash}") String model) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.model = StringUtils.hasText(model) ? model.trim() : "gemini-2.5-flash";
+        this.model = StringUtils.hasText(model) ? model.trim() : "gemini-3.5-flash";
         this.restClient = restClientBuilder
                 .baseUrl("https://generativelanguage.googleapis.com")
                 .build();
@@ -133,6 +137,7 @@ public class GeminiCampaignVibeSuggestionService {
         } catch (EmotionAnalysisException | IllegalArgumentException | IllegalStateException ex) {
             throw ex;
         } catch (Exception ex) {
+            log.error("Gemini call failed for campaign vibe suggestion", ex);
             throw new EmotionAnalysisException(
                     "Gemini failed to suggest vibe weights for the campaign brief.", ex);
         }

@@ -24,7 +24,7 @@ import java.util.stream.Stream;
  */
 public final class GeminiFrameFmotionalAnalysisTestRunner {
 
-    private static final String DEFAULT_MODEL = "gemini-2.5-flash";
+    private static final String DEFAULT_MODEL = "gemini-3.5-flash";
     private static final int DEFAULT_ORIGINAL_FRAME_STEP = 1;
     private static final double DEFAULT_FPS = 30.0;
     private static final int DEFAULT_MAX_FRAMES = 8;
@@ -99,7 +99,7 @@ public final class GeminiFrameFmotionalAnalysisTestRunner {
                   GEMINI_API_KEY in the environment, in .env, or as -Dgemini.api-key=...
 
                 Optional:
-                  -Dgemini.model=gemini-2.5-flash
+                  -Dgemini.model=gemini-3.5-flash
                   -Dgemini.max-frames-per-request=8
 
                 Example:

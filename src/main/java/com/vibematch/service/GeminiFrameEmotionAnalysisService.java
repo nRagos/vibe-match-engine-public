@@ -12,6 +12,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -44,6 +46,8 @@ import com.vibematch.service.support.EmotionScoreNormalizer;
  */
 @Service
 public class GeminiFrameEmotionAnalysisService {
+
+    private static final Logger log = LoggerFactory.getLogger(GeminiFrameEmotionAnalysisService.class);
 
     private static final String FRAME_PROMPT_VERSION = "plutchik-frame-v1";
     private static final String IMAGE_PROMPT_VERSION = "plutchik-image-v1";
@@ -154,7 +158,7 @@ public class GeminiFrameEmotionAnalysisService {
     public GeminiFrameEmotionAnalysisService(
             ObjectMapper objectMapper,
             @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-2.5-flash}") String model,
+            @Value("${gemini.model:gemini-3.5-flash}") String model,
             @Value("${gemini.max-frames-per-request:8}") int maxFramesPerRequest
     ) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
@@ -232,6 +236,7 @@ public class GeminiFrameEmotionAnalysisService {
             );
 
         } catch (Exception ex) {
+            log.error("Gemini call failed for frame folder {} (content {})", folderPath, contentId, ex);
             throw new EmotionAnalysisException("Failed to analyse frame folder: " + folderPath, ex);
         }
     }
@@ -273,6 +278,7 @@ public class GeminiFrameEmotionAnalysisService {
                     response.warnings() == null ? List.of() : response.warnings()
             );
         } catch (Exception ex) {
+            log.error("Gemini call failed for image {} (content {})", imagePath, contentId, ex);
             throw new EmotionAnalysisException("Failed to analyse image: " + imagePath, ex);
         }
     }
