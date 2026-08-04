@@ -60,6 +60,14 @@ public class YoutubeChannelSyncPersistenceService {
         account.setLastSyncedAt(syncedAt);
         youtubeAccountRepository.save(account);
 
+        // yt hands us the channel pic in the snippet and we were binning it.
+        // linking straight to their cdn, not copying it - changes when they change theirs
+        Creator creator = account.getCreator();
+        if (StringUtils.hasText(scan.channel().thumbnailUrl())) {
+            creator.setProfileImageUrl(scan.channel().thumbnailUrl());
+            creatorRepository.save(creator);
+        }
+
         List<String> videoIds = classifiedVideos.stream()
                 .map(classified -> classified.video().videoId())
                 .toList();

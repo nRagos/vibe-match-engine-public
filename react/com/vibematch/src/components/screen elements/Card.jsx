@@ -1,4 +1,5 @@
 import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
+import CreatorAvatar from "./CreatorAvatar";
 
 // menu tile for the home page. optionally wears a colour now - pass an accent and the
 // whole card takes it on, then greys itself out when you hover, like it's stepping back
@@ -115,7 +116,11 @@ export function CreatorCard({ creator, onClick }) {
                 <span className="form-label" style={{ marginBottom: 0 }}>match</span>
             </div>
 
-            <h2>{creator.name}</h2>
+            {/* face to the name */}
+            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                <CreatorAvatar name={creator.name} src={creator.profileImageUrl} size={44} />
+                <h2 style={{ margin: 0 }}>{creator.name}</h2>
+            </div>
 
             {/* platforms with handle and follower count */}
             {creator.platforms.map(p => (

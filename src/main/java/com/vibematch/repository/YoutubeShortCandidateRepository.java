@@ -37,6 +37,18 @@ public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeSh
     @Query("SELECT c FROM YoutubeShortCandidate c WHERE c.id = :id")
     Optional<YoutubeShortCandidate> findDetailedById(@Param("id") UUID id);
 
+    // creator profile page: their analysed shorts, newest first
+    @Query("""
+            SELECT c FROM YoutubeShortCandidate c
+            WHERE c.youtubeAccount.creator.id = :creatorId
+              AND c.analysisState = :state
+            ORDER BY c.publishedAt DESC
+            """)
+    List<YoutubeShortCandidate> findAnalysedByCreatorId(
+            @Param("creatorId") UUID creatorId,
+            @Param("state") YoutubeAnalysisState state,
+            Pageable pageable);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE YoutubeShortCandidate c

@@ -3,8 +3,10 @@ package com.vibematch.controller;
 import com.vibematch.dto.CreatorPickerResponse;
 import com.vibematch.dto.CreatorEmotionHeatmapDTO;
 import com.vibematch.dto.youtube.PagedResponse;
+import com.vibematch.dto.youtube.YoutubeShortCandidateResponse;
 import com.vibematch.service.CreatorEmotionHeatmapService;
 import com.vibematch.service.CreatorQueryService;
+import com.vibematch.service.youtube.YoutubeCandidateQueryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,12 +35,15 @@ public class CreatorController {
 
     private final CreatorQueryService creatorQueryService;
     private final CreatorEmotionHeatmapService heatmapService;
+    private final YoutubeCandidateQueryService candidateQueryService;
 
     public CreatorController(
             CreatorQueryService creatorQueryService,
-            CreatorEmotionHeatmapService heatmapService) {
+            CreatorEmotionHeatmapService heatmapService,
+            YoutubeCandidateQueryService candidateQueryService) {
         this.creatorQueryService = creatorQueryService;
         this.heatmapService = heatmapService;
+        this.candidateQueryService = candidateQueryService;
     }
 
     @GetMapping
@@ -61,6 +66,22 @@ public class CreatorController {
     public CreatorEmotionHeatmapDTO getEmotionHeatmap(@PathVariable String id) {
         UUID creatorId = parseCreatorId(id);
         return heatmapService.buildHeatmap(creatorId);
+    }
+
+    /**
+     * Returns the creator's analysed shorts, newest first, for the profile page's
+     * content grid.
+     *
+     * @param id the creator identifier
+     * @param limit how many to return, capped at 50
+     * @return the creator's analysed content
+     * @throws ResponseStatusException 404 if the creator does not exist
+     */
+    @GetMapping("/{id}/content")
+    public java.util.List<YoutubeShortCandidateResponse> getContent(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "12") int limit) {
+        return candidateQueryService.listForCreator(parseCreatorId(id), limit);
     }
 
     private UUID parseCreatorId(String id) {

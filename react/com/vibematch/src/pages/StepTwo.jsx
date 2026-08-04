@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Container from "../components/screen elements/Container";
 import Slider from "../components/screen elements/Slider";
 import { suggestVibeWeights } from "../controllers/campaignController";
@@ -27,6 +27,8 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     // has to write the campaign out twice - still fully editable here
     const [brief, setBrief] = useState(formData.description ?? "");
     const [suggesting, setSuggesting] = useState(false);
+    // blocks a second create while the first one is still in flight
+    const [submitting, setSubmitting] = useState(false);
     const [summary, setSummary] = useState(null);
     const [suggestError, setSuggestError] = useState(null);
 
@@ -77,15 +79,61 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     // going "this is wrong!" immediately is just rude
     const showLiveWarning = Boolean(liveProblem) && hasStartedSliding && !error;
 
-    function handleSubmit() {
+    async function handleSubmit() {
+        // creating a campaign is a real POST, and enter makes it way easier to fire
+        // twice than a click does. one at a time please
+        if (submitting) return;
+
         const err = validateStepTwo(formData, SLIDERS.map(s => s.key));
         if (err) {
             setError(err);
             return;
         }
         setError(null);
-        onSubmit();
+        setSubmitting(true);
+        try {
+            await onSubmit();
+        } finally {
+            setSubmitting(false);
+        }
     }
+
+    // same keyboard shortcuts as step one, one step along: enter creates the campaign,
+    // escape backs up to step one instead of bailing to home - you've done a whole
+    // page of work by now, escape shouldn't throw it away in one tap. press it again
+    // on step one to actually leave
+    useEffect(() => {
+        function handleKey(e) {
+            // a popup owns the keyboard while it's up
+            if (document.querySelector('[role="dialog"]')) return;
+
+            if (e.key === "Enter") {
+                // enter in the brief textarea = new line
+                if (e.target.tagName === "TEXTAREA") return;
+                // already tabbed onto a button, let the browser press that one
+                if (e.target.closest("button, a")) return;
+                // IME users press enter to pick a suggested word - not for us
+                if (e.isComposing) return;
+                // holding the key down shouldn't machine-gun the create endpoint
+                if (e.repeat) return;
+                // the AI is mid-way through writing the sliders, let it finish
+                if (suggesting) return;
+
+                e.preventDefault();
+                handleSubmit();
+            }
+
+            if (e.key === "Escape") {
+                e.preventDefault();
+                onBack();
+            }
+        }
+
+        window.addEventListener("keydown", handleKey);
+        return () => window.removeEventListener("keydown", handleKey);
+        // no dependency array on purpose - handleSubmit reads formData, and with []
+        // this would listen forever with the sliders from the first render
+    });
 
     return (
         <div className="emotion-colours">
@@ -162,7 +210,9 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                 {/* back goes to step 1, submit sends the whole form */}
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
                     <button className="btn-secondary" onClick={onBack}>← BACK</button>
-                    <button className="btn-primary" onClick={handleSubmit}>CREATE CAMPAIGN →</button>
+                    <button className="btn-primary" onClick={handleSubmit} disabled={submitting}>
+                        {submitting ? "CREATING…" : "CREATE CAMPAIGN →"}
+                    </button>
                 </div>
             </Container>
         </div>

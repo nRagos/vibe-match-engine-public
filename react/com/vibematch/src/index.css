@@ -586,6 +586,24 @@ a {
     transform: scale(0.98);
 }
 
+/* a button that's mid-request shouldn't look pressable. same fade the disabled
+   chevrons use, so "off" reads the same everywhere */
+.btn-primary:disabled,
+.btn-secondary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.btn-primary:disabled:hover,
+.btn-secondary:disabled:hover {
+    opacity: 0.45;
+}
+
+.btn-primary:disabled:active,
+.btn-secondary:disabled:active {
+    transform: none;
+}
+
 /* secondary action button - the chill outlined one for cancel/back */
 .btn-secondary {
     font-family: var(--custom-body);
@@ -939,6 +957,94 @@ a {
 
 .home-actions {
     margin-top: 2.5rem;
+}
+
+/* ===== creator content grid - thumbnails now, iframe only when you click ===== */
+
+.content-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 1rem;
+}
+
+.content-tile {
+    /* it's a button so it needs de-buttoning */
+    background: transparent;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    border-radius: var(--radius);
+}
+
+.content-tile:focus-visible {
+    outline: 3px solid var(--secondary-container);
+    outline-offset: 3px;
+}
+
+/* shorts are vertical, so the box is too */
+.content-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background-color: var(--surface-container);
+    border: 1px solid var(--border);
+}
+
+.content-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.2s ease;
+}
+
+.content-tile:hover .content-thumb img {
+    transform: scale(1.04);
+}
+
+.content-duration {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    font-family: var(--custom-badge);
+    font-size: 10px;
+}
+
+/* the 8 emotion slices under each thumbnail */
+.content-strip {
+    display: flex;
+    height: 4px;
+    border-radius: 999px;
+    overflow: hidden;
+    background-color: var(--surface-container);
+}
+
+.content-strip span {
+    height: 100%;
+}
+
+.content-title {
+    font-family: var(--custom-body);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-h);
+    margin: 0;
+    /* two lines then cut it off, otherwise long titles wreck the grid */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-clamp: 2;
+    overflow: hidden;
 }
 
 /* ===== the home page roadmap - four nodes on a line, click one for the story ===== */
@@ -1500,9 +1606,12 @@ a {
         white-space: nowrap;
     }
 
+    /* this used to be 32px top, back when the sidebar collapsed into a strip that
+       sat in normal flow. the topnav is FIXED, so content needs to clear its 64px
+       or it slides underneath. horizontal padding still shrinks on narrow screens */
     .app-main {
         margin-left: 0;
-        padding: 32px 20px;
+        padding: 96px 20px 40px;
     }
 }
 

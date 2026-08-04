@@ -3,6 +3,7 @@ package com.vibematch.service.youtube;
 import com.vibematch.dto.youtube.PagedResponse;
 import com.vibematch.dto.youtube.YoutubeShortCandidateResponse;
 import com.vibematch.model.YoutubeShortCandidate;
+import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.model.enums.YoutubeShortConfidence;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
 import org.springframework.data.domain.Page;
@@ -48,6 +49,19 @@ public class YoutubeCandidateQueryService {
                                 Sort.by(Sort.Direction.DESC, "publishedAt")))
                 .map(this::toResponse);
         return PagedResponse.from(result);
+    }
+
+    // everything a creator has had analysed, for their profile page
+    @Transactional(readOnly = true)
+    public List<YoutubeShortCandidateResponse> listForCreator(UUID creatorId, int limit) {
+        return candidateRepository
+                .findAnalysedByCreatorId(
+                        creatorId,
+                        YoutubeAnalysisState.ANALYSED,
+                        PageRequest.of(0, Math.max(1, Math.min(50, limit))))
+                .stream()
+                .map(this::toResponse)
+                .toList();
     }
 
     @Transactional(readOnly = true)

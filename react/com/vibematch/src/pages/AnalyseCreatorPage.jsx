@@ -144,10 +144,12 @@ export default function AnalyseCreatorPage() {
     return (
         <main className="analyse-creator-page emotion-colours">
             <header className="analyse-creator-header">
-                <div className="page-kicker">
+                {/* kicker pill benched - the h1 says what the page is, the pill was
+                    just saying it again in a smaller font */}
+                {/* <div className="page-kicker">
                     <span className="page-kicker-dot" />
                     Creator intelligence
-                </div>
+                </div> */}
                 <h1>Analyse a Creator</h1>
                 <p>Find a creator’s latest likely Short, analyse its emotional signals, and refresh their VibeMatch profile.</p>
             </header>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Container from "../components/screen elements/Container";
 import TextBox from "../components/screen elements/TextBox";
 import PillButton from "../components/screen elements/PillButton";
@@ -19,18 +19,14 @@ const PLATFORMS = ["Instagram", "TikTok", "YouTube"];//, "Twitch", "Substack", "
 
 // each platform gets a signature colour - pill and slider wear the same one
 const PLATFORM_COLOURS = {
-    Instagram: "#a855f7",  // purple
-    TikTok:    "#2dd4bf",  // teal
-    YouTube:   "#ef4444",  // red
+    Instagram: "#a855f7",  
+    TikTok:    "#2dd4bf",  
+    YouTube:   "#ef4444",
 };
-// youtube people are subscribers, everyone else is followers
+// youtube people are subscribers
 const FOLLOWER_TERM = { Instagram: "FOLLOWER", TikTok: "FOLLOWER", YouTube: "SUBSCRIBER" };
 
-// slider window: snap outward to the surrounding millions, so a typed 1.25M min
-// gives you a [1M, 2M] slider instead of a thumb glued to the right edge.
-// derived straight from the committed [min, max] on purpose - no separate state
-// to keep in sync, and floor/ceil landing on an exact million don't move the
-// window mid-drag
+//  slider window is always a million wide, but it can shift up and down to accommodate the user's selection
 const MILLION = 1_000_000;
 function sliderWindow([min, max]) {
     const lo = Math.floor(min / MILLION) * MILLION;
@@ -38,8 +34,7 @@ function sliderWindow([min, max]) {
     return { lo, hi };
 }
 
-// which check belongs to which box. keeps handleBlur from turning into a switch
-// statement the size of a small country
+
 const FIELD_VALIDATORS = {
     campaignName: validateCampaignName,
     brand:        validateBrand,
@@ -53,13 +48,10 @@ export default function StepOne({ formData, setFormData, onNext }) {
     const [error, setError] = useState(null);
     // one message per field, so each box can complain about itself right where it lives
     const [fieldErrors, setFieldErrors] = useState({});
-    // which boxes the user has actually visited - no point yelling about a field
-    // they havent even reached yet
     const [touched, setTouched] = useState({});
 
     // updates whichever field the user typed in.
-    // functional update (prev => ...) instead of reading the closed-over formData -
-    // otherwise two updates landing in the same tick can clobber each other
+    
     function handleChange(e) {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
@@ -83,8 +75,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
         setFieldErrors(prev => ({ ...prev, [name]: check(value) }));
     }
 
-    // toggles a platform in/out of the selected list - selecting one seeds its
-    // slider range, deselecting drops the range and the slider vanishes with it
+    // toggles a platform in/out of the selected list - selecting one seeds slider range 
     function togglePlatform(platform) {
         const already = formData.platforms.includes(platform);
         const nextPlatforms = already
@@ -106,14 +97,12 @@ export default function StepOne({ formData, setFormData, onNext }) {
         });
 
         // pills have no blur to hook into, so once they've been told off about
-        // platforms once, we re-check on every click instead
         if (touched.platforms) {
             setFieldErrors(prev => ({ ...prev, platforms: validatePlatforms(nextPlatforms) }));
         }
     }
 
-    // the safety net. blur catches things early but Next is what actually blocks you,
-    // and it lights up every unhappy field at once instead of one at a time
+    // safety net: if they try to leave the page, validate everything and either move on or show the first error
     function handleNext() {
         const errors = validateStepOne(formData);
         // everything counts as visited now - they tried to leave, they get the full picture
@@ -129,6 +118,35 @@ export default function StepOne({ formData, setFormData, onNext }) {
         onNext();
     }
 
+    useEffect(() => {
+        function handleKey(e) {
+            //keyboard shortcut stuff kinda
+            if (document.querySelector('[role="dialog"]')) return;
+
+            if (e.key === "Enter") {
+                // enter in a textarea = new line
+                if (e.target.tagName === "TEXTAREA") return;
+                // already tabbed onto button
+                if (e.target.closest("button, a")) return;
+                // IME users press enter to pick a suggested word - not for us
+                if (e.isComposing) return;
+
+                e.preventDefault();
+                handleNext();
+            }
+
+            if (e.key === "Escape") {
+                e.preventDefault();
+                navigate("/");
+            }
+        }
+
+        window.addEventListener("keydown", handleKey);
+        return () => window.removeEventListener("keydown", handleKey);
+        // no dependency array on purpose - handleNext reads formData, and with []
+        // this would listen forever with the empty formData from the first render
+    });
+
     return (
         <div>
             <h1>What are we matching for?</h1>
@@ -143,8 +161,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 {/* full width description textarea */}
                 <TextBox label="Campaign Description" name="description" value={formData.description} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.description} placeholder="A few sentences about what we're launching, the audience, and the feeling we want it to give people..." multiline />
 
-                {/* comma-separated keywords - "lifestyle, vlog, lifestyle vlog" splits into 3.
-                    fussiest field on the page, see validateKeywords for why */}
+                {/* comma-separated keywords - "lifestyle, vlog, lifestyle vlog" splits into 3 */}
                 <TextBox label="Keywords" name="keywords" value={formData.keywords} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.keywords} placeholder="lifestyle, vlog, lifestyle vlog, ootd" />
 
                 {/* date, region in a row — budget removed from the campaign builder */}
@@ -173,7 +190,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                             );
                         })}
                     </div>
-                    {/* pills cant show their own error like a TextBox can, so it goes here */}
+                    {/* pill error stuff */}
                     {fieldErrors.platforms && <p className="field-error">{fieldErrors.platforms}</p>}
 
                 </div>
@@ -181,10 +198,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
 
 
-                {/* one follower slider per selected channel - pick a platform, get its slider.
-                    rendered in PLATFORMS order so the list doesn't jump around as you click.
-                    min/max are typeable now, so the window widens to whatever millions the
-                    typed numbers land in instead of always being stuck at 0-1,000,000 */}
+                {/* one follower slider per selected channel and the slider should widen if >1mill I hope*/}
                 {PLATFORMS.filter(p => formData.platforms.includes(p)).map(p => {
                     const { lo, hi } = sliderWindow(formData.platformFollowerRanges[p]);
                     return (
@@ -210,7 +224,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
                 {/* cancel goes back, next moves to step 2 */}
                 <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.5rem" }}>
-                    <button className="btn-secondary" onClick={() => navigate(-1)}>← CANCEL</button>
+                    <button className="btn-secondary" onClick={() => navigate("/")}>← CANCEL</button>
                     <button className="btn-primary" onClick={handleNext}>NEXT: BUILD THE VIBE →</button>
                 </div>
 

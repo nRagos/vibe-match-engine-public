@@ -32,6 +32,10 @@ public class CreatorProfileDTO {
     private Integer age;
     private String gender;
     private String country;
+
+    // null when there's no real photo to point at - seeded creators get initials instead
+    private String profileImageUrl;
+
     private double vibeMatchScore;
 
     // the signal behind the overall score, on the same 0-100 scale.

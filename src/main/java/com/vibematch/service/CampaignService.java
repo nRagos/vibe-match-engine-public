@@ -383,6 +383,7 @@ public class CampaignService {
         return CreatorProfileDTO.builder()
                 .id(creator.getId() != null ? creator.getId().toString() : null)
                 .name(creator.getName())
+                .profileImageUrl(creator.getProfileImageUrl())
                 .vibeMatchScore(score.getOverallScore() != null ? score.getOverallScore().doubleValue() * 100.0 : 0.0)
                 // the signal behind the score, so the UI can draw its alignment bar
                 .emotionalAlignmentScore(toPercentOrNull(score.getEmotionalAlignmentScore()))
@@ -406,6 +407,7 @@ public class CampaignService {
                 .map(account -> CreatorPlatformDTO.builder()
                         .name(account.getPlatform() != null ? account.getPlatform().getDisplayName() : null)
                         .handle(account.getUsername())
+                        .accountUrl(account.getAccountUrl())
                         .followers(account.getFollowerCount() != null ? account.getFollowerCount() : 0L)
                         .build())
                 .toList();

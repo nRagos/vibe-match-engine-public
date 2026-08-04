@@ -3,6 +3,8 @@ export class CreatorProfileDTO {
     constructor(apiData) {
         this.id             = apiData.id;
         this.name           = apiData.name;
+        // null for anyone without a real photo, avatar falls back to initials
+        this.profileImageUrl = apiData.profileImageUrl ?? null;
         this.age            = apiData.age;
         this.gender         = apiData.gender;
         this.country        = apiData.country;

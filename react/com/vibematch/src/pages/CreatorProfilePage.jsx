@@ -6,7 +6,9 @@ import Container from "../components/screen elements/Container";
 import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
 import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 import EmotionTimeline from "../components/screen elements/EmotionTimeline";
-import { fetchCreatorEmotionHeatmap } from "../controllers/creatorController";
+import CreatorAvatar from "../components/screen elements/CreatorAvatar";
+import CreatorContent from "../components/screen elements/CreatorContent";
+import { fetchCreatorEmotionHeatmap, fetchCreatorContent } from "../controllers/creatorController";
 import { clampPercent, formatScore, formatPercent } from "../utils/formatters";
 import { exportProfileAsTxt, exportProfileAsCsv, exportProfileAsXlsx } from "../utils/exportCreators";
 
@@ -21,6 +23,7 @@ export default function CreatorProfilePage() {
     const { creator, campaign } = location.state ?? {};
 
     const [heatmapResult, setHeatmapResult] = useState(null);
+    const [content, setContent] = useState([]);
 
     // which slice of posts the charts are looking at - null means "pinned to newest",
     // so fresh analyses always show up without the user touching anything
@@ -43,6 +46,19 @@ export default function CreatorProfilePage() {
                     });
                 }
             });
+
+        return () => { cancelled = true; };
+    }, [creator?.id]);
+
+    // their shorts for the content grid. same cancelled guard as above - strict mode
+    // fires effects twice and a slow old response could otherwise land on top of a new one
+    useEffect(() => {
+        if (!creator?.id) return;
+
+        let cancelled = false;
+        fetchCreatorContent(creator.id)
+            .then((data) => { if (!cancelled) setContent(data); })
+            .catch(() => { if (!cancelled) setContent([]); });
 
         return () => { cancelled = true; };
     }, [creator?.id]);
@@ -113,7 +129,8 @@ export default function CreatorProfilePage() {
 
             {/* big ol name and bio details - the top margin keeps the score clear of the × */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginTop: "1.5rem", marginBottom: "1.5rem", flexWrap: "wrap", gap: "1rem" }}>
-                <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+                    <CreatorAvatar name={creator.name} src={creator.profileImageUrl} size={72} />
                     <h1 style={{ margin: 0 }}>
                         {creator.name}
                     </h1>
@@ -161,7 +178,19 @@ export default function CreatorProfilePage() {
                         <div key={p.name} className="list-row" style={{ marginBottom: "0.5rem" }}>
                             <div>
                                 <p style={{ fontFamily: "var(--custom-heading)", fontWeight: "700", fontSize: "14px", color: "var(--text-h)", margin: 0 }}>{p.name}</p>
-                                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", margin: 0 }}>{p.handle}</p>
+                                {/* only link it if there's a real url - our seeded handles go nowhere */}
+                                {p.accountUrl ? (
+                                    <a
+                                        href={p.accountUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--secondary)", textDecoration: "underline" }}
+                                    >
+                                        {p.handle} ↗
+                                    </a>
+                                ) : (
+                                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", margin: 0 }}>{p.handle}</p>
+                                )}
                             </div>
                             <span className="pill" style={{ fontWeight: "700" }}>
                                 {p.followers.toLocaleString()}
@@ -192,6 +221,15 @@ export default function CreatorProfilePage() {
                             </p>
                         </>
                     )}
+                </Container>
+            </div>
+
+            {/* their actual posts, with the emotion scores sat right under the clip
+                they came from */}
+            <div style={{ marginTop: "1.5rem" }}>
+                <Container>
+                    <p className="form-label" style={{ marginBottom: "1rem" }}>ANALYSED CONTENT</p>
+                    <CreatorContent videos={content} />
                 </Container>
             </div>
 
