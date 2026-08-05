@@ -60,7 +60,7 @@ public class YoutubeChannelSyncService {
                         .map(result -> new ClassifiedYoutubeVideo(video, result))
                         .orElse(null))
                 .filter(java.util.Objects::nonNull)
-                .limit(1)
+                .limit(10)
                 .toList();
 
         return persistenceService.persist(
