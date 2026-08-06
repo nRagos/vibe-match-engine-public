@@ -865,11 +865,67 @@ a {
     line-height: 1.6;
 }
 
+/* home hero - headline on the left, the three numbers tucked in on the right */
+.home-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) auto;
+    gap: 2rem;
+    align-items: center;
+}
+
+.home-hero-copy {
+    max-width: 560px;
+}
+
+.home-hero-copy h1 {
+    margin: 0.35rem 0 0.65rem;
+}
+
+.home-hero-copy > p:last-child {
+    color: var(--text);
+    font-family: var(--custom-body);
+    font-size: 16px;
+    line-height: 1.6;
+}
+
+/* stack them once there isn't room to sit side by side */
+@media (max-width: 860px) {
+    .home-hero {
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+    }
+}
+
 .signal-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
     margin-top: 2rem;
+}
+
+/* the hero version - smaller, tighter, no top margin since it's beside the text */
+.signal-grid--compact {
+    margin-top: 0;
+    gap: 0.6rem;
+}
+
+.signal-grid--compact .signal-card {
+    padding: 0.75rem 0.9rem;
+    min-width: 96px;
+}
+
+.signal-grid--compact .signal-weight {
+    font-size: 1.4rem;
+    margin-bottom: 0.2rem;
+}
+
+.signal-grid--compact .form-label {
+    font-size: 9px;
+    line-height: 1.3;
+}
+
+.signal-grid--compact .stat-percent {
+    font-size: 0.8rem;
 }
 
 .signal-card {
@@ -957,6 +1013,25 @@ a {
 
 .home-actions {
     margin-top: 2.5rem;
+}
+
+/* shortlist: creators get the room, campaign summary rides shotgun */
+.shortlist-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+    margin-top: 1.5rem;
+}
+
+/* narrow: single column, summary first so you know what you're looking at */
+@media (max-width: 900px) {
+    .shortlist-layout {
+        grid-template-columns: 1fr;
+    }
+    .shortlist-layout > aside {
+        order: -1;
+    }
 }
 
 /* ===== creator content grid - thumbnails now, iframe only when you click ===== */
@@ -1047,7 +1122,129 @@ a {
     overflow: hidden;
 }
 
-/* ===== the home page roadmap - four nodes on a line, click one for the story ===== */
+/* screen readers get the heading, sighted folk get the cards */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ===== capability cards - what you can do, no numbered process ===== */
+
+.capability-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1.25rem;
+}
+
+.capability-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 1.5rem;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--card-accent);
+    background-color: var(--card-accent);
+    color: var(--card-ink);
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.capability-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-float);
+}
+
+/* the stretched link - covers the card so the whole thing is the target */
+.capability-hit {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-card);
+    z-index: 0;
+}
+
+.capability-hit:focus-visible {
+    outline: 3px solid var(--secondary-container);
+    outline-offset: 3px;
+}
+
+/* everything else rides above the hit area so text stays selectable and the
+   help button still gets its own clicks */
+.capability-chip,
+.capability-title,
+.capability-blurb {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.capability-chip {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.2);
+    color: var(--card-ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0.25rem;
+}
+
+.capability-title {
+    font-family: var(--custom-heading);
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--card-ink);
+    margin: 0;
+}
+
+.capability-blurb {
+    font-family: var(--custom-body);
+    font-size: 14px;
+    color: var(--card-ink);
+    opacity: 0.85;
+    margin: 0;
+    line-height: 1.45;
+}
+
+/* explains rather than navigates. sits above the stretched link so its own
+   click wins - whole card goes to the page, this one opens the popup */
+.capability-help {
+    position: relative;
+    z-index: 2;
+    margin-top: auto;
+    padding: 0.5rem 0 0;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    color: var(--card-ink);
+    opacity: 0.8;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.capability-help:hover { opacity: 1; }
+
+.capability-help:focus-visible {
+    outline: 3px solid var(--secondary-container);
+    outline-offset: 3px;
+}
+
+/* ===== BENCHED: the old numbered roadmap. mentors said a 1-2-3-4 strip read as one
+   process when these are separate use cases. kept in case the step-list idea comes
+   back somewhere a real process actually exists ===== */
 
 .roadmap {
     display: grid;
@@ -1209,7 +1406,8 @@ a {
     align-items: flex-start;
     justify-content: space-between;
     position: relative;
-    max-width: 480px;
+    /* four steps need more room than the old two */
+    max-width: 720px;
     margin: 0 auto 2rem;
 }
 
@@ -1255,12 +1453,32 @@ a {
     box-shadow: 0 0 0 4px var(--surface-container-highest);
 }
 
+/* steps you've already been through - filled but not shouting */
+.stepper-circle--done {
+    background-color: var(--surface-container-highest);
+    color: var(--text-h);
+}
+
 .stepper-label {
     font-family: var(--custom-badge);
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--text);
+    text-align: center;
+    padding: 0 0.25rem;
+}
+
+/* active label goes bold + dark so it reads from the back of the room */
+.stepper-step--active .stepper-label {
+    color: var(--text-h);
+    font-weight: 700;
+}
+
+/* tight screens: numbers only, except the step you're actually on */
+@media (max-width: 600px) {
+    .stepper-step .stepper-label { display: none; }
+    .stepper-step--active .stepper-label { display: block; }
 }
 
 .section-heading {
@@ -1538,6 +1756,12 @@ a {
     .signal-grid,
     .analysis-workflow {
         grid-template-columns: 1fr;
+    }
+
+    /* the little hero strip stays three across though - they're tiny, stacking
+       them just makes a tall column of mostly nothing */
+    .signal-grid--compact {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     .analysis-workflow li + li {

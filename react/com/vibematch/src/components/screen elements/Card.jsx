@@ -1,5 +1,6 @@
 import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
 import CreatorAvatar from "./CreatorAvatar";
+import VibeRadar from "./VibeRadar";
 
 // menu tile for the home page. optionally wears a colour now - pass an accent and the
 // whole card takes it on, then greys itself out when you hover, like it's stepping back
@@ -94,7 +95,9 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, st
     );
 }
 
-export function CreatorCard({ creator, onClick }) {
+// campaignEmotions + threshold are optional - the card still works anywhere
+// that doesn't have a campaign in hand
+export function CreatorCard({ creator, onClick, campaignEmotions, threshold }) {
     // top 2 emotions by score
     const topVibes = Object.entries(creator.emotionalProfile ?? {})
         .filter(([, v]) => v > 0)
@@ -110,11 +113,17 @@ export function CreatorCard({ creator, onClick }) {
     return (
         <div className="campaign-card" onClick={onClick}>
 
-            {/* the match score - big rounded number like the design mockup */}
+            {/* the match score - big rounded number like the design mockup.
+                threshold sits under it so you can see WHY they qualified */}
             <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "baseline", gap: "0.4rem" }}>
                 <span className="match-score">{Math.round(creator.vibeMatchScore)}</span>
                 <span className="form-label" style={{ marginBottom: 0 }}>match</span>
             </div>
+            {threshold != null && (
+                <p className="form-label" style={{ textAlign: "right", margin: "-0.25rem 0 0", opacity: 0.75 }}>
+                    NEEDED ≥{threshold}%
+                </p>
+            )}
 
             {/* face to the name */}
             <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
@@ -139,6 +148,19 @@ export function CreatorCard({ creator, onClick }) {
                         <span>EMOTIONAL ALIGNMENT {Math.round(emo)}</span>
                     </div>
                 </>
+            )}
+
+            {/* mini radar - brand's ask vs what this creator actually is.
+                no labels at this size, they'd be unreadable */}
+            {campaignEmotions && (
+                <div style={{ marginTop: "0.75rem" }}>
+                    <VibeRadar
+                        campaignEmotions={campaignEmotions}
+                        creatorEmotions={creator.emotionalProfile}
+                        size={130}
+                        showLabels={false}
+                    />
+                </div>
             )}
 
             {/* top vibe pills */}

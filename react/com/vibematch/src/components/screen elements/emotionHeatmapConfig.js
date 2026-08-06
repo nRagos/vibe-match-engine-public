@@ -1,3 +1,7 @@
+// below this an emotion is noise not signal - don't print it. mentors were clear
+// that zeros and near-zeros dilute the picture
+export const EMOTION_NOISE_FLOOR = 5;
+
 export const EMOTION_KEYS = [
     "excitement",
     "playfulness",

@@ -225,7 +225,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 {/* cancel goes back, next moves to step 2 */}
                 <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.5rem" }}>
                     <button className="btn-secondary" onClick={() => navigate("/")}>← CANCEL</button>
-                    <button className="btn-primary" onClick={handleNext}>NEXT: BUILD THE VIBE →</button>
+                    <button className="btn-primary" onClick={handleNext}>NEXT: DIAL IN THE VIBE →</button>
                 </div>
 
             </Container>

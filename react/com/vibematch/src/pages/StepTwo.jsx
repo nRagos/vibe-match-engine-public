@@ -211,7 +211,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
                     <button className="btn-secondary" onClick={onBack}>← BACK</button>
                     <button className="btn-primary" onClick={handleSubmit} disabled={submitting}>
-                        {submitting ? "CREATING…" : "CREATE CAMPAIGN →"}
+                        {submitting ? "CREATING…" : "CREATE & FIND CREATORS →"}
                     </button>
                 </div>
             </Container>

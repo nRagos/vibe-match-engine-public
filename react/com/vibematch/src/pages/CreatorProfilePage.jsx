@@ -4,7 +4,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
 import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
-import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
+import { EMOTION_COLOURS, EMOTION_NOISE_FLOOR } from "../components/screen elements/emotionHeatmapConfig";
+import VibeRadar from "../components/screen elements/VibeRadar";
 import EmotionTimeline from "../components/screen elements/EmotionTimeline";
 import CreatorAvatar from "../components/screen elements/CreatorAvatar";
 import CreatorContent from "../components/screen elements/CreatorContent";
@@ -77,8 +78,10 @@ export default function CreatorProfilePage() {
         );
     }
 
+    // drop the noise - a wall of 0% rows tells you nothing
     const emotionEntries = EMOTION_KEYS
         .map((key) => [key, creator.emotionalProfile?.[key] ?? 0])
+        .filter(([, value]) => value >= EMOTION_NOISE_FLOOR)
         .sort(([, a], [, b]) => b - a);
 
     // keep the raw lowercase key around too - EMOTION_COLOURS is keyed on that,
@@ -224,6 +227,24 @@ export default function CreatorProfilePage() {
                 </Container>
             </div>
 
+            {/* the money shot - what the brand asked for vs what this creator is.
+                only shows up when we arrived from a campaign, no target otherwise */}
+            {campaign && (
+                <div style={{ marginTop: "1.5rem" }}>
+                    <Container>
+                        <p className="form-label" style={{ marginBottom: "0.25rem" }}>VIBE MATCH BREAKDOWN</p>
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginBottom: "1rem" }}>
+                            where {creator.name} lines up with {campaign.campaignName} — overlap is the match
+                        </p>
+                        <VibeRadar
+                            campaignEmotions={campaign.emotionalProfile}
+                            creatorEmotions={creator.emotionalProfile}
+                            size={340}
+                        />
+                    </Container>
+                </div>
+            )}
+
             {/* their actual posts, with the emotion scores sat right under the clip
                 they came from */}
             <div style={{ marginTop: "1.5rem" }}>
@@ -239,6 +260,11 @@ export default function CreatorProfilePage() {
             <div className="emotion-colours" style={{ marginTop: "1.5rem" }}>
                 <Container>
                     <p className="form-label" style={{ marginBottom: "1rem" }}>EMOTION BREAKDOWN</p>
+                    {emotionEntries.length === 0 && (
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)" }}>
+                            Nothing strong enough to report yet — this creator's profile is still flat.
+                        </p>
+                    )}
                     {emotionEntries.map(([k, value]) => (
                         <div key={k} style={{ marginBottom: "0.75rem", "--slider-colour": `var(--${k})` }}>
                             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.25rem" }}>

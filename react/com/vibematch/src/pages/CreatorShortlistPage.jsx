@@ -1,5 +1,6 @@
 import { ExitButton } from "../components/screen elements/Exit";
 import { useLocation, useNavigate } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Container from "../components/screen elements/Container";
 import { CreatorCard } from "../components/screen elements/Card";
 import PillButton from "../components/screen elements/PillButton";
@@ -15,6 +16,9 @@ const DIMENSIONS = [
     { key: "CONTENT_CATEGORY", label: "KEYWORD MATCH" },
     { key: "FOLLOWER_RANGE",   label: "FOLLOWER RANGE" },
 ];
+
+// creators per page of the shortlist
+const PAGE_SIZE = 9;
 
 export default function CreatorShortlistPage() {
     const location = useLocation();
@@ -35,6 +39,8 @@ export default function CreatorShortlistPage() {
     const [candidateCount, setCandidateCount] = useState(null);
     const [filtering, setFiltering] = useState(false);
     const [matching, setMatching] = useState(false);
+    // which page of the shortlist we're looking at
+    const [page, setPage] = useState(0);
     const loading = Boolean(campaign?.id) && loadedCampaignId !== campaign.id;
 
     // bumped every time a filter goes out, so a slow older response can't
@@ -204,6 +210,24 @@ export default function CreatorShortlistPage() {
     // gets the campaign's emotion vibe scores - safe down here, campaign is
     // guaranteed to exist past the guard above
     const ep = campaign.emotionalProfile ?? {};
+    const threshold = campaign.vibeThreshold ?? 70;
+
+    // best match first. backend order isn't guaranteed so we sort here
+    const ranked = [...creators].sort((a, b) => b.vibeMatchScore - a.vibeMatchScore);
+    const totalPages = Math.ceil(ranked.length / PAGE_SIZE);
+    const pageSafe = Math.min(page, Math.max(0, totalPages - 1));
+    const visible = ranked.slice(pageSafe * PAGE_SIZE, pageSafe * PAGE_SIZE + PAGE_SIZE);
+
+    // three ways to end up with nothing, each deserves its own sentence
+    function emptyMessage() {
+        if (candidateCount === 0) {
+            return "Nothing got through the filters. Try switching a chip off, broadening your keywords, or widening the follower range.";
+        }
+        if (hasStoredResults || notice) {
+            return `Nobody cleared ${threshold}%. Try lowering the threshold on the campaign, broadening your keywords, or widening the follower range.`;
+        }
+        return "No shortlist yet — hit SHOW CREATORS for stored results, or RUN MATCHING to score the candidates.";
+    }
 
     return (             
         
@@ -213,84 +237,35 @@ export default function CreatorShortlistPage() {
                 no matter how long a campaign name makes the page */}
             <h1 style={{ marginRight: "3.5rem" }}>Creator Shortlist</h1>
 
-            {/* campaign info card- text on the left, pie  on right
-                 */}
+            {/* the filter controls lead the page now - who's even in the running gets
+                decided before anything below it means anything */}
             <Container>
-                {/* justifyContent center - without it this row stretches to the full
-                    card width and the text+chart just sit flush left with a big empty
-                    gap on the right. centering makes the whole group act as one unit */}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "2rem", alignItems: "center", justifyContent: "center" }}>
-                    {/* campaign details */}
-                    <div style={{ flex: "0 1 260px" }}>
-                        <h2>{campaign.campaignName} — {campaign.brand}</h2>
-                        {/* status + budget benched for now - budget never had real data
-                            anyway (backend stopped sending it), one uncomment away if wanted */}
-                        {/* <p>Status: {campaign.status ?? "NEW"}</p> */}
-                        <p>Launch Date: {campaign.launchDate}</p>
-                        {/* older campaigns have no platform requirements at all, which
-                            used to render a sad dangling "Platforms:" with nothing after it */}
-                        <p>Platforms: {(campaign.platforms ?? []).join(", ") || "—"}</p>
-                        {/* <p>Budget: {campaign.budget ? `R${campaign.budget}` : "T.B.A"}</p> */}
-                        <p>Threshold: {campaign.vibeThreshold ?? 70}%</p>
-                        <p>Creators Matched: {creators.length}</p>
-                        {/* the campaign's keywords, which double as its category filter */}
-                        {(campaign.keywords ?? []).length > 0 && (
-                            <>
-                                <p className="form-label" style={{ marginTop: "0.75rem", marginBottom: "0.35rem" }}>KEYWORDS</p>
-                                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                                    {campaign.keywords.map(k => (
-                                        <span key={k} className="pill">{k}</span>
-                                    ))}
-                                </div>
-                            </>
-                        )}
-                    </div>
-                    {/* pie chart time - flex-grow 0 here too, same reason as the text column.
-                        it was eating 100% of the row's leftover space (right up to its 360px
-                        cap), which meant there was never any slack left for justifyContent
-                        to center - two growing columns in one row leaves nothing to centre.
-                        basis bumped to match maxWidth so the chart still renders at its full
-                        intended size instead of shrinking down to a smaller fixed width */}
-                    <div style={{ flex: "0 1 360px", maxWidth: "360px" }}>
-                        <EmotionPieChart emotions={ep} />
-                    </div>
+                <p className="form-label">WHO GETS CONSIDERED</p>
+                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
+                    These chips shape a matching run - they don't filter the list below.
+                    being on one of the campaign's channels is always required.
+                </p>
+
+                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
+                    {DIMENSIONS.map(d => (
+                        <PillButton
+                            key={d.key}
+                            active={activeDimensions.includes(d.key)}
+                            onClick={() => toggleDimension(d.key)}
+                        >
+                            {d.label}
+                        </PillButton>
+                    ))}
                 </div>
-            </Container>
 
-            {/* the how-it-works explainer moved to the home page roadmap (step 4) - it makes
-                more sense to meet it before you're staring at scores than after. the actual
-                content wasn't binned, it lives in MatchExplainer.jsx + HowScoreIsCalculatedModal
-                now. left a link up by the heading so nobody lands here stranded */}
-
-            {/* filter step - narrows the creator pool BEFORE anything gets scored.
-                has to run before matching, the backend won't score without it */}
-            <div style={{ marginTop: "1.5rem" }}>
-                <Container>
-                    <p className="form-label">WHO GETS CONSIDERED</p>
-                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
-                        These chips shape a matching run - they don't filter the list below.
-                        being on one of the campaign's channels is always required.
-                    </p>
-
-                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
-                        {DIMENSIONS.map(d => (
-                            <PillButton
-                                key={d.key}
-                                active={activeDimensions.includes(d.key)}
-                                onClick={() => toggleDimension(d.key)}
-                            >
-                                {d.label}
-                            </PillButton>
-                        ))}
+                <div style={{ display: "flex", alignItems: "center", gap: "1.5rem", flexWrap: "wrap", marginTop: "1rem" }}>
+                    <div>
+                        <span className="stat-value" style={{ fontSize: "1.5rem" }}>
+                            {filtering ? "…" : (candidateCount ?? "—")}
+                        </span>
+                        <p className="form-label">WOULD BE CONSIDERED</p>
                     </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap", marginTop: "1rem" }}>
-                        <div>
-                            <span className="stat-value" style={{ fontSize: "1.5rem" }}>
-                                {filtering ? "…" : (candidateCount ?? "—")}
-                            </span>
-                            <p className="form-label">WOULD BE CONSIDERED</p>
-                        </div>
+                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                         {/* the cheap one - reads the shortlist straight out of the database */}
                         <button
                             className="btn-primary"
@@ -312,44 +287,127 @@ export default function CreatorShortlistPage() {
                             {matching ? "MATCHING…" : (hasStoredResults ? "RE-RUN MATCHING" : "RUN MATCHING →")}
                         </button>
                     </div>
+                </div>
 
-                    {/* messages live down here now, next to the controls they're about */}
-                    {notice && (
-                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "1rem" }}>
-                            {notice}
+                {/* messages live down here, next to the controls they're about */}
+                {notice && (
+                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "1rem" }}>
+                        {notice}
+                    </p>
+                )}
+                {error && <p className="error-text" style={{ marginTop: "0.75rem" }}>{error}</p>}
+            </Container>
+
+            {/* creators are the main event now, campaign summary is a sidebar reminder.
+                arriving here and seeing the campaign first was the mentors' complaint */}
+            <div className="shortlist-layout">
+
+                {/* ===== left: the creators ===== */}
+                <div>
+                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap" }}>
+                        <p className="form-label" style={{ marginBottom: 0 }}>
+                            MATCHED CREATORS ({ranked.length})
                         </p>
+                        {ranked.length > 0 && (
+                            <span className="form-label" style={{ marginBottom: 0, opacity: 0.75 }}>
+                                RANKED BY MATCH · THRESHOLD ≥{threshold}%
+                            </span>
+                        )}
+                    </div>
+
+                    {/* never render a blank region - say what happened and what to try */}
+                    {ranked.length === 0 ? (
+                        <div style={{ marginTop: "1rem" }}>
+                            <Container>
+                                <p style={{ fontFamily: "var(--custom-body)", fontSize: "15px", color: "var(--text-h)", marginBottom: "0.5rem" }}>
+                                    No creators to show.
+                                </p>
+                                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", lineHeight: 1.6 }}>
+                                    {emptyMessage()}
+                                </p>
+                            </Container>
+                        </div>
+                    ) : (
+                        <>
+                            <div className="campaign-grid" style={{ marginTop: "1rem" }}>
+                                {visible.map(creator => (
+                                    <CreatorCard
+                                        key={creator.id}
+                                        creator={creator}
+                                        campaignEmotions={ep}
+                                        threshold={threshold}
+                                        onClick={() => navigate('/creatorprofile', { state: { creator, campaign } })}
+                                    />
+                                ))}
+                            </div>
+
+                            {/* only bother with pager controls when there's more than one page */}
+                            {totalPages > 1 && (
+                                <div className="pager" style={{ justifyContent: "center", marginTop: "1.5rem" }}>
+                                    <button className="icon-btn" type="button" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={pageSafe === 0} aria-label="previous page">
+                                        <ChevronLeft size={16} />
+                                    </button>
+                                    <span>PAGE {pageSafe + 1} OF {totalPages}</span>
+                                    <button className="icon-btn" type="button" onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={pageSafe >= totalPages - 1} aria-label="next page">
+                                        <ChevronRight size={16} />
+                                    </button>
+                                </div>
+                            )}
+                        </>
                     )}
-                    {error && <p className="error-text" style={{ marginTop: "0.75rem" }}>{error}</p>}
-                </Container>
-            </div>
 
-            {/* export buttons */}
-            <div style={{ display: "flex", gap: "0.75rem", marginTop: "1.5rem", flexWrap: "wrap" }}>
-                <button className="btn-secondary" onClick={() => exportAsTxt(creators, campaign.campaignName)}>
-                    Export TXT
-                </button>
-                <button className="btn-secondary" onClick={() => exportAsCsv(creators, campaign.campaignName)}>
-                    Export CSV
-                </button>
-                <button className="btn-secondary" onClick={() => exportAsXlsx(creators, campaign.campaignName)}>
-                    Export XLSX
-                </button>
-                {/* pdf gets the whole campaign object, not just the name - it prints the
-                    campaign details up top before the creator table */}
-                <button className="btn-secondary" onClick={() => exportAsPdf(creators, campaign)}>
-                    Export PDF
-                </button>
-            </div>
+                    {/* export buttons */}
+                    <div style={{ display: "flex", gap: "0.75rem", marginTop: "1.5rem", flexWrap: "wrap" }}>
+                        <button className="btn-secondary" onClick={() => exportAsTxt(creators, campaign.campaignName)}>
+                            Export TXT
+                        </button>
+                        <button className="btn-secondary" onClick={() => exportAsCsv(creators, campaign.campaignName)}>
+                            Export CSV
+                        </button>
+                        <button className="btn-secondary" onClick={() => exportAsXlsx(creators, campaign.campaignName)}>
+                            Export XLSX
+                        </button>
+                        {/* pdf gets the whole campaign object, not just the name - it prints the
+                            campaign details up top before the creator table */}
+                        <button className="btn-secondary" onClick={() => exportAsPdf(creators, campaign)}>
+                            Export PDF
+                        </button>
+                    </div>
+                </div>
 
-            {/* creator grid */}
-            <div className="campaign-grid" style={{ marginTop: "2rem" }}>
-                {creators.map(creator => (
-                    <CreatorCard
-                        key={creator.id}
-                        creator={creator}
-                        onClick={() => navigate('/creatorprofile', { state: { creator, campaign } })}
-                    />
-                ))}
+                {/* ===== right: the reminder rail ===== */}
+                <aside>
+                    <Container>
+                        <p className="form-label">CAMPAIGN SUMMARY</p>
+                        <h2 style={{ fontSize: "17px" }}>{campaign.campaignName}</h2>
+                        <p className="form-label" style={{ marginBottom: "0.75rem" }}>{(campaign.brand ?? "").toUpperCase()}</p>
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.15rem 0" }}>
+                            Launch date · {campaign.launchDate}
+                        </p>
+                        {/* older campaigns have no platform requirements at all, which
+                            used to render a sad dangling "Platforms:" with nothing after it */}
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.15rem 0" }}>
+                            Channels · {(campaign.platforms ?? []).join(", ") || "—"}
+                        </p>
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.15rem 0" }}>
+                            Match threshold · ≥{threshold}%
+                        </p>
+
+                        {(campaign.keywords ?? []).length > 0 && (
+                            <>
+                                <p className="form-label" style={{ marginTop: "1rem", marginBottom: "0.35rem" }}>KEYWORDS</p>
+                                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                                    {campaign.keywords.map(k => (
+                                        <span key={k} className="pill">{k}</span>
+                                    ))}
+                                </div>
+                            </>
+                        )}
+
+                        <p className="form-label" style={{ marginTop: "1rem", marginBottom: "0.35rem" }}>TARGET VIBE</p>
+                        <EmotionPieChart emotions={ep} />
+                    </Container>
+                </aside>
             </div>
         </div>
     );

@@ -1,6 +1,7 @@
 ﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ExitButton } from "../components/screen elements/Exit";
+import Stepper from "../components/screen elements/Stepper";
 import StepOne from "./StepOne";
 import StepTwo from "./StepTwo";
 import { submitCampaign } from "../controllers/campaignController";
@@ -42,8 +43,10 @@ export default function NewCampaignPage() {
     async function handleSubmit() {
         setSubmitError("");
         try {
-            await submitCampaign(formData);
-            navigate("/viewcampaigns");
+            // straight to matching for the campaign we just made. landing on
+            // "all campaigns" was the thing the mentors stopped the demo over
+            const created = await submitCampaign(formData);
+            navigate("/creatorshortlist", { state: { campaign: created } });
         } catch {
             setSubmitError("Could not create this campaign. Please check the details and try again.");
         }
@@ -54,16 +57,9 @@ export default function NewCampaignPage() {
         <div className="page-narrow" style={{ position: "relative" }}>
             <ExitButton />
 
-            {/* the lil breadcrumb circles so you always know which step you're on */}
-            <div className="stepper" style={{ marginTop: "1.5rem" }}>
-                <div className="stepper-step">
-                    <div className={step === 1 ? "stepper-circle stepper-circle--active" : "stepper-circle"}>1</div>
-                    <span className="stepper-label">Setup</span>
-                </div>
-                <div className="stepper-step">
-                    <div className={step === 2 ? "stepper-circle stepper-circle--active" : "stepper-circle"}>2</div>
-                    <span className="stepper-label">Emotion Vibe</span>
-                </div>
+            {/* steps 3 and 4 live on the shortlist page, same breadcrumb carries over */}
+            <div style={{ marginTop: "1.5rem" }}>
+                <Stepper current={step} />
             </div>
 
             {step === 1

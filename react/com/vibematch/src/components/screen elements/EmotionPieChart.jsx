@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { EMOTION_COLOURS, EMOTION_KEYS } from "./emotionHeatmapConfig";
-import { formatPercent } from "../../utils/formatters";
 
 // chart geometry - one set of numbers, everything else derives from these
 const SIZE = 320;
@@ -93,7 +92,7 @@ export default function EmotionPieChart({ emotions }) {
                             }}
                         >
                             <path d={slicePath(slice.startAngle, slice.sweep)} fill={EMOTION_COLOURS[slice.key]}>
-                                <title>{`${slice.key.toUpperCase()}: ${formatPercent(slice.value)}`}</title>
+                                <title>{slice.key.toUpperCase()}</title>
                             </path>
                             {hasRoomForLabel && (
                                 <text
@@ -102,12 +101,7 @@ export default function EmotionPieChart({ emotions }) {
                                     textAnchor="middle"
                                     style={{ fontFamily: "var(--custom-badge)", fontSize: "9px", fill: "#0b1c30", pointerEvents: "none" }}
                                 >
-                                    <tspan x={labelX} dy={isHovered ? "-0.3em" : 0}>{slice.key.toUpperCase()}</tspan>
-                                    {isHovered && (
-                                        <tspan x={labelX} dy="1.1em" style={{ fontWeight: 700 }}>
-                                            {formatPercent(slice.value)}
-                                        </tspan>
-                                    )}
+                                    <tspan x={labelX}>{slice.key.toUpperCase()}</tspan>
                                 </text>
                             )}
                         </g>
@@ -115,11 +109,12 @@ export default function EmotionPieChart({ emotions }) {
                 })}
             </svg>
 
-            {/* readout line - this is what makes the tiny slivers (like a 7deg anger slice)
-                actually readable, since there's no room to print anything on them directly */}
+            {/* readout line - names the tiny slivers that have no room for a label.
+                no numbers here on purpose, the slider values aren't percentages of
+                each other and printing them as % confused people */}
             <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: hoveredSlice ? "var(--text-h)" : "var(--text)", textAlign: "center", marginTop: "0.75rem" }}>
                 {hoveredSlice
-                    ? `${hoveredSlice.key.toUpperCase()} · ${formatPercent(hoveredSlice.value)}`
+                    ? hoveredSlice.key.toUpperCase()
                     : "slice size = share of the campaign's total vibe mix"}
             </p>
         </div>
