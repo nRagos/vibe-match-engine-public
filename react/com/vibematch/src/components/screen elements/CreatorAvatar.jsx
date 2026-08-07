@@ -13,7 +13,8 @@ function initialsFor(name) {
     return name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 }
 
-// real photo if we have one, initials circle if we don't - beats a broken image icon
+// real photo if we have one, initials circle if we don't. our seeded creators are
+// made up so most of them land on initials 
 export default function CreatorAvatar({ name = "?", src, size = 48 }) {
     const [failed, setFailed] = useState(false);
     const showPhoto = Boolean(src) && !failed;

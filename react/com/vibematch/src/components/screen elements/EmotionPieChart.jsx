@@ -7,8 +7,7 @@ const CX = SIZE / 2;
 const CY = SIZE / 2;
 const R = 130;
 
-// heads up: these are independent 0-100 dials, not percentages - so the ANGLE gets
-// normalised to "share of total dial-turning" while hover shows the real dial value
+// slice ANGLE has to be normalised to "share of the total dial-turning", but the number we show on hover is the real dial value.those two numbers are different on purpose - see the caption under the chart
 function buildSlices(emotions) {
     const withValues = EMOTION_KEYS
         .map((key) => [key, emotions[key] ?? 0])
@@ -41,7 +40,11 @@ function slicePath(startAngle, sweep) {
     return `M ${CX} ${CY} L ${x1} ${y1} A ${R} ${R} 0 ${largeArc} 1 ${x2} ${y2} Z`;
 }
 
-// the campaign's vibe mix as a pie - slices wear the shared palette and grow on hover
+/**
+ * Interactive pie chart for a campaign's vibe mix. Each slice is coloured with
+ * that emotion's signature colour (same palette as the sliders/heatmap), shows
+ * its name when there's room, and grows + reveals its value on hover.
+ */
 export default function EmotionPieChart({ emotions }) {
     const [hovered, setHovered] = useState(null);
     const slices = buildSlices(emotions ?? {});
@@ -102,7 +105,9 @@ export default function EmotionPieChart({ emotions }) {
                 })}
             </svg>
 
-            {/* names the slivers too thin to label. no numbers - printing dials as % confused people */}
+            {/* readout line - names the tiny slivers that have no room for a label.
+                no numbers here on purpose, the slider values aren't percentages of
+                each other and printing them as % confused people */}
             <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: hoveredSlice ? "var(--text-h)" : "var(--text)", textAlign: "center", marginTop: "0.75rem" }}>
                 {hoveredSlice
                     ? hoveredSlice.key.toUpperCase()

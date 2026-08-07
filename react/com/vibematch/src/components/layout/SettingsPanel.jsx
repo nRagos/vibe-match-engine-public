@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { Palette } from "lucide-react";
 import ThemePickerModal from "../ThemePickerModal";
 
-// the drawer behind the gear. only themes in it so far, more settings land here later
+// just themes in here for now and maybe I'll put some other settings in here later
 export default function SettingsPanel({ open, onClose }) {
     const [themesOpen, setThemesOpen] = useState(false);
 
-    // escape closes the drawer, but not while the theme picker owns it
+    // esc closes the drawer
     useEffect(() => {
         if (!open || themesOpen) return;
         const handleKey = (e) => {

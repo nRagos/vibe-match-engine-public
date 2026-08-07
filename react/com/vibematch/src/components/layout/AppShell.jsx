@@ -1,10 +1,10 @@
 import TopNav from './TopNav';
-// sidebar's benched - the nav lives up top now, see TopNav.jsx
+
 // import Sidebar from './Sidebar';
-// TopBar was benched ages ago (just a bell), TopNav properly replaces it
+
 // import TopBar from './TopBar';
 
-// the frame around every page - nav on top, page drops in underneath
+// the frame around every page 
 function AppShell({ children }) {
     return (
         <div className="app-shell">

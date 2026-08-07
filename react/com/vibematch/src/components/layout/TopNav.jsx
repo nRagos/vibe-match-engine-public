@@ -3,11 +3,11 @@ import { NavLink } from 'react-router-dom';
 import { Home, Megaphone, ScanSearch, Settings } from 'lucide-react';
 import SettingsPanel from './SettingsPanel';
 
-// same NavLink trick the sidebar used - the current page gets to look bold n important
+// same NavLink trick the sidebar used to do - it knows when you're already on that page, so we can swap the class and make the current one look bold n important
 const linkClass = ({ isActive }) =>
     isActive ? "topnav-link topnav-link-active" : "topnav-link";
 
-// the nav moved upstairs. "new campaign" retired from here - roadmap and cards both point at it already
+//nav is up top now
 function TopNav() {
     const [settingsOpen, setSettingsOpen] = useState(false);
 

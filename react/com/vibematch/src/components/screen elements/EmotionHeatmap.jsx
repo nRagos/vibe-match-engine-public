@@ -1,9 +1,11 @@
 import { clampPercent, formatPercent } from "../../utils/formatters";
 
-// same row order as EMOTION BREAKDOWN on CreatorProfilePage
+// Same row order as the EMOTION BREAKDOWN section on CreatorProfilePage.
+// exported so EmotionTimeline can borrow them instead of keeping its own copy
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
-// mirrors .emotion-colours in index.css - tweak a colour and you MUST change both
+// Mirrors the .emotion-colours palette in index.css — one signature colour per emotion.
+// if you tweak a colour, change it in BOTH places or the sliders and the heatmap will disagree
 const EMOTION_COLOURS = {
     excitement:  "#f97316",
     serenity:    "#38bdf8",
@@ -52,7 +54,8 @@ function cellTextColour(value) {
     return clampPercent(value) > 72 ? "#fff" : INK;
 }
 
-// one column = one post. used to be second ranges, but nobody thinks in "15s-30s"
+// one column = one post, matching the timeline chart. this used to show the
+// second ranges from the data but nobody thinks in "15s-30s", they think in posts
 function segmentLabel(index) {
     return `POST ${index + 1}`;
 }
@@ -73,7 +76,7 @@ const axisLabelStyle = {
     textTransform: "uppercase",
 };
 
-// rows are the 12 axes, columns are posts + an OVERALL aggregate. colour = the score
+
 export default function EmotionHeatmap({ heatmap, window: postWindow }) {
     if (!heatmap || heatmap.isEmpty()) {
         return (
@@ -83,7 +86,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
         );
     }
 
-    // just the pager's slice, oldest first, numbered globally so POST 81 stays POST 81
+    
     const windowStart = postWindow?.start ?? 0;
     const segments = postWindow ? heatmap.segments.slice(postWindow.start, postWindow.end) : heatmap.segments;
 
@@ -102,7 +105,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
 
     return (
         <div>
-            {/* arc summary pill - PEAK pill got benched, ARC tells enough of the story on its own */}
+            {/* arc summary pill  */}
             {heatmap.arcShape && (
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "1rem" }}>
                     <span className="pill" style={{ fontWeight: "700" }}>ARC: {heatmap.arcShape}</span>
@@ -112,7 +115,9 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
             <div style={{ overflowX: "auto" }}>
                 <div style={{ display: "flex", gap: "0.75rem", minWidth: "fit-content" }}>
 
-                    {/* sticky + opaque bg so the row labels pin while the matrix scrolls past */}
+                    {/* y axis — emotion labels, one per matrix row (offset by the matrix border).
+                        sticky + an opaque bg so it pins in place while the matrix scrolls
+                        past underneath it - otherwise you lose track of which row is which */}
                     <div style={{
                         display: "grid",
                         gridTemplateRows: `repeat(${EMOTION_KEYS.length}, ${CELL_H}px)`,
