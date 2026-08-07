@@ -24,10 +24,8 @@ export async function fetchCreatorsForCampaign(campaignId) {
     return CreatorProfileDTO.fromList(response.data);
 }
 
-// POST /api/v1/campaigns/{id}/filter-creators — narrows creators down to the ones
-// eligible for this campaign. has to run before matching: the backend caches the
-// candidate list and /match reads it, 409ing if there's nothing cached.
-// pass null for activeDimensions to mean "all of them" (that's the backend default)
+// POST /api/v1/campaigns/{id}/filter-creators — must run before matching, /match 409s
+// without its cached candidate list. null activeDimensions means "all of them"
 export async function filterCreatorsForCampaign(campaignId, activeDimensions) {
     const response = await axios.post(
         `${API_BASE}/campaigns/${campaignId}/filter-creators`,
@@ -36,16 +34,13 @@ export async function filterCreatorsForCampaign(campaignId, activeDimensions) {
     return response.data; // { candidateIds, matchCount, activeDimensions }
 }
 
-// POST /api/v1/campaigns/{id}/match — scores the last filtered candidates and
-// returns the ones clearing the campaign's threshold
+// POST /api/v1/campaigns/{id}/match — scores the filtered candidates, returns those over threshold
 export async function runMatchingForCampaign(campaignId) {
     const response = await axios.post(`${API_BASE}/campaigns/${campaignId}/match`);
     return CreatorProfileDTO.fromList(response.data);
 }
 
-// POST /api/v1/campaigns/suggest-vibe — turns a plain-language brief into the twelve
-// vibe weights. suggestion only: StepTwo drops them onto the sliders and the manager
-// is free to drag anything afterwards.
+// POST /api/v1/campaigns/suggest-vibe — brief in, twelve vibe weights out. a suggestion, not a lock
 export async function suggestVibeWeights(description) {
     const response = await axios.post(`${API_BASE}/campaigns/suggest-vibe`, { description });
     return response.data; // { emotionalProfile: {...twelve axes}, summary }

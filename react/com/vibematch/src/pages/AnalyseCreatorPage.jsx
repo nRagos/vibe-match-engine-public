@@ -144,8 +144,7 @@ export default function AnalyseCreatorPage() {
     return (
         <main className="analyse-creator-page emotion-colours">
             <header className="analyse-creator-header">
-                {/* kicker pill benched - the h1 says what the page is, the pill was
-                    just saying it again in a smaller font */}
+                {/* kicker pill benched - the h1 already says this, just bigger */}
                 {/* <div className="page-kicker">
                     <span className="page-kicker-dot" />
                     Creator intelligence

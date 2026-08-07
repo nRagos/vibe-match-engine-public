@@ -43,8 +43,7 @@ export default function HomePage() {
                 </section>
             </header>
 
-            {/* what you can do, each with a way in. deliberately NOT a numbered process -
-                these are separate use cases, not steps */}
+            {/* separate use cases, NOT a numbered process - they aren't steps */}
             <section className="home-actions" aria-labelledby="capabilities-title">
                 <h2 id="capabilities-title" className="visually-hidden">What you can do</h2>
                 <Roadmap />

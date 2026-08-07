@@ -1,24 +1,17 @@
 import Modal from "./screen elements/Modal";
 
-// the two profiles compared by RMSD get one colour each, kept consistent everywhere
-// they appear (bars, legend dots, formula letters). t is warm because it's brand-crafted,
-// c is cool because it's measured from content by AI. these two colours are NOT used
-// outside Step 2, they belong exclusively to the t/c comparison.
+// t warm (brand-crafted), c cool (AI-measured). these two belong to the t/c comparison and nothing else
 const T_COLOUR = "#c2410c";
 const C_COLOUR = "#0f766e";
 
-// the single accent used in Step 1 and the closing line for the two emotional-core
-// concepts ("vibe" and "authenticity gap"). everything else earns attention through
-// font-weight alone, not colour.
+// the one accent for "vibe" and "authenticity gap" - everything else earns attention via font-weight
 const VIBE_ACCENT = "#be185d";
 
-// illustrative bar heights only. these are not real emotion weights, they're a visual
-// anchor showing "same 8 axes, different values". kept static on purpose.
+// illustrative only, NOT real weights - just shows "same 8 axes, different values"
 const T_HEIGHTS = [70, 55, 40, 25, 15, 30, 45, 60];
 const C_HEIGHTS = [60, 35, 65, 20, 25, 40, 30, 55];
 
-// the overlay/escape-key/close-button plumbing lives in Modal now - this file just
-// brings the content. same modal as before, minus 80 lines of shell
+// Modal owns the overlay/escape/close plumbing now, this file just brings content
 export default function HowScoreIsCalculatedModal({ open, onClose }) {
   return (
     <Modal

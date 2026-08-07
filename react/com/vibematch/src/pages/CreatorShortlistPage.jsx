@@ -10,8 +10,7 @@ import { useState, useEffect, useRef } from "react";
 import LoadingPage from "./LoadingPage";
 import { fetchCreatorsForCampaign, filterCreatorsForCampaign, runMatchingForCampaign } from "../controllers/campaignController";
 
-// the two filter chips the backend lets us toggle. platform presence is always
-// checked and deliberately isn't in here - you can't turn it off
+// the toggleable chips. platform presence isn't here on purpose - you can't turn it off
 const DIMENSIONS = [
     { key: "CONTENT_CATEGORY", label: "KEYWORD MATCH" },
     { key: "FOLLOWER_RANGE",   label: "FOLLOWER RANGE" },
@@ -43,12 +42,10 @@ export default function CreatorShortlistPage() {
     const [page, setPage] = useState(0);
     const loading = Boolean(campaign?.id) && loadedCampaignId !== campaign.id;
 
-    // bumped every time a filter goes out, so a slow older response can't
-    // overwrite the result of a newer one
+    // bumped per filter so a slow old response can't overwrite a newer one
     const filterRunRef = useRef(0);
 
-    // runs the filter for whatever chips are on. this only works out WHO would be
-    // considered - it never scores anyone, so it's cheap to re-run
+    // works out WHO would be considered - never scores anyone, so it's cheap to re-run
     function runFilter(dims) {
         const runId = ++filterRunRef.current;
         setFiltering(true);
@@ -60,8 +57,7 @@ export default function CreatorShortlistPage() {
                 setCandidateCount(result.matchCount);
 
                 if (result.matchCount === 0) {
-                    // no chips left to relax means nobody's even on the campaign's
-                    // platforms - toggling more won't rescue it
+                    // no chips left to relax means nobody's even on the campaign's platforms
                     setError((result.activeDimensions ?? []).length === 0
                         ? "No creators are on any platform this campaign requires. Try editing the campaign's channels."
                         : "No creators match every active filter. Try switching one off.");
@@ -79,12 +75,10 @@ export default function CreatorShortlistPage() {
             });
     }
 
-    // on open: go straight to whatever's already stored in the database. a campaign
-    // that's been matched before shouldn't get re-scored just because the filter
-    // cache went cold (it lives in memory, so it's empty after every backend restart)
+    // on open, read what's stored - an already-matched campaign shouldn't re-score just
+    // because the in-memory filter cache went cold after a backend restart
     useEffect(() => {
-        // no campaign means there's nothing to fetch - the render below says so.
-        // bailing without touching state keeps this effect free of cascading renders
+        // nothing to fetch, and bailing without touching state avoids cascading renders
         if (!campaign?.id) return;
 
         // StrictMode double-fires effects in dev, so tag the run and ignore stale ones
@@ -105,8 +99,7 @@ export default function CreatorShortlistPage() {
                     return;
                 }
 
-                // nothing stored. either matching already ran and nobody made the cut,
-                // or it's never run at all - the status tells us which
+                // nothing stored - the status says whether matching ran and found nobody, or never ran
                 setHasStoredResults(false);
                 if (["REVIEWING", "FINALISED", "ARCHIVED"].includes(campaign.status)) {
                     setNotice(`Matching ran before, but no creators cleared the ${campaign.vibeThreshold ?? 70}% threshold.`);
@@ -136,8 +129,7 @@ export default function CreatorShortlistPage() {
 
     // the cheap one: just reads what's already in the database, never scores
     function handleShowCreators() {
-        // same latest-wins guard the filter uses, so a slow read can't land on top
-        // of a newer one
+        // same latest-wins guard the filter uses
         const runId = ++filterRunRef.current;
         setShowing(true);
         setError("");
@@ -161,15 +153,12 @@ export default function CreatorShortlistPage() {
             });
     }
 
-    // the expensive one: scores the filtered candidates. only needed the first time
-    // (or when you deliberately want a fresh run)
+    // the expensive one: scores the filtered candidates. only needed once, or for a fresh run
     function handleRunMatching() {
         setMatching(true);
         setError("");
         setNotice("");
-        // filter first, always. the backend scores whatever the filter last cached,
-        // and that cache is in-memory - so refreshing it right before matching keeps
-        // the two in step and stops the "no filter results cached" 409 happening at all
+        // filter first, always - refreshing the in-memory cache right before matching dodges the 409
         runFilter(activeDimensions)
             .then((result) => {
                 if (!result || result.matchCount === 0) return null; // runFilter already explained why
@@ -184,8 +173,7 @@ export default function CreatorShortlistPage() {
                 }
             })
             .catch((err) => {
-                // 409 = the cached candidate list expired (or the backend restarted).
-                // only fix is to filter again, so send them back to that step
+                // 409 = cached candidate list expired, so send them back to filtering
                 if (err.response?.status === 409) {
                     setError("Your candidate selection expired. Try running matching again.");
                 } else {
@@ -207,8 +195,7 @@ export default function CreatorShortlistPage() {
         );
     }
 
-    // gets the campaign's emotion vibe scores - safe down here, campaign is
-    // guaranteed to exist past the guard above
+    // safe down here - the guard above guarantees campaign exists
     const ep = campaign.emotionalProfile ?? {};
     const threshold = campaign.vibeThreshold ?? 70;
 
@@ -233,17 +220,15 @@ export default function CreatorShortlistPage() {
         
         <div style={{ position: "relative", padding: "2rem" }}>
             <ExitButton />
-            {/* heading gets a right margin so it can never run under the x button,
-                no matter how long a campaign name makes the page */}
+            {/* right margin so a long campaign name can't run the heading under the x */}
             <h1 style={{ marginRight: "3.5rem" }}>Creator Shortlist</h1>
 
-            {/* the filter controls lead the page now - who's even in the running gets
-                decided before anything below it means anything */}
+            {/* filters lead the page - who's in the running decides what everything below means */}
             <Container>
                 <p className="form-label">WHO GETS CONSIDERED</p>
                 <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
-                    These chips shape a matching run - they don't filter the list below.
-                    being on one of the campaign's channels is always required.
+                    These buttons filter the initial matching run. Being on at least one of
+                    the campaign's chosen platforms is a requirement
                 </p>
 
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
@@ -274,8 +259,7 @@ export default function CreatorShortlistPage() {
                         >
                             {showing ? "LOADING…" : "SHOW CREATORS →"}
                         </button>
-                        {/* the expensive one - actually scores creators. only needed the
-                            first time round, or when you deliberately want a fresh run */}
+                        {/* the expensive one - only needed first time, or for a deliberate re-run */}
                         <button
                             className="btn-secondary"
                             onClick={handleRunMatching}
@@ -298,8 +282,7 @@ export default function CreatorShortlistPage() {
                 {error && <p className="error-text" style={{ marginTop: "0.75rem" }}>{error}</p>}
             </Container>
 
-            {/* creators are the main event now, campaign summary is a sidebar reminder.
-                arriving here and seeing the campaign first was the mentors' complaint */}
+            {/* creators lead, campaign is a sidebar reminder - seeing it first was the mentors' complaint */}
             <div className="shortlist-layout">
 
                 {/* ===== left: the creators ===== */}
@@ -367,8 +350,7 @@ export default function CreatorShortlistPage() {
                         <button className="btn-secondary" onClick={() => exportAsXlsx(creators, campaign.campaignName)}>
                             Export XLSX
                         </button>
-                        {/* pdf gets the whole campaign object, not just the name - it prints the
-                            campaign details up top before the creator table */}
+                        {/* pdf needs the whole campaign - it prints the details above the table */}
                         <button className="btn-secondary" onClick={() => exportAsPdf(creators, campaign)}>
                             Export PDF
                         </button>
@@ -384,8 +366,7 @@ export default function CreatorShortlistPage() {
                         <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.15rem 0" }}>
                             Launch date · {campaign.launchDate}
                         </p>
-                        {/* older campaigns have no platform requirements at all, which
-                            used to render a sad dangling "Platforms:" with nothing after it */}
+                        {/* older campaigns have no platform requirements - used to dangle a sad "Platforms:" */}
                         <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.15rem 0" }}>
                             Channels · {(campaign.platforms ?? []).join(", ") || "—"}
                         </p>

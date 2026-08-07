@@ -1,5 +1,4 @@
-// four steps, two pages - the wizard owns 1 and 2, the shortlist owns 3 and 4.
-// verb phrases on purpose, "Setup" told the user nothing
+// four steps, two pages - wizard owns 1 and 2, shortlist owns 3 and 4. verbs on purpose
 const STEPS = [
     { n: 1, label: "Campaign details" },
     { n: 2, label: "Dial in the vibe" },

@@ -1,12 +1,9 @@
-// benched 2026-07-30 - nav moved up top, see TopNav.jsx. keeping this around in case
-// we want the left rail back for a wider layout later. its CSS is benched too, so
-// un-benching means bringing back the .sidebar* block in index.css as well
+// benched 2026-07-30 - nav moved up top, see TopNav.jsx. un-benching also needs the .sidebar* block back in index.css
 import { NavLink, Link } from 'react-router-dom';
 import { Home, Megaphone, Plus, ScanSearch } from 'lucide-react';
-// LogIn and Users icons are on the bench too, only used by the commented-out links below
+// LogIn and Users icons are benched too, only the commented-out links below used them
 
-// NavLink is like Link but it knows when you're already on that page,
-// so we can swap the class and make the current one look bold n important
+// NavLink knows when you're already on that page, so the current one can look bold n important
 const linkClass = ({ isActive }) =>
     isActive ? "sidebar-link sidebar-link-active" : "sidebar-link";
 

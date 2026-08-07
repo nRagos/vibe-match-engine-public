@@ -1,9 +1,7 @@
-// benched - TopNav.jsx does this job properly now (and its gear actually does something).
-// left here in case the bell ever gets a purpose
+// benched - TopNav.jsx does this properly now. left here in case the bell ever gets a purpose
 import { Bell } from 'lucide-react';
 
-// the skinny frosted bar across the top. the bell doesn't do anything yet,
-// it's just here to look professional until we give it a job
+// the skinny frosted bar across the top. the bell just looks professional, does nothing
 function TopBar() {
     return (
         <header className="topbar">

@@ -1,6 +1,4 @@
-// all the "is this input actually okay" checks live here so the wizard steps
-// can stay about layout. every function returns null when things are fine,
-// or the message to show the user when they arent
+// every check lives here so the wizard steps stay about layout. null = fine, string = the complaint
 
 // ===== step one, one function per field =====
 
@@ -33,12 +31,8 @@ export function validatePlatforms(platforms) {
 
 // ===== keywords, the fussy one =====
 
-// keywords get split on commas and shipped off as the campaign's content categories,
-// which is literally what creators get filtered against. so junk in here isn't harmless -
-// it's a filter that quietly matches nobody. hence all the rules below.
-//
-// heads up on the digit rule: we count DIGIT CHARACTERS, not numbers. "top10" is two
-// digits and totally fine, "abc123456" is six and gets bounced
+// these become the campaign's content categories, so junk here is a filter that matches nobody.
+// digit rule counts CHARACTERS not numbers - "top10" is two and fine, "abc123456" is six and bounced
 const MAX_DIGITS = 5;
 const MAX_KEYWORD_LENGTH = 40;
 const MAX_KEYWORDS = 15;
@@ -48,8 +42,7 @@ export function validateKeywords(raw) {
     // keywords are optional - an empty box is a perfectly good answer
     if (!text) return null;
 
-    // one trailing comma is just how people type, we forgive it. everything else
-    // gets split as-is (no dropping empties!) because the empty gaps ARE the bug we're hunting
+    // forgive one trailing comma, but keep the empties - those gaps ARE the bug we're hunting
     const segments = text.replace(/,\s*$/, "").split(",");
 
     for (const segment of segments) {
@@ -88,8 +81,7 @@ export function validateKeywords(raw) {
 
 // ===== the composers the Next / Create buttons use =====
 
-// runs every field check and hands back { fieldName: message } for whatever failed.
-// empty object means we're good to go
+// { fieldName: message } for whatever failed. empty object means we're good to go
 export function validateStepOne(formData) {
     const checks = {
         campaignName: validateCampaignName(formData.campaignName),

@@ -1,20 +1,16 @@
 import { useForm } from 'react-hook-form';
 import Container from '../components/screen elements/Container';
 
-// LoginForm component handles user authentication with form validation
 export default function Login() {
-  // useForm hook from react-hook-form manages form state, validation, and submission
-  // mode: 'onChange' enables real-time validation as user types
+  // onChange mode = it complains as you type, not after you've given up
   const { register, handleSubmit, formState: { errors } } = useForm({
     mode: 'onChange'
   });
 
-  // onSubmit is called when form is submitted successfully (all validations pass)
-  // 'data' contains the form values: { name: string, password: string }
+  // no auth behind this yet - just proves the form validates
   function onSubmit(data) {
-    // no reason to ever echo a typed password back onto the screen, even in a demo
+    // never echo a typed password back onto the screen, even in a demo
     alert(`Username: ${data.name}`);
-    // In a real app, this would send data to a backend API for authentication
   }
 
   return (

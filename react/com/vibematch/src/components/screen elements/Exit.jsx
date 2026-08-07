@@ -1,10 +1,7 @@
-// I will create an exit button that will take the user back to the previos page they were on. I will use the useHistory hook from react-router-dom to achieve this.
-
 import { useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
 
-// optional style prop lets a page nudge the button around when the default
-// top-right spot crowds something (looking at you, giant match score)
+// back to wherever they came from. style prop nudges it when top-right crowds something
 export function ExitButton({ style }) {
     const navigate = useNavigate();
 

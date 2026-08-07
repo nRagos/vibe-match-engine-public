@@ -1,5 +1,4 @@
-// below this an emotion is noise not signal - don't print it. mentors were clear
-// that zeros and near-zeros dilute the picture
+// below this an emotion is noise not signal - don't print it
 export const EMOTION_NOISE_FLOOR = 5;
 
 export const EMOTION_KEYS = [
@@ -17,7 +16,7 @@ export const EMOTION_KEYS = [
     "seriousness",
 ];
 
-// Mirrors the .emotion-colours palette in index.css.
+// mirrors .emotion-colours in index.css - change a colour in both places
 export const EMOTION_COLOURS = {
     excitement: "#f97316",
     serenity: "#38bdf8",

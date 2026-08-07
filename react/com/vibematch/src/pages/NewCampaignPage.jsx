@@ -1,7 +1,8 @@
 ﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ExitButton } from "../components/screen elements/Exit";
-import Stepper from "../components/screen elements/Stepper";
+// Stepper benched along with the breadcrumb below
+// import Stepper from "../components/screen elements/Stepper";
 import StepOne from "./StepOne";
 import StepTwo from "./StepTwo";
 import { submitCampaign } from "../controllers/campaignController";
@@ -43,8 +44,7 @@ export default function NewCampaignPage() {
     async function handleSubmit() {
         setSubmitError("");
         try {
-            // straight to matching for the campaign we just made. landing on
-            // "all campaigns" was the thing the mentors stopped the demo over
+            // straight to this campaign's shortlist - landing on "all campaigns" stopped the demo
             const created = await submitCampaign(formData);
             navigate("/creatorshortlist", { state: { campaign: created } });
         } catch {
@@ -57,10 +57,10 @@ export default function NewCampaignPage() {
         <div className="page-narrow" style={{ position: "relative" }}>
             <ExitButton />
 
-            {/* steps 3 and 4 live on the shortlist page, same breadcrumb carries over */}
-            <div style={{ marginTop: "1.5rem" }}>
+            {/* breadcrumb benched - the step headings already say where you are */}
+            {/* <div style={{ marginTop: "1.5rem" }}>
                 <Stepper current={step} />
-            </div>
+            </div> */}
 
             {step === 1
                 ? <StepOne formData={formData} setFormData={setFormData} onNext={() => setStep(2)} />

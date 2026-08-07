@@ -1,7 +1,6 @@
 import { EMOTION_KEYS } from "./emotionHeatmapConfig";
 
-// same two colours the score explainer uses for t and c. warm = what the brand
-// asked for, cool = what the ai measured. keep them matching or the modal lies
+// same t/c colours the score explainer uses - keep them matching or the modal lies
 const TARGET_COLOUR = "#c2410c";
 const CREATOR_COLOUR = "#0f766e";
 
@@ -16,9 +15,7 @@ function axisAngle(i, count) {
     return -90 + (i * 360) / count;
 }
 
-// turns a {joy: 60, anger: 0, ...} object into polygon points.
-// always walks ALL 12 keys - if the two shapes had different vertices they'd
-// be comparing different things and the overlap would be nonsense
+// always walks ALL 12 keys - different vertices would make the overlap nonsense
 function polygonPoints(emotions, cx, cy, r) {
     return EMOTION_KEYS
         .map((key, i) => {
@@ -29,11 +26,7 @@ function polygonPoints(emotions, cx, cy, r) {
         .join(" ");
 }
 
-/**
- * Overlays the campaign's target vibe against a creator's measured vibe on one
- * radar. The overlap is the whole point - it's what turns "97% match" into
- * something you can actually see.
- */
+// target vs measured on one radar. the overlap is the point - it's what makes "97%" visible
 export default function VibeRadar({ campaignEmotions, creatorEmotions, size = 320, showLabels = true }) {
     // labels need room outside the rings, so the shape shrinks when they're on
     const padding = showLabels ? 54 : 6;

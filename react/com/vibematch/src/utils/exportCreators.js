@@ -15,8 +15,7 @@ function emotionEntries(creator) {
     return Object.entries(creator.emotionalProfile ?? {});
 }
 
-// the backend doesn't send age/gender/country yet, so these show up as
-// undefined - this swaps that ugly literal "undefined" for a plain dash
+// backend doesn't send age/gender/country yet, so swap the ugly "undefined" for a dash
 function orDash(value) {
     return value == null || value === '' ? '—' : value;
 }
@@ -145,8 +144,7 @@ function subScoreEntries(creator) {
     return entries;
 }
 
-// per-post emotion rows in chronological order plus the OVERALL aggregate.
-// returns null when there's no heatmap data so exports can just skip the section
+// per-post rows oldest first plus OVERALL. null when there's nothing, so exports can skip the section
 function postHistoryRows(heatmap) {
     if (!heatmap || (heatmap.isEmpty && heatmap.isEmpty())) return null;
     const rows = (heatmap.segments ?? []).map((s, i) => [`POST ${i + 1}`, s.emotions ?? {}]);

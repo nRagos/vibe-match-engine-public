@@ -1,28 +1,24 @@
 import { useState } from "react";
 import * as RadixSlider from "@radix-ui/react-slider";
 
-// typed inputs can go past whatever window the slider is currently showing, but
-// not past this - nobody has 2 billion followers and a stray extra digit shouldn't
-// send the slider window into orbit
+// typed values can leave the slider's window but not this - a stray digit shouldn't send it into orbit
 const ABSOLUTE_MAX = 2_000_000_000;
 
-// "1 250 000" / "1,250,000" -> 1250000, or null if anything non-numeric survives.
-// stripping whitespace and commas first means the digits-only check rejects
-// negatives, letters, symbols and decimals all in one shot
+// "1 250 000" -> 1250000, or null. stripping spaces/commas first lets one digits-only
+// check reject negatives, letters, symbols and decimals in a single shot
 function parseTyped(text) {
     const cleaned = text.replace(/[\s,]/g, "");
     if (!/^\d+$/.test(cleaned)) return null;
     return Math.min(Number(cleaned), ABSOLUTE_MAX);
 }
 
-// value is an array — one number [50] for single handle, two [min, max] for dual handle
-// onValueChange fires when a handle moves, returns the updated array.
-// pass editable on a dual slider to let the MIN/MAX numbers themselves be typed in
+// value is an array:
+//   [50]        single handle
+//   [min, max]  dual handle - pass editable to let the MIN/MAX numbers be typed in
 export default function Slider({ value, onValueChange, min, max, step, label, editable }) {
     const isDual = value.length === 2;
 
-    // raw text sitting in the MIN/MAX boxes while someone's mid-type -
-    // null means "not editing that box right now, just show the real value"
+    // raw text while someone's mid-type. null means "not editing, just show the real value"
     const [drafts, setDrafts] = useState([null, null]);
 
     function startEditing(index) {
@@ -43,9 +39,8 @@ export default function Slider({ value, onValueChange, min, max, step, label, ed
         });
     }
 
-    // commit one box on blur/Enter: garbage or an empty box just reverts, and typing
-    // a min above the max (or a max below the min) drags the other handle along too -
-    // clamping the number instead would throw away what the user just typed on purpose
+    // commit on blur/Enter. garbage reverts, and a min above the max drags the other
+    // handle along - clamping instead would throw away what they deliberately typed
     function commitDraft(index) {
         const draft = drafts[index];
         setDrafts(prev => {
@@ -87,9 +82,7 @@ export default function Slider({ value, onValueChange, min, max, step, label, ed
                 {isDual && <RadixSlider.Thumb className="slider-thumb" aria-label="Maximum" />}
             </RadixSlider.Root>
 
-            {/* show values below — single shows one centred, dual shows min and max on each side.
-                dual mode gets lil MIN/MAX tags so you know which number is which.
-                editable dual mode swaps the plain numbers for actual typeable boxes */}
+            {/* single centres one value, dual gets MIN/MAX tags, editable dual gets typeable boxes */}
             {isDual && editable ? (
                 <div className="slider-values">
                     <span>

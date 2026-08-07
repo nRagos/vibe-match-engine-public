@@ -1,5 +1,4 @@
-// a labelled input. now with an optional error message that turns the border red and
-// prints the complaint underneath - pass no error and it looks exactly like it always did
+// a labelled input. pass an error and the border goes red with the complaint underneath
 export default function TextBox({label, name, value, onChange, onBlur, error, placeholder, multiline, type}) {
 
     const inputClass = error ? "form-input form-input--invalid" : "form-input";

@@ -5,11 +5,9 @@ import Modal from "./Modal";
 import MatchExplainer from "../MatchExplainer";
 import HowScoreIsCalculatedModal from "../HowScoreIsCalculatedModal";
 
-// used to be a numbered 1-2-3-4 strip. mentors killed that - "view campaigns" isn't
-// a step in making a campaign, it's its own thing, and stringing them together read
-// like one process. now it's just "here's what you can do", each with a way in
+// was a numbered 1-2-3-4 strip until mentors killed it - these aren't steps, they're just things you can do
 
-// shared bits of styling for the popup copy, so every paragraph doesn't repeat itself
+// shared styling for the popup copy so every paragraph doesn't repeat itself
 const bodyText = {
     fontFamily: "var(--custom-badge)",
     fontSize: "14px",
@@ -111,8 +109,7 @@ const CAPABILITIES = [
                 </p>
             </>
         ),
-        // this is the one that carries the explainer - it's where a score first shows
-        // up, so it's where "where did that come from?" hits
+        // carries the explainer - first place a score shows up is where "where'd that come from?" hits
         showExplainer: true,
     },
 ];
@@ -123,8 +120,7 @@ export default function Roadmap() {
 
     const open = CAPABILITIES.find(c => c.id === openId);
 
-    // close this popup first, then open the big one - two modals stacked means two
-    // escape-key listeners fighting over who closes
+    // close this one first - two stacked modals means two escape listeners fighting
     function openScoreModal() {
         setOpenId(null);
         setScoreModalOpen(true);
@@ -141,9 +137,7 @@ export default function Roadmap() {
                             className="capability-card"
                             style={{ "--card-accent": c.accent, "--card-ink": c.ink }}
                         >
-                            {/* invisible link stretched over the whole card. keeps the markup
-                                valid (no button inside an anchor) and you still get proper
-                                keyboard focus + right-click-open-in-new-tab */}
+                            {/* invisible link over the whole card - valid markup, real focus, opens in a new tab */}
                             <Link to={c.route} className="capability-hit" aria-label={c.cta} />
 
                             <div className="capability-chip"><Icon size={20} /></div>

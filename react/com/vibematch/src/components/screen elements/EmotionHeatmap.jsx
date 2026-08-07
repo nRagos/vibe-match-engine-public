@@ -1,11 +1,9 @@
 import { clampPercent, formatPercent } from "../../utils/formatters";
 
-// Same row order as the EMOTION BREAKDOWN section on CreatorProfilePage.
-// exported so EmotionTimeline can borrow them instead of keeping its own copy
+// same row order as EMOTION BREAKDOWN on CreatorProfilePage
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
-// Mirrors the .emotion-colours palette in index.css — one signature colour per emotion.
-// if you tweak a colour, change it in BOTH places or the sliders and the heatmap will disagree
+// mirrors .emotion-colours in index.css - tweak a colour and you MUST change both
 const EMOTION_COLOURS = {
     excitement:  "#f97316",
     serenity:    "#38bdf8",
@@ -54,8 +52,7 @@ function cellTextColour(value) {
     return clampPercent(value) > 72 ? "#fff" : INK;
 }
 
-// one column = one post, matching the timeline chart. this used to show the
-// second ranges from the data but nobody thinks in "15s-30s", they think in posts
+// one column = one post. used to be second ranges, but nobody thinks in "15s-30s"
 function segmentLabel(index) {
     return `POST ${index + 1}`;
 }
@@ -76,12 +73,7 @@ const axisLabelStyle = {
     textTransform: "uppercase",
 };
 
-/**
- * Colour-coordinated heatmap matrix of a creator's emotions.
- * Rows are the twelve vibe axes; columns are the creator's analysed content
- * segments in journey order, plus an OVERALL column from the aggregate profile.
- * Cell colour encodes the score: paper (0) → the emotion's colour (50) → ink (100).
- */
+// rows are the 12 axes, columns are posts + an OVERALL aggregate. colour = the score
 export default function EmotionHeatmap({ heatmap, window: postWindow }) {
     if (!heatmap || heatmap.isEmpty()) {
         return (
@@ -91,10 +83,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
         );
     }
 
-    // only the slice the pager is pointing at (all segments if no window given).
-    // numbering stays global so POST 81 is POST 81 on every page.
-    // oldest post is the FIRST column - history reads left to right into the present.
-    // note: OVERALL is always the whole-history aggregate, not just this window
+    // just the pager's slice, oldest first, numbered globally so POST 81 stays POST 81
     const windowStart = postWindow?.start ?? 0;
     const segments = postWindow ? heatmap.segments.slice(postWindow.start, postWindow.end) : heatmap.segments;
 
@@ -123,9 +112,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
             <div style={{ overflowX: "auto" }}>
                 <div style={{ display: "flex", gap: "0.75rem", minWidth: "fit-content" }}>
 
-                    {/* y axis — emotion labels, one per matrix row (offset by the matrix border).
-                        sticky + an opaque bg so it pins in place while the matrix scrolls
-                        past underneath it - otherwise you lose track of which row is which */}
+                    {/* sticky + opaque bg so the row labels pin while the matrix scrolls past */}
                     <div style={{
                         display: "grid",
                         gridTemplateRows: `repeat(${EMOTION_KEYS.length}, ${CELL_H}px)`,
