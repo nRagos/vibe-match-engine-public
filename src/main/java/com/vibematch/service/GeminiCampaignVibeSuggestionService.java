@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -136,6 +137,11 @@ public class GeminiCampaignVibeSuggestionService {
                     .build();
         } catch (EmotionAnalysisException | IllegalArgumentException | IllegalStateException ex) {
             throw ex;
+        } catch (RestClientResponseException ex) {
+            log.error("Gemini call failed for campaign vibe suggestion: HTTP {} - {}",
+                    ex.getStatusCode().value(), ex.getResponseBodyAsString(), ex);
+            throw new EmotionAnalysisException(
+                    "Gemini failed to suggest vibe weights for the campaign brief.", ex);
         } catch (Exception ex) {
             log.error("Gemini call failed for campaign vibe suggestion", ex);
             throw new EmotionAnalysisException(

@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vibematch.dto.gemini.FrameEmotionScore;
@@ -289,6 +290,10 @@ public class GeminiFrameEmotionAnalysisService {
                     warnings
             );
 
+        } catch (RestClientResponseException ex) {
+            log.error("Gemini call failed for frame folder {} (content {}): HTTP {} - {}",
+                    folderPath, contentId, ex.getStatusCode().value(), ex.getResponseBodyAsString(), ex);
+            throw new EmotionAnalysisException("Failed to analyse frame folder: " + folderPath, ex);
         } catch (Exception ex) {
             log.error("Gemini call failed for frame folder {} (content {})", folderPath, contentId, ex);
             throw new EmotionAnalysisException("Failed to analyse frame folder: " + folderPath, ex);
@@ -333,6 +338,10 @@ public class GeminiFrameEmotionAnalysisService {
                     response.qualityFlags() == null ? List.of() : response.qualityFlags(),
                     response.warnings() == null ? List.of() : response.warnings()
             );
+        } catch (RestClientResponseException ex) {
+            log.error("Gemini call failed for image {} (content {}): HTTP {} - {}",
+                    imagePath, contentId, ex.getStatusCode().value(), ex.getResponseBodyAsString(), ex);
+            throw new EmotionAnalysisException("Failed to analyse image: " + imagePath, ex);
         } catch (Exception ex) {
             log.error("Gemini call failed for image {} (content {})", imagePath, contentId, ex);
             throw new EmotionAnalysisException("Failed to analyse image: " + imagePath, ex);

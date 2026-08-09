@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.net.URI;
 import java.util.List;
@@ -149,6 +150,12 @@ public class GeminiYoutubeVideoAnalysisService {
                     response.warnings() == null ? List.of() : List.copyOf(response.warnings()));
         } catch (EmotionAnalysisException ex) {
             throw ex;
+        } catch (RestClientResponseException ex) {
+            log.error("Gemini call failed for YouTube candidate {}: HTTP {} - {}",
+                    candidateId, ex.getStatusCode().value(), ex.getResponseBodyAsString(), ex);
+            throw new EmotionAnalysisException(
+                    "Gemini failed to analyse YouTube candidate " + candidateId,
+                    ex);
         } catch (Exception ex) {
             log.error("Gemini call failed for YouTube candidate {}", candidateId, ex);
             throw new EmotionAnalysisException(
