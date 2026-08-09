@@ -9,11 +9,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.vibematch.model.Creator;
+import jakarta.persistence.LockModeType;
 
 /**
  * Spring Data JPA repository for {@link Creator} entities.
@@ -28,10 +30,15 @@ import com.vibematch.model.Creator;
  * dynamic {@code Specification<Creator>} predicates (e.g. campaign-builder
  * discovery filters) without hand-writing JPQL for every combination.
  * </p>
+ * <p>
+ * Creator-analysis completion uses a pessimistic write lookup to serialise updates to
+ * the persisted content count and recency-weighted emotional profile.
+ * </p>
  *
  * @author Karabo Motsileng
- * @version 1.0
- * @since 2026-05-15
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 @Repository
 public interface CreatorRepository extends JpaRepository<Creator, UUID>, JpaSpecificationExecutor<Creator> {
@@ -92,6 +99,21 @@ public interface CreatorRepository extends JpaRepository<Creator, UUID>, JpaSpec
            "LEFT JOIN FETCH ep.emotions " +
            "WHERE c.id = :id")
     Optional<Creator> findByIdWithEmotionalProfile(@Param("id") UUID id);
+
+    /**
+     * Loads a creator while holding a pessimistic database write lock.
+     * <p>
+     * YouTube analysis completion reads and updates both the analysed-content count and
+     * emotional profile. Retaining this lock for the surrounding transaction prevents two
+     * completions from blending against the same stale profile snapshot.
+     * </p>
+     *
+     * @param id creator identifier
+     * @return the locked creator, or empty when absent
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Creator c WHERE c.id = :id")
+    Optional<Creator> findByIdForUpdate(@Param("id") UUID id);
 
     /**
      * Returns a creator with its complete emotional object graph fully initialised,

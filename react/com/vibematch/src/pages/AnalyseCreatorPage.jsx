@@ -1,13 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-    analyseYoutubeCandidate,
+    analyseYoutubeCandidates,
     apiErrorMessage,
     fetchCreators,
     syncYoutubeChannel,
 } from "../controllers/youtubeController";
+import {
+    EMOTION_KEYS,
+    plutchikToVibeScores,
+} from "../components/screen elements/emotionHeatmapConfig";
 
 const INITIAL_STATUS = "READY";
 
+/**
+ * Runs the creator-analysis workflow from YouTube discovery through Gemini scoring,
+ * then presents the latest content signals and the creator's refreshed profile.
+ *
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
+ */
 export default function AnalyseCreatorPage() {
     const [mode, setMode] = useState("existing");
     const [query, setQuery] = useState("");
@@ -18,6 +30,7 @@ export default function AnalyseCreatorPage() {
     const [handle, setHandle] = useState("");
     const [maxVideos, setMaxVideos] = useState(10);
     const [status, setStatus] = useState(INITIAL_STATUS);
+    const [candidates, setCandidates] = useState([]);
     const [candidate, setCandidate] = useState(null);
     const [analysis, setAnalysis] = useState(null);
     const [error, setError] = useState("");
@@ -26,10 +39,16 @@ export default function AnalyseCreatorPage() {
         () => creators.find((creator) => creator.id === selectedCreatorId) ?? null,
         [creators, selectedCreatorId],
     );
+    // a linked channel is the source of truth for an existing creator, so the
+    // handle stays locked instead of letting this analysis silently relink them.
     const handleLocked = Boolean(selectedCreator?.youtubeHandle);
     const youtubeHandle = selectedCreator?.youtubeHandle ?? handle;
+    // discovery and Gemini analysis are separate states, but both must block a
+    // second submission while the current workflow owns the result state.
     const working = status === "DISCOVERING" || status === "ANALYSING";
 
+    // wait for a short pause in typing before searching. cleanup clears a pending
+    // timer and makes an already-running response harmless after the query changes.
     useEffect(() => {
         if (mode !== "existing") {
             return undefined;
@@ -70,6 +89,7 @@ export default function AnalyseCreatorPage() {
 
     function resetResult() {
         setStatus(INITIAL_STATUS);
+        setCandidates([]);
         setCandidate(null);
         setAnalysis(null);
         setError("");
@@ -78,6 +98,7 @@ export default function AnalyseCreatorPage() {
     async function startAnalysis(event) {
         event.preventDefault();
         setError("");
+        setCandidates([]);
         setCandidate(null);
         setAnalysis(null);
 
@@ -95,7 +116,7 @@ export default function AnalyseCreatorPage() {
             return;
         }
 
-        let discoveredCandidate = null;
+        let discoveredCandidates = [];
         try {
             setStatus("DISCOVERING");
             const syncResult = await syncYoutubeChannel({
@@ -105,35 +126,54 @@ export default function AnalyseCreatorPage() {
                 maxVideos: searchDepth,
             });
 
-            discoveredCandidate = syncResult.latestShortCandidate;
-            if (!discoveredCandidate) {
+            // newer sync responses return every likely Short. keep the legacy
+            // latest-only field as a compatibility fallback for older backends.
+            discoveredCandidates = syncResult.shortCandidates?.length
+                ? syncResult.shortCandidates
+                : (syncResult.latestShortCandidate ? [syncResult.latestShortCandidate] : []);
+            if (discoveredCandidates.length === 0) {
                 setStatus("NO_SHORT");
                 return;
             }
 
-            setCandidate(discoveredCandidate);
+            // sync candidates arrive oldest to newest, matching the order the batch
+            // analyser uses for profile weighting; the final item drives the latest card.
+            const latestCandidate = discoveredCandidates[discoveredCandidates.length - 1];
+            setCandidates(discoveredCandidates);
+            setCandidate(latestCandidate);
             setStatus("ANALYSING");
-            const result = await analyseYoutubeCandidate(discoveredCandidate.id);
-            setAnalysis(result);
+            // analyse the full chronological set so newer Shorts receive their
+            // intended extra influence when the creator profile is rebuilt.
+            const batchResult = await analyseYoutubeCandidates(
+                discoveredCandidates.map((item) => item.id),
+            );
+            setAnalysis(batchResult.latestAnalysis);
             setStatus("COMPLETE");
         } catch (requestError) {
-            if (discoveredCandidate) {
-                setCandidate(discoveredCandidate);
+            // retain discovered candidates when Gemini fails so retry can skip
+            // another YouTube channel scan and avoid spending quota twice.
+            if (discoveredCandidates.length > 0) {
+                setCandidate(discoveredCandidates[discoveredCandidates.length - 1]);
             }
             setStatus("FAILED");
             setError(apiErrorMessage(requestError, "Creator analysis failed."));
         }
     }
 
+    // discovery already succeeded at this point, so retry only repeats the batch
+    // analysis and leaves the YouTube sync/quota-consuming step alone.
     async function retryAnalysis() {
-        if (!candidate) {
+        if (candidates.length === 0) {
             return;
         }
         setError("");
         setStatus("ANALYSING");
         try {
-            const result = await analyseYoutubeCandidate(candidate.id);
-            setAnalysis(result);
+            const batchResult = await analyseYoutubeCandidates(
+                candidates.map((item) => item.id),
+            );
+            setCandidate(candidates[candidates.length - 1]);
+            setAnalysis(batchResult.latestAnalysis);
             setStatus("COMPLETE");
         } catch (requestError) {
             setStatus("FAILED");
@@ -151,13 +191,13 @@ export default function AnalyseCreatorPage() {
                     Creator intelligence
                 </div> */}
                 <h1>Analyse a Creator</h1>
-                <p>Find a creator’s latest likely Short, analyse its emotional signals, and refresh their VibeMatch profile.</p>
+                <p>Find a creator’s recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
             </header>
 
             <ol className="analysis-workflow" aria-label="Analysis workflow">
-                <li><span>1</span>Find latest Short</li>
-                <li><span>2</span>Analyse emotional cues</li>
-                <li><span>3</span>Update creator profile</li>
+                <li><span>1</span>Find recent Shorts</li>
+                <li><span>2</span>Analyse oldest to newest</li>
+                <li><span>3</span>Update weighted profile</li>
             </ol>
 
             <form className="form-container analyse-creator-form" onSubmit={startAnalysis}>
@@ -257,8 +297,8 @@ export default function AnalyseCreatorPage() {
                 </div>
 
                 <button className="btn-primary analyse-submit" type="submit" disabled={working}>
-                    {status === "DISCOVERING" && "FINDING LATEST SHORT..."}
-                    {status === "ANALYSING" && "GEMINI IS ANALYSING..."}
+                    {status === "DISCOVERING" && "FINDING RECENT SHORTS..."}
+                    {status === "ANALYSING" && `GEMINI IS ANALYSING ${candidates.length} SHORT${candidates.length === 1 ? "" : "S"}...`}
                     {!working && "ANALYSE CREATOR →"}
                 </button>
             </form>
@@ -276,22 +316,29 @@ export default function AnalyseCreatorPage() {
                     <p>{error}</p>
                     {candidate && (
                         <button className="btn-secondary" type="button" onClick={retryAnalysis}>
-                            RETRY GEMINI ANALYSIS
+                            RETRY SHORT ANALYSES
                         </button>
                     )}
                 </section>
             )}
 
             {candidate && (
-                <CandidateResult candidate={candidate} analysis={analysis} status={status} />
+                <CandidateResult
+                    candidate={candidate}
+                    analysis={analysis}
+                    status={status}
+                    batchSize={candidates.length}
+                />
             )}
         </main>
     );
 }
 
-function CandidateResult({ candidate, analysis, status }) {
-    const scores = analysis?.scores ?? {};
-    const profile = analysis?.creatorEmotionalProfile ?? {};
+function CandidateResult({ candidate, analysis, status, batchSize }) {
+    // scores describe the latest Short; creatorEmotionalProfile is the weighted
+    // cross-content aggregate. both are projected onto the same twelve UI axes.
+    const scores = plutchikToVibeScores(analysis?.scores);
+    const profile = plutchikToVibeScores(analysis?.creatorEmotionalProfile);
 
     return (
         <section className="analysis-results">
@@ -300,26 +347,31 @@ function CandidateResult({ candidate, analysis, status }) {
                     <img src={candidate.thumbnailUrl} alt="" className="candidate-thumbnail" />
                 )}
                 <div>
-                    <p className="form-label">LATEST SHORT CANDIDATE · {candidate.confidence} CONFIDENCE</p>
+                    <p className="form-label">LATEST OF {batchSize} SHORT{batchSize === 1 ? "" : "S"}</p>
                     <h2>{candidate.title}</h2>
                     <a href={candidate.watchUrl} target="_blank" rel="noreferrer">
                         Watch on YouTube ↗
                     </a>
-                    {status === "ANALYSING" && <p>Gemini is analysing the public URL…</p>}
+                    {status === "ANALYSING" && <p>Gemini is analysing the Video</p>}
                 </div>
             </article>
 
             {analysis && (
                 <>
+                    {batchSize > 1 && (
+                        <article className="analysis-notice">
+                            <p>
+                                Analysed {batchSize} Shorts from oldest to newest. Newer content receives
+                                greater influence in the creator profile.
+                            </p>
+                        </article>
+                    )}
                     <article className="analysis-panel">
                         <div className="analysis-heading-row">
                             <div>
-                                <p className="form-label">CONTENT EMOTIONS</p>
-                                <h2>Gemini analysis</h2>
+                                <p className="form-label">LATEST SHORT EMOTIONS</p>
+                                <h2>Latest Gemini analysis</h2>
                             </div>
-                            <span className="analysis-confidence">
-                                {Math.round((analysis.confidence ?? 0) * 100)}% confidence
-                            </span>
                         </div>
                         <EmotionGrid values={scores} />
                         {analysis.evidence?.length > 0 && (
@@ -353,19 +405,24 @@ function CandidateResult({ candidate, analysis, status }) {
 function EmotionGrid({ values }) {
     return (
         <div className="emotion-score-grid">
-            {Object.entries(values).map(([emotion, value]) => (
-                <div
-                    className="emotion-score"
-                    key={emotion}
-                    style={{ "--slider-colour": `var(--${emotion}, var(--secondary))` }}
-                >
-                    <span>{emotion}</span>
-                    <strong>{Math.round((value ?? 0) * 100)}%</strong>
-                    <div className="progress-track">
-                        <div className="progress-fill" style={{ width: `${(value ?? 0) * 100}%` }} />
+            {/* use the shared order instead of response property order so missing
+                emotions still render as stable zero-value rows */}
+            {EMOTION_KEYS.map((emotion) => {
+                const value = values[emotion] ?? 0;
+                return (
+                    <div
+                        className="emotion-score"
+                        key={emotion}
+                        style={{ "--slider-colour": `var(--${emotion}, var(--secondary))` }}
+                    >
+                        <span>{emotion}</span>
+                        <strong>{Math.round(value * 100)}%</strong>
+                        <div className="progress-track">
+                            <div className="progress-fill" style={{ width: `${value * 100}%` }} />
+                        </div>
                     </div>
-                </div>
-            ))}
+                );
+            })}
         </div>
     );
 }

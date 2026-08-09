@@ -17,19 +17,45 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Transactional state and persistence boundary for YouTube emotion analysis.
+ * <p>
+ * The service atomically claims candidates, stores Gemini metadata and Plutchik
+ * scores, updates the creator profile in the same completion transaction, and
+ * exposes idempotent completed responses. Provider calls deliberately happen
+ * outside these transactions through {@link YoutubeCandidateAnalysisService}.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
+ */
 @Service
 public class YoutubeAnalysisPersistenceService {
+
+    /** Publication order used to protect mixed-source profile history. */
+    private static final Comparator<YoutubeShortCandidate> CHRONOLOGICAL_ORDER =
+            Comparator.comparing(YoutubeShortCandidate::getPublishedAt)
+                    .thenComparing(YoutubeShortCandidate::getYoutubeVideoId);
 
     private final YoutubeShortCandidateRepository candidateRepository;
     private final CreatorRepository creatorRepository;
     private final EmotionalProfileHandler emotionalProfileHandler;
     private final Clock clock;
 
+    /**
+     * Creates the production persistence service using the system UTC clock.
+     *
+     * @param candidateRepository candidate state and analysis storage
+     * @param creatorRepository creator row-lock and profile storage
+     * @param emotionalProfileHandler shared creator profile update pipeline
+     */
     @Autowired
     public YoutubeAnalysisPersistenceService(
             YoutubeShortCandidateRepository candidateRepository,
@@ -38,6 +64,7 @@ public class YoutubeAnalysisPersistenceService {
         this(candidateRepository, creatorRepository, emotionalProfileHandler, Clock.systemUTC());
     }
 
+    /** Creates a persistence service with an injectable clock for deterministic tests. */
     YoutubeAnalysisPersistenceService(
             YoutubeShortCandidateRepository candidateRepository,
             CreatorRepository creatorRepository,
@@ -49,6 +76,29 @@ public class YoutubeAnalysisPersistenceService {
         this.clock = clock;
     }
 
+    /**
+     * Resolves the owning creator without loading the full candidate graph.
+     *
+     * @param candidateId candidate whose creator is required for locking
+     * @return owning creator identifier
+     * @throws YoutubeCandidateNotFoundException if the candidate does not exist
+     */
+    @Transactional(readOnly = true)
+    public UUID getCreatorId(UUID candidateId) {
+        return candidateRepository.findCreatorIdByCandidateId(candidateId)
+                .orElseThrow(() -> new YoutubeCandidateNotFoundException(
+                        "YouTube Short candidate not found: " + candidateId));
+    }
+
+    /**
+     * Atomically transitions a pending or failed candidate to {@code ANALYSING}.
+     * Already completed candidates return an idempotent claim instead.
+     *
+     * @param candidateId candidate to reserve for a provider call
+     * @return provider input and whether a completed result already exists
+     * @throws YoutubeCandidateNotFoundException if the candidate does not exist
+     * @throws YoutubeConflictException if another analysis currently owns the claim
+     */
     @Transactional
     public YoutubeAnalysisClaim claim(UUID candidateId) {
         YoutubeShortCandidate existing = candidateRepository.findById(candidateId)
@@ -66,6 +116,8 @@ public class YoutubeAnalysisPersistenceService {
             throw new YoutubeConflictException("This YouTube candidate is already being analysed.");
         }
 
+        // The conditional update is the cross-transaction ownership check. Reading the
+        // entity above is not sufficient when two requests race on the same candidate.
         int claimed = candidateRepository.claimForAnalysis(
                 candidateId,
                 YoutubeAnalysisState.ANALYSING,
@@ -93,15 +145,31 @@ public class YoutubeAnalysisPersistenceService {
                 false);
     }
 
+    /**
+     * Persists a successful provider result and updates the creator profile atomically.
+     *
+     * @param candidateId claimed candidate being completed
+     * @param analysisResult validated Gemini analysis output
+     * @return stored candidate result and refreshed creator profile
+     * @throws YoutubeConflictException if the candidate is not claimed or would
+     *         violate mixed-source chronological history
+     */
     @Transactional
     public YoutubeAnalysisResponse complete(
             UUID candidateId,
             YoutubeVideoEmotionAnalysisResult analysisResult) {
+        UUID creatorId = candidateRepository.findCreatorIdByCandidateId(candidateId)
+                .orElseThrow(() -> new YoutubeCandidateNotFoundException(
+                        "YouTube Short candidate not found: " + candidateId));
+        Creator creator = creatorRepository.findByIdForUpdate(creatorId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Creator not found: " + creatorId));
         YoutubeShortCandidate candidate = detailed(candidateId);
         if (candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSING) {
             throw new YoutubeConflictException(
                     "Candidate is not in the ANALYSING state: " + candidateId);
         }
+        ensureChronologicalInsertion(creator, candidate);
 
         PlutchikScores scores = analysisResult.aggregateScores().clamp();
         candidate.setAnalysisModel(analysisResult.model());
@@ -121,7 +189,6 @@ public class YoutubeAnalysisPersistenceService {
         candidate.getAnalysisWarnings().addAll(analysisResult.warnings());
         candidate.setFailureDetails(null);
 
-        Creator creator = candidate.getYoutubeAccount().getCreator();
         emotionalProfileHandler.handleGeminiYoutubeVideoAnalysis(
                 creator,
                 analysisResult,
@@ -134,6 +201,39 @@ public class YoutubeAnalysisPersistenceService {
         return toResponse(candidate, scores);
     }
 
+    /**
+     * Rejects backdated YouTube insertion only when the profile contains history
+     * that cannot be reconstructed from stored YouTube candidates.
+     */
+    private void ensureChronologicalInsertion(
+            Creator creator,
+            YoutubeShortCandidate candidate) {
+        long analysedYoutubeCount = candidateRepository.countByCreatorIdAndAnalysisState(
+                creator.getId(),
+                YoutubeAnalysisState.ANALYSED);
+        if (creator.getAnalysedContentCount() == analysedYoutubeCount) {
+            return;
+        }
+
+        candidateRepository
+                .findFirstByYoutubeAccount_Creator_IdAndAnalysisStateOrderByPublishedAtDescYoutubeVideoIdDesc(
+                        creator.getId(),
+                        YoutubeAnalysisState.ANALYSED)
+                .filter(latest -> CHRONOLOGICAL_ORDER.compare(candidate, latest) < 0)
+                .ifPresent(latest -> {
+                    throw new YoutubeConflictException(
+                            "An older YouTube Short cannot be inserted after newer analysed content "
+                                    + "because this creator profile also contains non-YouTube history.");
+                });
+    }
+
+    /**
+     * Records a provider failure only while the caller still owns the analysis claim.
+     * Missing or concurrently completed candidates are intentionally left untouched.
+     *
+     * @param candidateId candidate whose attempt failed
+     * @param failure error whose concise message should be retained
+     */
     @Transactional
     public void markFailed(UUID candidateId, Throwable failure) {
         YoutubeShortCandidate candidate = candidateRepository.findById(candidateId)
@@ -146,6 +246,13 @@ public class YoutubeAnalysisPersistenceService {
         candidateRepository.save(candidate);
     }
 
+    /**
+     * Returns the stored response for a completed candidate without another Gemini call.
+     *
+     * @param candidateId completed candidate identifier
+     * @return stored analysis together with the current creator profile
+     * @throws YoutubeConflictException if analysis has not completed
+     */
     @Transactional(readOnly = true)
     public YoutubeAnalysisResponse getCompletedResult(UUID candidateId) {
         YoutubeShortCandidate candidate = detailed(candidateId);
@@ -155,12 +262,14 @@ public class YoutubeAnalysisPersistenceService {
         return toResponse(candidate, storedScores(candidate));
     }
 
+    /** Loads a candidate with the account, creator, evidence, and warning collections. */
     private YoutubeShortCandidate detailed(UUID candidateId) {
         return candidateRepository.findDetailedById(candidateId)
                 .orElseThrow(() -> new YoutubeCandidateNotFoundException(
                         "YouTube Short candidate not found: " + candidateId));
     }
 
+    /** Maps persisted analysis and current creator-profile state to the API response. */
     private YoutubeAnalysisResponse toResponse(
             YoutubeShortCandidate candidate,
             PlutchikScores scores) {
@@ -180,6 +289,7 @@ public class YoutubeAnalysisPersistenceService {
                 creatorEmotionMap(creator));
     }
 
+    /** Returns every profile emotion under the lower-case keys expected by the frontend. */
     private Map<String, Double> creatorEmotionMap(Creator creator) {
         EnumMap<ProfileEmotions, Double> values = new EnumMap<>(ProfileEmotions.class);
         if (creator.getEmotionalProfile() != null
@@ -196,6 +306,7 @@ public class YoutubeAnalysisPersistenceService {
         return response;
     }
 
+    /** Reconstructs the eight provider scores, treating legacy null columns as zero. */
     private PlutchikScores storedScores(YoutubeShortCandidate candidate) {
         return new PlutchikScores(
                 value(candidate.getJoy()),
@@ -208,10 +319,12 @@ public class YoutubeAnalysisPersistenceService {
                 value(candidate.getAnticipation()));
     }
 
+    /** Converts a nullable stored score into the primitive response contract. */
     private double value(Double value) {
         return value == null ? 0.0 : value;
     }
 
+    /** Produces a bounded diagnostic suitable for the candidate database column. */
     private String truncateFailure(Throwable failure) {
         String message = failure == null ? "Unknown analysis failure" : failure.getMessage();
         if (message == null || message.isBlank()) {

@@ -22,16 +22,31 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * Analyses a public YouTube video with Gemini and returns a constrained Plutchik
+ * emotion result for the creator-profile pipeline.
+ * <p>
+ * The service sends the public watch URL directly to Gemini, requires structured
+ * JSON for all eight emotion axes, and sanitises nullable or out-of-range provider
+ * values before returning them. It does not download or store the video locally.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
+ */
 @Service
 public class GeminiYoutubeVideoAnalysisService {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiYoutubeVideoAnalysisService.class);
 
+    /** Prompt contract version stored with each analysis for reproducibility. */
     public static final String PROMPT_VERSION = "plutchik-youtube-url-v1";
     private static final String GEMINI_API_KEY_HEADER = "x-goog-api-key";
     private static final Set<String> ALLOWED_HOSTS =
             Set.of("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be");
 
+    /** Structured-response schema that constrains Gemini to the persisted analysis contract. */
     private static final Map<String, Object> RESPONSE_SCHEMA = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -52,6 +67,16 @@ public class GeminiYoutubeVideoAnalysisService {
     private final String apiKey;
     private final String model;
 
+    /**
+     * Creates a configured Gemini client for public YouTube URL analysis.
+     *
+     * @param restClientBuilder builder used to create the provider HTTP client
+     * @param objectMapper JSON mapper used for response envelopes and emotion payloads
+     * @param apiKey Gemini API key supplied by application configuration
+     * @param model Gemini model name used by the generate-content endpoint
+     * @throws NullPointerException if {@code restClientBuilder} or {@code objectMapper} is {@code null}
+     * @throws IllegalStateException if required Gemini text configuration is missing
+     */
     public GeminiYoutubeVideoAnalysisService(
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
@@ -65,6 +90,21 @@ public class GeminiYoutubeVideoAnalysisService {
                 .build();
     }
 
+    /**
+     * Analyses one public YouTube video and associates the result with its candidate.
+     * <p>
+     * Only HTTPS URLs on the supported YouTube hosts are accepted. Provider scores
+     * and confidence are clamped, while omitted evidence and warning collections are
+     * returned as empty immutable lists.
+     * </p>
+     *
+     * @param candidateId identifier of the discovered YouTube candidate
+     * @param youtubeWatchUrl public HTTPS YouTube watch or short URL
+     * @return structured emotion scores and provider metadata for the candidate
+     * @throws NullPointerException if {@code candidateId} is {@code null}
+     * @throws IllegalArgumentException if {@code youtubeWatchUrl} is blank, malformed, or unsupported
+     * @throws EmotionAnalysisException if Gemini fails or returns an unusable response
+     */
     public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl) {
         Objects.requireNonNull(candidateId, "candidateId must not be null");
         validateYoutubeUrl(youtubeWatchUrl);
@@ -117,6 +157,12 @@ public class GeminiYoutubeVideoAnalysisService {
         }
     }
 
+    /**
+     * Rejects URLs that cannot safely be sent to Gemini as public YouTube content.
+     *
+     * @param value candidate watch URL
+     * @throws IllegalArgumentException if the URL is blank, malformed, non-HTTPS, or off-domain
+     */
     private void validateYoutubeUrl(String value) {
         if (!StringUtils.hasText(value)) {
             throw new IllegalArgumentException("YouTube watch URL must not be blank.");
@@ -135,6 +181,11 @@ public class GeminiYoutubeVideoAnalysisService {
         }
     }
 
+    /**
+     * Builds the provider instructions for audience-facing YouTube emotion analysis.
+     *
+     * @return versioned analysis prompt paired with {@link #PROMPT_VERSION}
+     */
     private String prompt() {
         return """
                 Analyse the supplied public YouTube video for VibeMatch.
@@ -152,6 +203,11 @@ public class GeminiYoutubeVideoAnalysisService {
                 """;
     }
 
+    /**
+     * Builds the structured-response schema for all eight Plutchik emotion scores.
+     *
+     * @return required score object whose values are bounded from 0.0 to 1.0
+     */
     private static Map<String, Object> plutchikScoreSchema() {
         Map<String, Object> value = Map.of("type", "number", "minimum", 0, "maximum", 1);
         return Map.of(
@@ -170,6 +226,15 @@ public class GeminiYoutubeVideoAnalysisService {
                         "sadness", "disgust", "anger", "anticipation"));
     }
 
+    /**
+     * Requires configuration text so provider calls fail at startup rather than mid-analysis.
+     *
+     * @param value configured value to validate
+     * @param propertyName application property named in validation messages
+     * @param environmentVariableName optional environment variable named in validation messages
+     * @return the trimmed configuration value
+     * @throws IllegalStateException if {@code value} is blank
+     */
     private static String requireText(String value, String propertyName, String environmentVariableName) {
         if (StringUtils.hasText(value)) {
             return value.trim();

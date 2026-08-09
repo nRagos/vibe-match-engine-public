@@ -12,23 +12,64 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * Applies generated emotional profiles to creator aggregates.
+ * Applies newly analysed content to a creator's persisted emotional profile.
+ * <p>
+ * Incremental updates treat the existing profile as one unit of weight per previously
+ * analysed content item and give the arriving item a two-unit recency boost. Rebuilds replay
+ * complete content history from oldest to newest because that repeated weighting operation
+ * is order-sensitive. Every blend is normalised before it is stored, keeping the shared
+ * Plutchik vector within its persistence contract.
+ * </p>
+ * <p>
+ * Missing profiles and emotion vectors are supported for creators created before analysis;
+ * existing entity instances are updated in place where possible so JPA identity and
+ * relationships remain stable.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 @Service
 public class CreatorEmotionalProfileUpdater {
 
+    /** Historical contribution assigned to each previously analysed content item. */
     private static final double PREVIOUS_CONTENT_UNIT_WEIGHT = 1.0;
+
+    /** Contribution assigned to newly arriving content to retain a controlled recency bias. */
     private static final double NEW_CONTENT_RECENCY_WEIGHT = 2.0;
 
     private final CreatorEmotionalProfileBuilder builder;
 
+    /**
+     * Creates an updater backed by the canonical content-profile builder.
+     *
+     * @param builder builder that aggregates the signals belonging to one content item
+     * @throws NullPointerException if {@code builder} is {@code null}
+     */
     public CreatorEmotionalProfileUpdater(CreatorEmotionalProfileBuilder builder) {
         this.builder = Objects.requireNonNull(builder, "builder must not be null");
     }
 
+    /**
+     * Incorporates the signals from one newly analysed content item into a creator profile.
+     * <p>
+     * A missing profile, missing emotion vector, or non-positive historical count is treated
+     * as an initial profile. Otherwise the stored aggregate is blended using the previous
+     * content count and the new-content recency weight. The creator's analysed-content count
+     * advances exactly once because the collection contains signals for one content item,
+     * not an arbitrary content history.
+     * </p>
+     *
+     * @param creator aggregate to update
+     * @param emotionOutputs analysis signals belonging to the newly completed content item
+     * @return the profile now assigned to the creator
+     * @throws NullPointerException if {@code creator} is {@code null}
+     */
     @Transactional
     public EmotionalProfile updateCreatorEmotionalProfile(
             Creator creator,
@@ -57,6 +98,79 @@ public class CreatorEmotionalProfileUpdater {
         return emotionalProfile;
     }
 
+    /**
+     * Rebuilds a creator profile from complete content history in chronological order.
+     * <p>
+     * Each entry represents one content item, not multiple signals for one item. Oldest-first
+     * order is part of the contract because every later item receives the recency boost. When
+     * a profile already exists, its entity and emotion-vector identities are retained while
+     * their values are replaced, preserving persistence relationships and legacy timestamps.
+     * </p>
+     *
+     * @param creator aggregate whose profile is rebuilt
+     * @param chronologicalContentOutputs one output per content item, oldest to newest
+     * @return the rebuilt profile assigned to the creator
+     * @throws NullPointerException if {@code creator} is {@code null}
+     * @throws IllegalArgumentException if the history is {@code null} or empty
+     */
+    @Transactional
+    public EmotionalProfile rebuildCreatorEmotionalProfile(
+            Creator creator,
+            List<ContentEmotionOutput> chronologicalContentOutputs) {
+        Objects.requireNonNull(creator, "creator must not be null");
+        if (chronologicalContentOutputs == null || chronologicalContentOutputs.isEmpty()) {
+            throw new IllegalArgumentException("chronologicalContentOutputs must not be empty");
+        }
+
+        EmotionVector rebuiltVector = null;
+        EmotionalProfile latestContentProfile = null;
+        int previousContentCount = 0;
+
+        for (ContentEmotionOutput output : chronologicalContentOutputs) {
+            EmotionalProfile contentProfile = builder.buildCreatorEmotionalProfile(List.of(output));
+            rebuiltVector = rebuiltVector == null
+                    ? contentProfile.getEmotions()
+                    : blendWithNewContent(
+                            rebuiltVector,
+                            contentProfile.getEmotions(),
+                            previousContentCount);
+            latestContentProfile = contentProfile;
+            previousContentCount++;
+        }
+
+        EmotionalProfile profile = creator.getEmotionalProfile();
+        Instant now = Instant.now();
+        if (profile == null) {
+            profile = latestContentProfile;
+            profile.setEmotions(rebuiltVector);
+            creator.setEmotionalProfile(profile);
+        } else {
+            profile.setEmotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION);
+            copyEmotionWeights(profile, rebuiltVector);
+            profile.setShift(latestContentProfile.getShift());
+            profile.setUpdatedAt(now);
+            if (profile.getCreatedAt() == null) {
+                profile.setCreatedAt(now);
+            }
+        }
+
+        creator.setAnalysedContentCount(chronologicalContentOutputs.size());
+        creator.setUpdatedAt(now);
+        return profile;
+    }
+
+    /**
+     * Returns the raw weight assigned to the newly analysed item.
+     * <p>
+     * The first item owns the whole profile and therefore uses unit weight. Every later item
+     * receives the fixed two-unit recency weight before influence is calculated against the
+     * accumulated historical weight.
+     * </p>
+     *
+     * @param previousAnalysedContentCount number of items already represented by the profile
+     * @return {@code 1.0} for the first item, otherwise {@code 2.0}
+     * @throws IllegalArgumentException if the count is negative
+     */
     public double calculateNewContentBlendWeight(int previousAnalysedContentCount) {
         if (previousAnalysedContentCount < 0) {
             throw new IllegalArgumentException("previousAnalysedContentCount must not be negative");
@@ -69,6 +183,18 @@ public class CreatorEmotionalProfileUpdater {
         return NEW_CONTENT_RECENCY_WEIGHT;
     }
 
+    /**
+     * Calculates the new item's final share of the next blended profile.
+     * <p>
+     * Historical influence grows by one unit per represented content item. The returned
+     * fraction is therefore {@code newWeight / (previousCount + newWeight)}, or {@code 1.0}
+     * when no history exists.
+     * </p>
+     *
+     * @param previousAnalysedContentCount number of items already represented by the profile
+     * @return new-content influence in the inclusive range {@code 0.0..1.0}
+     * @throws IllegalArgumentException if the count is negative
+     */
     public double calculateNewContentInfluence(int previousAnalysedContentCount) {
         if (previousAnalysedContentCount < 0) {
             throw new IllegalArgumentException("previousAnalysedContentCount must not be negative");
@@ -83,6 +209,9 @@ public class CreatorEmotionalProfileUpdater {
         return newContentWeight / (previousContentWeight + newContentWeight);
     }
 
+    /**
+     * Mutates an existing profile with the new blend while preserving its persistence identity.
+     */
     private EmotionalProfile updateExistingProfile(
             EmotionalProfile existingProfile,
             EmotionalProfile newContentProfile,
@@ -106,6 +235,29 @@ public class CreatorEmotionalProfileUpdater {
         return existingProfile;
     }
 
+    /**
+     * Copies rebuilt weights into an existing vector when available, retaining its entity identity.
+     */
+    private void copyEmotionWeights(
+            EmotionalProfile profile,
+            EmotionVector rebuiltVector) {
+        if (profile.getEmotions() == null) {
+            profile.setEmotions(rebuiltVector);
+            return;
+        }
+        for (ProfileEmotions emotion : ProfileEmotions.values()) {
+            profile.getEmotions().setWeight(emotion, rebuiltVector.getWeight(emotion));
+        }
+    }
+
+    /**
+     * Blends the historical aggregate and one new item, then re-normalises the result.
+     * <p>
+     * The historical vector represents {@code previousAnalysedContentCount} unit-weight
+     * items; the new vector receives the fixed recency weight. This makes chronological
+     * replay essential when rebuilding a profile.
+     * </p>
+     */
     private EmotionVector blendWithNewContent(
             EmotionVector currentVector,
             EmotionVector newContentVector,

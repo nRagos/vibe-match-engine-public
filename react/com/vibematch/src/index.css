@@ -1446,17 +1446,6 @@ a {
     align-items: flex-start;
 }
 
-.analysis-confidence {
-    padding: 0.35rem 0.7rem;
-    border: 1px solid #abefc6;
-    border-radius: 999px;
-    font-family: var(--custom-badge);
-    font-size: 11px;
-    background: var(--success-container);
-    color: var(--success);
-    white-space: nowrap;
-}
-
 .emotion-score-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

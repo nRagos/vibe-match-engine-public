@@ -81,6 +81,79 @@ class CreatorEmotionalProfileUpdaterTest {
     }
 
     @Test
+    void chronologicalUpdatesGiveTheNewestContentTheMostInfluence() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        Creator creator = Creator.builder()
+                .name("Creator")
+                .build();
+
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "oldest",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(180),
+                        scores(1, 0, 0, 0, 0))));
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "middle",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(120),
+                        scores(0, 1, 0, 0, 0))));
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "newest",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(60),
+                        scores(0, 0, 0, 0, 1))));
+
+        EmotionVector profile = creator.getEmotionalProfile().getEmotions();
+        assertEquals(3, creator.getAnalysedContentCount());
+        assertEquals(1.0 / 6.0, profile.getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(2.0 / 6.0, profile.getWeight(ProfileEmotions.TRUST), 0.0001);
+        assertEquals(3.0 / 6.0, profile.getWeight(ProfileEmotions.ANGER), 0.0001);
+    }
+
+    @Test
+    void rebuildCorrectsAProfileWhereTheNewestContentWasPreviouslyAppliedFirst() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        EmotionalProfile existingProfile = EmotionalProfile.builder()
+                .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
+                .emotions(new EmotionVector(0, 0, 0, 0, 1))
+                .createdAt(NOW.minusSeconds(60))
+                .updatedAt(NOW.minusSeconds(60))
+                .build();
+        Creator creator = Creator.builder()
+                .name("Creator")
+                .emotionalProfile(existingProfile)
+                .analysedContentCount(1)
+                .build();
+        List<ContentEmotionOutput> chronologicalHistory = List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "oldest",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(120),
+                        scores(1, 0, 0, 0, 0)),
+                ContentEmotionOutput.defaultImportance(
+                        "newest",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(60),
+                        scores(0, 0, 0, 0, 1)));
+
+        EmotionalProfile rebuilt = updater.rebuildCreatorEmotionalProfile(
+                creator,
+                chronologicalHistory);
+
+        assertSame(existingProfile, rebuilt);
+        assertEquals(2, creator.getAnalysedContentCount());
+        assertEquals(1.0 / 3.0, rebuilt.getEmotions().getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(2.0 / 3.0, rebuilt.getEmotions().getWeight(ProfileEmotions.ANGER), 0.0001);
+    }
+
+    @Test
     void calculateNewContentInfluenceUsesAnalysedContentCount() {
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
                 new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))

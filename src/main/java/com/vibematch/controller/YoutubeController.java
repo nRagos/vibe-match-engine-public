@@ -2,11 +2,13 @@ package com.vibematch.controller;
 
 import com.vibematch.dto.youtube.PagedResponse;
 import com.vibematch.dto.youtube.YoutubeAnalysisResponse;
+import com.vibematch.dto.youtube.YoutubeBatchAnalysisRequest;
+import com.vibematch.dto.youtube.YoutubeBatchAnalysisResponse;
 import com.vibematch.dto.youtube.YoutubeChannelSyncRequest;
 import com.vibematch.dto.youtube.YoutubeChannelSyncResponse;
 import com.vibematch.dto.youtube.YoutubeShortCandidateResponse;
 import com.vibematch.model.enums.YoutubeShortConfidence;
-import com.vibematch.service.youtube.YoutubeCandidateAnalysisService;
+import com.vibematch.service.youtube.YoutubeCandidateBatchAnalysisService;
 import com.vibematch.service.youtube.YoutubeCandidateQueryService;
 import com.vibematch.service.youtube.YoutubeChannelSyncService;
 import jakarta.validation.Valid;
@@ -19,8 +21,22 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
+/**
+ * REST boundary for YouTube channel discovery, Short-candidate queries, and emotion analysis.
+ * <p>
+ * The controller validates transport payloads and delegates workflow rules to the YouTube
+ * services. Analysis requests use the same batch coordinator even when only one candidate
+ * is supplied, preserving creator-level locking and chronological profile weighting across
+ * both API shapes.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
+ */
 @RestController
 @RequestMapping("/api/v1/youtube")
 @CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
@@ -28,23 +44,45 @@ public class YoutubeController {
 
     private final YoutubeChannelSyncService channelSyncService;
     private final YoutubeCandidateQueryService candidateQueryService;
-    private final YoutubeCandidateAnalysisService candidateAnalysisService;
+    private final YoutubeCandidateBatchAnalysisService candidateBatchAnalysisService;
 
+    /**
+     * Creates the YouTube API boundary with its discovery, query, and analysis workflows.
+     *
+     * @param channelSyncService service that discovers and persists channel uploads
+     * @param candidateQueryService service that reads persisted Short candidates
+     * @param candidateBatchAnalysisService coordinator for ordered Gemini analysis
+     */
     public YoutubeController(
             YoutubeChannelSyncService channelSyncService,
             YoutubeCandidateQueryService candidateQueryService,
-            YoutubeCandidateAnalysisService candidateAnalysisService) {
+            YoutubeCandidateBatchAnalysisService candidateBatchAnalysisService) {
         this.channelSyncService = channelSyncService;
         this.candidateQueryService = candidateQueryService;
-        this.candidateAnalysisService = candidateAnalysisService;
+        this.candidateBatchAnalysisService = candidateBatchAnalysisService;
     }
 
+    /**
+     * Synchronises a YouTube channel and persists the uploads classified as Short candidates.
+     *
+     * @param request validated channel identity, creator association, and scan depth
+     * @return the persisted channel snapshot and discovered Short candidates
+     */
     @PostMapping("/channels/sync")
     public YoutubeChannelSyncResponse syncChannel(
             @Valid @RequestBody YoutubeChannelSyncRequest request) {
         return channelSyncService.sync(request);
     }
 
+    /**
+     * Lists candidates for one YouTube account at or above the requested confidence level.
+     *
+     * @param accountId persisted YouTube account identifier
+     * @param minConfidence minimum classification confidence to include
+     * @param page zero-based result page
+     * @param size requested page size
+     * @return the requested page of Short candidates
+     */
     @GetMapping("/accounts/{accountId}/short-candidates")
     public PagedResponse<YoutubeShortCandidateResponse> listCandidates(
             @PathVariable UUID accountId,
@@ -54,13 +92,45 @@ public class YoutubeController {
         return candidateQueryService.list(accountId, minConfidence, page, size);
     }
 
+    /**
+     * Returns one persisted Short candidate by its internal identifier.
+     *
+     * @param candidateId candidate identifier
+     * @return the candidate exposed to the creator-analysis UI
+     */
     @GetMapping("/short-candidates/{candidateId}")
     public YoutubeShortCandidateResponse getCandidate(@PathVariable UUID candidateId) {
         return candidateQueryService.get(candidateId);
     }
 
+    /**
+     * Analyses one candidate through the ordered batch workflow.
+     * <p>
+     * Routing the single-item endpoint through the batch coordinator keeps its locking,
+     * idempotency, and creator-profile weighting semantics identical to a batch request.
+     * </p>
+     *
+     * @param candidateId candidate to analyse
+     * @return the completed analysis and resulting creator emotion profile
+     */
     @PostMapping("/short-candidates/{candidateId}/analyse")
     public YoutubeAnalysisResponse analyseCandidate(@PathVariable UUID candidateId) {
-        return candidateAnalysisService.analyse(candidateId);
+        return candidateBatchAnalysisService.analyse(List.of(candidateId)).latestAnalysis();
+    }
+
+    /**
+     * Analyses candidates from one YouTube account in chronological order.
+     * <p>
+     * The service de-duplicates identifiers, serialises work per creator, and completes the
+     * newest content last so the profile updater's recency weighting remains deterministic.
+     * </p>
+     *
+     * @param request validated candidate identifiers belonging to one account
+     * @return ordered per-candidate results plus the latest completed analysis
+     */
+    @PostMapping("/short-candidates/analyse-batch")
+    public YoutubeBatchAnalysisResponse analyseCandidates(
+            @Valid @RequestBody YoutubeBatchAnalysisRequest request) {
+        return candidateBatchAnalysisService.analyse(request.candidateIds());
     }
 }
