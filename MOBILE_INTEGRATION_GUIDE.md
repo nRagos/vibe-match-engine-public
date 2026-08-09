@@ -40,6 +40,7 @@ Every endpoint currently exposed by the backend is callable from an Android app 
 - `GET /api/v1/youtube/accounts/{accountId}/short-candidates`, list Shorts candidates for an account
 - `GET /api/v1/youtube/short-candidates/{candidateId}`, get a single Shorts candidate
 - `POST /api/v1/youtube/short-candidates/{candidateId}/analyse`, run emotion analysis on a candidate
+- `POST /api/v1/youtube/short-candidates/analyse-batch`, sequentially analyse current-scan candidates oldest-to-newest
 
 Full request and response field details for each of these are in `FRONTEND_INTEGRATION_GUIDE.md` (Section 5 below points there rather than repeating them).
 

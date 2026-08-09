@@ -23,5 +23,10 @@ public class CreatorPlatformDTO {
 
     private String name;
     private String handle;
+
+    // real link to the profile. null for seeded accounts - their handles are made up,
+    // so we render plain text instead of a link to nowhere
+    private String accountUrl;
+
     private long followers;
 }

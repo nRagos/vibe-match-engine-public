@@ -294,7 +294,8 @@ Response: `200 OK`, body `YoutubeChannelSyncResponse`:
 | `subscriberCountHidden` | boolean |
 | `uploadsScanned`, `candidatesInserted`, `candidatesUpdated`, `highConfidenceCandidates`, `mediumConfidenceCandidates`, `lowConfidenceCandidates` | integer |
 | `syncedAt` | string (ISO instant) |
-| `latestShortCandidate` | object or `null`, `{ id: string (UUID), title: string, thumbnailUrl: string, watchUrl: string, confidence: "LOW"\|"MEDIUM"\|"HIGH", analysisState: string }` |
+| `latestShortCandidate` | object or `null`, `{ id: string (UUID), title: string, thumbnailUrl: string, watchUrl: string, confidence: "LOW"\|"MEDIUM"\|"HIGH", analysisState: string, publishedAt: string (ISO instant) }` |
+| `shortCandidates` | array of the same candidate summaries, ordered oldest-to-newest and limited only by the requested upload scan range |
 
 Errors: `404` if no channel exists for the given handle.
 
@@ -357,6 +358,30 @@ Response: `200 OK`, body `YoutubeAnalysisResponse`:
 | `creatorEmotionalProfile` | object, emotion name to number |
 
 Errors: `404` if the candidate does not exist. `409` if the candidate is already being analysed.
+
+#### `POST /api/v1/youtube/short-candidates/analyse-batch`
+
+Analyses the exact candidates returned by a channel sync. The server validates
+that they belong to one YouTube account, sorts them by `publishedAt` ascending,
+and calls Gemini sequentially so the newest Short receives the recency boost.
+
+Request body:
+
+| Field | Type | Required |
+|---|---|---|
+| `candidateIds` | array of 1 to 100 UUID strings | yes |
+
+Response: `200 OK`, body `YoutubeBatchAnalysisResponse`:
+
+| Field | Type |
+|---|---|
+| `candidateCount` | integer |
+| `analyses` | array of `YoutubeAnalysisResponse`, oldest-to-newest |
+| `latestAnalysis` | `YoutubeAnalysisResponse` for the newest candidate |
+
+The batch is fail-fast: if an older candidate fails, newer candidates are not
+started. Retrying the same batch is safe because completed candidate analyses
+are idempotent.
 
 ## 4. Filter-then-Match Workflow
 

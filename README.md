@@ -92,11 +92,12 @@ YOUTUBE_MAX_UPLOADS_PER_SYNC=10
 ```
 
 Open `http://localhost:5173/analysecreator` to choose an existing creator or
-enter a new creator, find the newest likely Short among their latest 10 uploads,
-and automatically analyse it with Gemini.
+enter a new creator, find every likely Short among their latest 10 uploads, and
+automatically analyse them with Gemini from oldest to newest. This ordering lets
+the profile's recency heuristic give newer content greater influence.
 
 The same workflow is available through the REST API. Synchronise a channel and
-select its newest qualifying Short:
+collect every qualifying Short in the requested scan range:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/youtube/channels/sync \
@@ -104,9 +105,10 @@ curl -X POST http://localhost:8080/api/v1/youtube/channels/sync \
   -d '{"handle":"@creator_handle","displayName":"Creator Name"}'
 ```
 
-The sync response includes `latestShortCandidate` when a qualifying public,
-non-live Short is found. Pass its `id` to the analysis endpoint shown below.
-If no candidate is found, the field is `null` and Gemini must not be called.
+The sync response includes `shortCandidates` in oldest-to-newest order and keeps
+`latestShortCandidate` for callers that only need the newest result. If no
+candidate is found, the list is empty, `latestShortCandidate` is `null`, and
+Gemini must not be called.
 
 To change the metadata search depth, pass `maxVideos` in the request body. The
 accepted range is `1` to `100`:
@@ -128,6 +130,18 @@ Analyse a selected candidate:
 ```bash
 curl -X POST "http://localhost:8080/api/v1/youtube/short-candidates/{candidateId}/analyse"
 ```
+
+Analyse all candidates from the current sync as one chronological batch:
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/youtube/short-candidates/analyse-batch" \
+  -H "Content-Type: application/json" \
+  -d '{"candidateIds":["{oldestCandidateId}","{newestCandidateId}"]}'
+```
+
+The batch endpoint verifies that every candidate belongs to the same YouTube
+account, sorts by publication time, and analyses sequentially rather than in
+parallel.
 
 The analysis endpoint is idempotent: an already analysed candidate returns its
 stored result and does not update the creator profile twice.

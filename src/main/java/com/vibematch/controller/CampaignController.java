@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -21,6 +22,7 @@ import com.vibematch.dto.CreateCampaignDTO;
 import com.vibematch.dto.CreatorProfileDTO;
 import com.vibematch.dto.FilterRequestDTO;
 import com.vibematch.dto.FilterResultDTO;
+import com.vibematch.dto.youtube.PagedResponse;
 import com.vibematch.model.enums.FilterDimension;
 import com.vibematch.service.CampaignService;
 import com.vibematch.service.CreatorFilterService;
@@ -110,13 +112,17 @@ public class CampaignController {
     }
 
     /**
-     * Returns every campaign.
+     * Returns one page of campaigns, newest first.
      *
-     * @return the full campaign list for {@code ViewCampaignsPage}
+     * @param page zero-based page number
+     * @param size rows per page, clamped to 1..100 by the service
+     * @return the requested slice plus paging totals for {@code ViewCampaignsPage}
      */
     @GetMapping
-    public List<CampaignResponseDTO> listCampaigns() {
-        return campaignService.listCampaigns();
+    public PagedResponse<CampaignResponseDTO> listCampaigns(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return campaignService.listCampaigns(page, size);
     }
 
     /**

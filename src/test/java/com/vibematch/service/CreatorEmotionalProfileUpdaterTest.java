@@ -4,6 +4,8 @@ import com.vibematch.dto.ContentEmotionOutput;
 import com.vibematch.model.enums.ContentSignalType;
 import com.vibematch.model.Creator;
 import com.vibematch.model.EmotionVector;
+import com.vibematch.model.EmotionalArc;
+import com.vibematch.model.EmotionalArcSegment;
 import com.vibematch.model.EmotionalProfile;
 import com.vibematch.model.enums.ProfileEmotions;
 import org.junit.jupiter.api.Test;
@@ -81,6 +83,167 @@ class CreatorEmotionalProfileUpdaterTest {
     }
 
     @Test
+    void chronologicalUpdatesGiveTheNewestContentTheMostInfluence() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        Creator creator = Creator.builder()
+                .name("Creator")
+                .build();
+
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "oldest",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(180),
+                        scores(1, 0, 0, 0, 0))));
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "middle",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(120),
+                        scores(0, 1, 0, 0, 0))));
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "newest",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(60),
+                        scores(0, 0, 0, 0, 1))));
+
+        EmotionVector profile = creator.getEmotionalProfile().getEmotions();
+        assertEquals(3, creator.getAnalysedContentCount());
+        assertEquals(1.0 / 6.0, profile.getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(2.0 / 6.0, profile.getWeight(ProfileEmotions.TRUST), 0.0001);
+        assertEquals(3.0 / 6.0, profile.getWeight(ProfileEmotions.ANGER), 0.0001);
+    }
+
+    @Test
+    void chronologicalUpdatesBlendEveryEmotionAsAnIndependentIntensity() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        Creator creator = Creator.builder()
+                .name("Creator")
+                .build();
+
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "older",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(120),
+                        scores(0.6, 0.8, 0, 0, 0))));
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "newer",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(60),
+                        scores(0.9, 0.2, 0, 0, 0))));
+
+        EmotionVector profile = creator.getEmotionalProfile().getEmotions();
+        assertEquals(2, creator.getAnalysedContentCount());
+        assertEquals(0.8, profile.getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(0.4, profile.getWeight(ProfileEmotions.TRUST), 0.0001);
+        assertEquals(1.2, totalWeight(profile), 0.0001);
+    }
+
+    @Test
+    void rebuildCorrectsAProfileWhereTheNewestContentWasPreviouslyAppliedFirst() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        EmotionalProfile existingProfile = EmotionalProfile.builder()
+                .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
+                .emotions(new EmotionVector(0, 0, 0, 0, 1))
+                .createdAt(NOW.minusSeconds(60))
+                .updatedAt(NOW.minusSeconds(60))
+                .build();
+        Creator creator = Creator.builder()
+                .name("Creator")
+                .emotionalProfile(existingProfile)
+                .analysedContentCount(1)
+                .build();
+        List<ContentEmotionOutput> chronologicalHistory = List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "oldest",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(120),
+                        scores(1, 0, 0, 0, 0)),
+                ContentEmotionOutput.defaultImportance(
+                        "newest",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(60),
+                        scores(0, 0, 0, 0, 1)));
+
+        EmotionalProfile rebuilt = updater.rebuildCreatorEmotionalProfile(
+                creator,
+                chronologicalHistory);
+
+        assertSame(existingProfile, rebuilt);
+        assertEquals(2, creator.getAnalysedContentCount());
+        assertEquals(1.0 / 3.0, rebuilt.getEmotions().getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(2.0 / 3.0, rebuilt.getEmotions().getWeight(ProfileEmotions.ANGER), 0.0001);
+    }
+
+    @Test
+    void updateCreatorEmotionalProfileAppendsArcSegmentsAcrossRepeatedAnalyses() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        Creator creator = Creator.builder().name("Creator").build();
+
+        // first analysis: pure trust, intensity 1.0
+        updater.updateCreatorEmotionalProfile(creator, List.of(ContentEmotionOutput.defaultImportance(
+                "content-1", ContentSignalType.AUDIO_ANALYSIS, NOW, scores(0, 1, 0, 0, 0))));
+        // second analysis: joy+anger split evenly, intensity 0.5 - deliberately lower than the
+        // first segment's so peak/average/volatility below aren't accidentally tied. Each axis is
+        // now an independent intensity (no cross-axis normalisation), so 0.5 has to be given
+        // directly rather than relying on 1+1 being normalised down to 0.5 each.
+        EmotionalProfile profile = updater.updateCreatorEmotionalProfile(creator, List.of(ContentEmotionOutput.defaultImportance(
+                "content-2", ContentSignalType.AUDIO_ANALYSIS, NOW.plusSeconds(60), scores(0.5, 0, 0, 0, 0.5))));
+
+        List<EmotionalArcSegment> segments = profile.getShift().getSegments();
+        assertEquals(2, segments.size(), "second analysis should append, not replace, the arc");
+        assertEquals(0.0, segments.get(0).getStartPosition(), 0.0001);
+        assertEquals(0.5, segments.get(0).getEndPosition(), 0.0001);
+        assertEquals(0.5, segments.get(1).getStartPosition(), 0.0001);
+        assertEquals(1.0, segments.get(1).getEndPosition(), 0.0001);
+
+        EmotionalArc arc = profile.getShift();
+        assertEquals(ProfileEmotions.TRUST, arc.getPeakEmotion(), "peak should come from the stronger segment, not just the newest");
+        assertEquals(1.0, arc.getPeakIntensity(), 0.0001);
+        assertEquals(0.75, arc.getAverageIntensity(), 0.0001);
+        assertEquals(0.5, arc.getVolatilityScore(), 0.0001);
+        assertEquals(EmotionalArc.ArcShape.MIXED, arc.getArcShape());
+        assertEquals(2, creator.getAnalysedContentCount());
+    }
+
+    @Test
+    void updateCreatorEmotionalProfileTakesNewArcWholesaleWhenExistingProfileHasNoArcYet() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        // an existing profile with emotions but no shift/arc - a legitimate state since
+        // EmotionalProfile.shift isn't a required column
+        EmotionalProfile existingProfile = EmotionalProfile.builder()
+                .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
+                .emotions(new EmotionVector(1, 0, 0, 0, 0))
+                .createdAt(NOW.minusSeconds(60))
+                .updatedAt(NOW.minusSeconds(60))
+                .build();
+        Creator creator = Creator.builder()
+                .name("Creator")
+                .emotionalProfile(existingProfile)
+                .analysedContentCount(1)
+                .build();
+
+        EmotionalProfile profile = updater.updateCreatorEmotionalProfile(creator, List.of(ContentEmotionOutput.defaultImportance(
+                "content-2", ContentSignalType.AUDIO_ANALYSIS, NOW, scores(0, 0, 0, 0, 1))));
+
+        assertNotNull(profile.getShift(), "should fall back to the freshly-built arc, not stay null");
+        assertEquals(1, profile.getShift().getSegments().size());
+    }
+
+    @Test
     void calculateNewContentInfluenceUsesAnalysedContentCount() {
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
                 new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
@@ -105,6 +268,14 @@ class CreatorEmotionalProfileUpdaterTest {
         scores.put(ProfileEmotions.SADNESS, sadness);
         scores.put(ProfileEmotions.ANGER, anger);
         return scores;
+    }
+
+    private static double totalWeight(EmotionVector vector) {
+        return vector.getEmotionWeights()
+                .values()
+                .stream()
+                .mapToDouble(Double::doubleValue)
+                .sum();
     }
 
     private static class CountingBuilder extends CreatorEmotionalProfileBuilder {

@@ -16,6 +16,9 @@ import java.util.UUID;
  * @param evidence short evidence notes supporting the score
  * @param qualityFlags non-fatal quality observations such as blur or low confidence
  * @param warnings non-fatal provider warnings
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 public record ImageEmotionAnalysisResult(
         UUID contentId,

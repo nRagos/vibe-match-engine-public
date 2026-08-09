@@ -1,12 +1,8 @@
-// the two-card "01 pre-processing / 02 vibe scoring" explainer. used to be welded
-// into the shortlist page, now it lives in the home roadmap where people actually
-// meet it before they're confused.
-// if the scoring formula changes, update HowScoreIsCalculatedModal too
-// (VibeMatchService owns the truth)
+// the "01 pre-processing / 02 vibe scoring" explainer, moved out of the shortlist into the home roadmap.
+// formula changes here need HowScoreIsCalculatedModal updating too (VibeMatchService owns the truth)
 export default function MatchExplainer() {
     return (
-        // auto-fit instead of the old hard 1fr 1fr - inside a modal two fixed columns
-        // get uncomfortably narrow, this lets them stack when there's no room
+        // auto-fit not 1fr 1fr - two fixed columns go uncomfortably narrow inside a modal
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1rem" }}>
             <div style={{
                 background: "var(--surface-container-low)",

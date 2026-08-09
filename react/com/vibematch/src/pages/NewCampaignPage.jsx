@@ -1,6 +1,8 @@
 ﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ExitButton } from "../components/screen elements/Exit";
+// Stepper benched along with the breadcrumb below
+// import Stepper from "../components/screen elements/Stepper";
 import StepOne from "./StepOne";
 import StepTwo from "./StepTwo";
 import { submitCampaign } from "../controllers/campaignController";
@@ -15,6 +17,8 @@ export default function NewCampaignPage() {
         campaignName: '',
         brand: '',
         description: '',
+        // the UI calls this the deadline now - the key stays launchDate because that's
+        // still the API/db column name, renaming it needs a backend migration
         launchDate: '',
         // budget removed 
         // budget: '',
@@ -42,8 +46,9 @@ export default function NewCampaignPage() {
     async function handleSubmit() {
         setSubmitError("");
         try {
-            await submitCampaign(formData);
-            navigate("/viewcampaigns");
+            // straight to this campaign's shortlist - landing on "all campaigns" stopped the demo
+            const created = await submitCampaign(formData);
+            navigate("/creatorshortlist", { state: { campaign: created } });
         } catch {
             setSubmitError("Could not create this campaign. Please check the details and try again.");
         }
@@ -54,17 +59,10 @@ export default function NewCampaignPage() {
         <div className="page-narrow" style={{ position: "relative" }}>
             <ExitButton />
 
-            {/* the lil breadcrumb circles so you always know which step you're on */}
-            <div className="stepper" style={{ marginTop: "1.5rem" }}>
-                <div className="stepper-step">
-                    <div className={step === 1 ? "stepper-circle stepper-circle--active" : "stepper-circle"}>1</div>
-                    <span className="stepper-label">Setup</span>
-                </div>
-                <div className="stepper-step">
-                    <div className={step === 2 ? "stepper-circle stepper-circle--active" : "stepper-circle"}>2</div>
-                    <span className="stepper-label">Emotion Vibe</span>
-                </div>
-            </div>
+            {/* breadcrumb benched - the step headings already say where you are */}
+            {/* <div style={{ marginTop: "1.5rem" }}>
+                <Stepper current={step} />
+            </div> */}
 
             {step === 1
                 ? <StepOne formData={formData} setFormData={setFormData} onNext={() => setStep(2)} />
