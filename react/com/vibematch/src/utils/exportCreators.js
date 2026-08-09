@@ -1,14 +1,40 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { Capacitor } from "@capacitor/core";
+import { Filesystem, Directory } from "@capacitor/filesystem";
+import { Share } from "@capacitor/share";
 import { formatPercent, formatScore } from "./formatters";
 
-function triggerDownload(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+// Filesystem wants raw base64, but FileReader hands back a "data:<mime>;base64,..." URL
+function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => resolve(String(reader.result).split(',')[1]);
+        reader.readAsDataURL(blob);
+    });
+}
+
+async function triggerDownload(blob, filename) {
+    if (!Capacitor.isNativePlatform()) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+    }
+
+    // an Android WebView ignores <a download>, so write the file out and hand it
+    // to the system share sheet instead
+    const data = await blobToBase64(blob);
+    const { uri } = await Filesystem.writeFile({
+        path: filename,
+        data,
+        directory: Directory.Cache,
+    });
+    await Share.share({ title: filename, url: uri });
 }
 
 function emotionEntries(creator) {
@@ -126,7 +152,7 @@ export function exportAsPdf(creators, campaign = {}) {
         margin: { left: marginX, right: marginX },
     });
 
-    doc.save(`${slugify(campaignName)}-creators.pdf`);
+    return triggerDownload(doc.output('blob'), `${slugify(campaignName)}-creators.pdf`);
 }
 
 // ===== single-creator dossier exports (used by the creator profile page) =====
