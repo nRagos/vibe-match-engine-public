@@ -1,6 +1,5 @@
 import axios from "axios";
-
-const API_BASE = "http://localhost:8080/api/v1";
+import { API_BASE } from "../config";
 
 export async function fetchCreators(query = "") {
     const response = await axios.get(`${API_BASE}/creators`, {

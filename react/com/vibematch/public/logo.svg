@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="142" fill="#000000"/>
+  <text x="256" y="256"
+        fill="#ffffff"
+        font-family="Bricolage Grotesque, Segoe UI, Arial, sans-serif"
+        font-weight="800"
+        font-size="256"
+        text-anchor="middle"
+        dominant-baseline="central">V</text>
+</svg>

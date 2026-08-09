@@ -20,7 +20,7 @@ function TopNav() {
 
                 {/* the brand corner - little black tile + name + fancy tagline */}
                 <div className="topnav-brand">
-                    <div className="topnav-logo">V</div>
+                    <img src="/logo.svg" alt="" className="topnav-logo" />
                     <div>
                         <div className="topnav-name">VibeMatch</div>
                         <div className="topnav-tagline">Insight Engine</div>

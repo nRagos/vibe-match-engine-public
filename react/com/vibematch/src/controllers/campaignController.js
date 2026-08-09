@@ -2,8 +2,7 @@ import axios from "axios";
 import { CreateCampaignDTO }   from "../dto/CreateCampaignDTO";
 import { CampaignResponseDTO } from "../dto/CampaignResponseDTO";
 import { CreatorProfileDTO }   from "../dto/CreatorProfileDTO";
-
-const API_BASE = "http://localhost:8080/api/v1";
+import { API_BASE }            from "../config";
 
 // POST /api/v1/campaigns — called by NewCampaignPage on submit
 export async function submitCampaign(formData) {

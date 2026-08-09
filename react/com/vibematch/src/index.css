@@ -191,12 +191,6 @@ a {
 .topnav-logo {
     width: 36px; height: 36px;
     border-radius: 10px;
-    background-color: var(--primary);
-    color: var(--on-primary);
-    display: flex; align-items: center; justify-content: center;
-    font-family: var(--custom-heading);
-    font-weight: 800;
-    font-size: 18px;
     flex-shrink: 0;
 }
 
@@ -284,14 +278,6 @@ a {
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    background-color: var(--primary);
-    color: var(--on-primary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--custom-heading);
-    font-weight: 800;
-    font-size: 20px;
     flex-shrink: 0;
 }
 
