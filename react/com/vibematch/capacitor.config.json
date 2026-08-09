@@ -1,0 +1,10 @@
+{
+  "appId": "com.vibematch.app",
+  "appName": "VibeMatch",
+  "webDir": "dist",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}
