@@ -176,7 +176,11 @@ Non-inflation means:
 
 Mapping 12 independent values into 8 dimensions cannot be perfectly reversible because four dimensions are compressed. VibeMatch handles this by storing the campaign's original 12 slider values separately for exact campaign readback; the 8-emotion projection is used for matching.
 
-The current `EmotionVector` contract also normalises non-zero vectors to a total of `1.0`. It therefore represents relative emotional composition, not absolute overall intensity. Preserving absolute intensity would require a separate model version and data migration rather than another change to the 8-to-12 averaging formula.
+The campaign-side 12-to-8 projection described above normalises its accumulated
+values to a total of `1.0`. Creator-analysis profiles use a separate construction
+path that preserves independent `0.0..1.0` intensities. The reverse 8-to-12
+averaging formula works with either representation and does not itself normalise
+across emotions.
 
 ## Regression coverage
 

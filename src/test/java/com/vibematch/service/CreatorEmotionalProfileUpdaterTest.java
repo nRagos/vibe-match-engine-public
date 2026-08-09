@@ -116,6 +116,35 @@ class CreatorEmotionalProfileUpdaterTest {
     }
 
     @Test
+    void chronologicalUpdatesBlendEveryEmotionAsAnIndependentIntensity() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        Creator creator = Creator.builder()
+                .name("Creator")
+                .build();
+
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "older",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(120),
+                        scores(0.6, 0.8, 0, 0, 0))));
+        updater.updateCreatorEmotionalProfile(creator, List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "newer",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(60),
+                        scores(0.9, 0.2, 0, 0, 0))));
+
+        EmotionVector profile = creator.getEmotionalProfile().getEmotions();
+        assertEquals(2, creator.getAnalysedContentCount());
+        assertEquals(0.8, profile.getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(0.4, profile.getWeight(ProfileEmotions.TRUST), 0.0001);
+        assertEquals(1.2, totalWeight(profile), 0.0001);
+    }
+
+    @Test
     void rebuildCorrectsAProfileWhereTheNewestContentWasPreviouslyAppliedFirst() {
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
                 new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
@@ -178,6 +207,14 @@ class CreatorEmotionalProfileUpdaterTest {
         scores.put(ProfileEmotions.SADNESS, sadness);
         scores.put(ProfileEmotions.ANGER, anger);
         return scores;
+    }
+
+    private static double totalWeight(EmotionVector vector) {
+        return vector.getEmotionWeights()
+                .values()
+                .stream()
+                .mapToDouble(Double::doubleValue)
+                .sum();
     }
 
     private static class CountingBuilder extends CreatorEmotionalProfileBuilder {

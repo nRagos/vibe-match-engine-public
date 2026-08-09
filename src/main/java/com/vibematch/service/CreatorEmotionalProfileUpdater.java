@@ -21,8 +21,8 @@ import java.util.Objects;
  * Incremental updates treat the existing profile as one unit of weight per previously
  * analysed content item and give the arriving item a two-unit recency boost. Rebuilds replay
  * complete content history from oldest to newest because that repeated weighting operation
- * is order-sensitive. Every blend is normalised before it is stored, keeping the shared
- * Plutchik vector within its persistence contract.
+ * is order-sensitive. Every Plutchik axis is blended independently so the stored values
+ * retain their original intensity meaning instead of becoming a 100%-sum composition.
  * </p>
  * <p>
  * Missing profiles and emotion vectors are supported for creators created before analysis;
@@ -251,7 +251,7 @@ public class CreatorEmotionalProfileUpdater {
     }
 
     /**
-     * Blends the historical aggregate and one new item, then re-normalises the result.
+     * Blends the historical aggregate and one new item on every independent emotion axis.
      * <p>
      * The historical vector represents {@code previousAnalysedContentCount} unit-weight
      * items; the new vector receives the fixed recency weight. This makes chronological
@@ -273,6 +273,6 @@ public class CreatorEmotionalProfileUpdater {
             blendedScores.put(emotion, blendedScore);
         }
 
-        return EmotionScoreNormalizer.toNormalisedEmotionVector(blendedScores);
+        return EmotionScoreNormalizer.toIntensityEmotionVector(blendedScores);
     }
 }

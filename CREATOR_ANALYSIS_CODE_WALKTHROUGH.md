@@ -337,8 +337,8 @@ These values and the profile update are committed together later in this same
 transaction; there is no intermediate committed candidate result.
 
 These candidate scores retain Gemini's independent-intensity meaning. They can
-sum to less than or greater than one. The creator profile is a different,
-normalized representation formed in the next step.
+sum to less than or greater than one. The creator profile preserves that same
+per-emotion scale while combining content history in the next step.
 
 ### 11. The Gemini result becomes one profile input
 
@@ -361,9 +361,9 @@ visible and audible evidence requested by the prompt. The current path does not
 produce separate audio, transcript, or caption signals.
 
 [`ContentEmotionOutput`](src/main/java/com/vibematch/dto/ContentEmotionOutput.java#L16)
-validates the input and normalizes its nonzero eight-score map so that it sums to
-one. This is the exact point where absolute Gemini intensities become the relative
-emotional composition used for creator matching.
+validates the input, fills missing axes with zero, and clamps every emotion
+independently to `0.0..1.0`. It does not divide an emotion by the combined score
+of the others, so strong co-occurring signals such as Joy and Trust remain strong.
 
 Confidence, Gemini's declared dominant emotion, evidence, and warnings are not
 inputs to the profile formula. Confidence, evidence, and warnings are retained on
@@ -380,23 +380,24 @@ to build a profile for the new content item.
 
 The builder:
 
-1. normalizes each supplied signal;
+1. clamps every axis of each supplied signal independently;
 2. weights it by `signalType.baseWeight * contentImportanceWeight`;
 3. combines the weighted axes; and
-4. normalizes the final `EmotionVector` to sum to one.
+4. divides each axis by the total effective signal weight to produce a weighted
+   mean without cross-emotion normalization.
 
 That calculation is implemented at
 [`CreatorEmotionalProfileBuilder.java:80`](src/main/java/com/vibematch/service/CreatorEmotionalProfileBuilder.java#L80).
 All four signal types currently have base weight `0.25`
 ([`ContentSignalType`](src/main/java/com/vibematch/model/enums/ContentSignalType.java#L6)).
 Because the YouTube path supplies exactly one visual signal with importance 1.0,
-the `0.25` factor cancels during final normalization and does not shrink the
+the `0.25` factor cancels during the weighted mean and does not shrink the
 profile.
 
 For a creator with no prior profile, the builder creates:
 
 - emotional model `VIBEMATCH_PLUTCHIK_V1`;
-- the normalized eight-axis `EmotionVector`;
+- the independent-intensity eight-axis `EmotionVector`;
 - an `EmotionalArc`;
 - `createdAt`; and
 - `updatedAt`.
@@ -411,8 +412,8 @@ This is the first point at which a new creator has an emotional profile.
 
 For `n > 0` already-analysed items, let:
 
-- `P_n` be the creator's current normalized profile; and
-- `C_(n+1)` be the next normalized content vector.
+- `P_n` be the creator's current intensity profile; and
+- `C_(n+1)` be the next content-intensity vector.
 
 The updater calculates:
 
@@ -438,7 +439,7 @@ Equivalently:
 P_N = (1*C_1 + 2*C_2 + ... + N*C_N) / (1 + 2 + ... + N)
 ```
 
-For three Shorts whose normalized vectors are entirely joy, trust, and anger,
+For three Shorts whose intensity vectors are entirely joy, trust, and anger,
 respectively, the final profile is:
 
 ```text
@@ -622,6 +623,6 @@ a multi-Short arc.
 - [`YoutubeAnalysisPersistenceServiceTest`](src/test/java/com/vibematch/service/youtube/YoutubeAnalysisPersistenceServiceTest.java#L31)
   covers creator locking and unsafe mixed-history chronological insertion.
 - [`CreatorEmotionalProfileBuilderTest`](src/test/java/com/vibematch/service/CreatorEmotionalProfileBuilderTest.java#L28)
-  covers eight-axis normalization and profile/arc creation.
+  covers eight-axis intensity preservation, signal weighting, and profile/arc creation.
 - [`CreatorEmotionalProfileUpdaterTest`](src/test/java/com/vibematch/service/CreatorEmotionalProfileUpdaterTest.java#L28)
   covers initial creation, count increments, linear recency weights, and rebuilds.
