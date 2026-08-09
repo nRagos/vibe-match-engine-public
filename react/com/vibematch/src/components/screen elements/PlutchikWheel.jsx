@@ -265,7 +265,7 @@ export default function PlutchikWheel({ values, onChange, size = 380, readOnly =
                     ? `${labelFor(activeKey)} · ${Math.round(values[activeKey] ?? 0)}`
                     : (readOnly
                         ? "each petal's length is that emotion's measured strength"
-                        : "drag a petal, or tab to one and use the arrow keys")}
+                        : "click anywhere along a spoke to set it, or tab to a petal and use the arrow keys")}
             </p>
         </div>
     );

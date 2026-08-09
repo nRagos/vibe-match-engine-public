@@ -25,4 +25,14 @@ public class VibeSuggestionDTO {
 
     /** One-line plain-English read of the mood, shown under the brief box. */
     private String summary;
+
+    /**
+     * False when the brief carried no readable mood — gibberish, bare numbers, or
+     * text about nothing emotional. StepTwo shows {@code rejectionReason} and
+     * leaves the wheel untouched rather than dropping meaningless weights on it.
+     */
+    private boolean usable;
+
+    /** Why the brief was rejected, phrased for the manager. Null when usable. */
+    private String rejectionReason;
 }

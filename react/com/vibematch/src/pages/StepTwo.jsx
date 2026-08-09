@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import Container from "../components/screen elements/Container";
 import Slider from "../components/screen elements/Slider";
 import PlutchikWheel from "../components/screen elements/PlutchikWheel";
+import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 import { suggestVibeWeights } from "../controllers/campaignController";
 import { validateStepTwo } from "../utils/validators";
 import { applyOpposingClamp, normaliseSuggestedWeights } from "../utils/emotionPairs";
@@ -42,7 +43,15 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
         setSuggesting(true);
         setSuggestError(null);
         try {
-            const { emotionalProfile, summary: mood } = await suggestVibeWeights(brief);
+            const { emotionalProfile, summary: mood, usable, rejectionReason } = await suggestVibeWeights(brief);
+
+            // gibberish, bare numbers, nothing about feeling - say so and leave the wheel alone
+            if (usable === false) {
+                setSuggestError(rejectionReason || "That brief doesn't describe a mood we can read.");
+                setSummary(null);
+                return;
+            }
+
             // the ai doesn't know about opposing pairs, so fix contradictions before the wheel sees them
             const suggested = normaliseSuggestedWeights(
                 Object.fromEntries(
@@ -74,6 +83,10 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
         // drop the red error the moment they start fixing it, amber below takes over
         if (error) setError(null);
     }
+    // whatever's above zero, in fixed SLIDERS order - sorting by value would make the
+    // list reshuffle under your cursor mid-drag, which is horrible to watch
+    const dialledUp = SLIDERS.filter(s => (formData[s.key] ?? 0) > 0);
+
     // no blur to hook on a wheel, so just work out every render whether it'd pass
     const liveProblem = validateStepTwo(formData, SLIDERS.map(s => s.key));
     const hasStartedSliding = SLIDERS.some(s => formData[s.key] > 0);
@@ -159,7 +172,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                     {suggestError && <p className="error-text">{suggestError}</p>}
                 </div>
 
-                <p className="form-label">DRAG EACH PETAL. THE MATCH ENGINE READS THESE AS WEIGHTS.</p>
+                <p className="form-label">CLICK A SPOKE TO SET IT, DRAG TO FINE-TUNE. THE MATCH ENGINE READS THESE AS WEIGHTS.</p>
 
                 {/* twelve flat sliders benched - mentors called it a mishmash, wheel now.
                     leaving the whole block here in case we want them back
@@ -180,6 +193,24 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                     values={Object.fromEntries(SLIDERS.map(s => [s.key, formData[s.key]]))}
                     onChange={handleWheelChange}
                 />
+
+                {/* live tally - reads straight off formData, so it moves as the wheel does */}
+                <div className="vibe-tally">
+                    <p className="form-label">THIS CAMPAIGN'S VIBE</p>
+                    {dialledUp.length === 0 ? (
+                        <p className="vibe-tally-empty">nothing set yet — click a spoke to start</p>
+                    ) : (
+                        <ul className="vibe-tally-list">
+                            {dialledUp.map(({ key, label }) => (
+                                <li key={key} className="vibe-tally-item">
+                                    <span className="vibe-tally-dot" style={{ backgroundColor: EMOTION_COLOURS[key] }} />
+                                    <span className="vibe-tally-name">{label}</span>
+                                    <span className="vibe-tally-value">{formData[key]}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
 
                 {/* <hr className="vibe-divider" /> */}
 

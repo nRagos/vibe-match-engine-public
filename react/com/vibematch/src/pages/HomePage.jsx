@@ -20,7 +20,7 @@ export default function HomePage() {
             <header className="home-hero">
                 <div className="home-hero-copy">
                     <p className="form-label">VIBEMATCH</p>
-                    <h1>Match creators on feelings, not metrics.</h1>
+                    <h1>Match creators on vibes, not metrics.</h1>
                     <p>Describe the vibe your campaign needs. We score every creator against it.</p>
                 </div>
 

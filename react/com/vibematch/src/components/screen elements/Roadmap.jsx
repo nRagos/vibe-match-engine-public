@@ -92,7 +92,7 @@ const CAPABILITIES = [
         body: (
             <>
                 <p style={bodyText}>
-                    Every campaign you've made gets a card — the brand, the launch date, the
+                    Every campaign you've made gets a card — the brand, the deadline, the
                     keywords it filters on, and its two strongest vibe emotions so you can tell
                     campaigns apart without opening them. Bottom right is the number of creators
                     shortlisted next to the threshold they had to clear. A dash means matching

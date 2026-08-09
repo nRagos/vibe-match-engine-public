@@ -9,10 +9,11 @@ import {
     validateBrand,
     validateDescription,
     validateKeywords,
-    validateLaunchDate,
+    validateDeadlineDate,
     validatePlatforms,
     validateStepOne,
     firstError,
+    earliestDeadlineISO,
 } from "../utils/validators";
 
 const PLATFORMS = ["Instagram", "TikTok", "YouTube"];//, "Twitch", "Substack", "Pinterest"];
@@ -40,7 +41,7 @@ const FIELD_VALIDATORS = {
     brand:        validateBrand,
     description:  validateDescription,
     keywords:     validateKeywords,
-    launchDate:   validateLaunchDate,
+    launchDate:   validateDeadlineDate,
 };
 
 export default function StepOne({ formData, setFormData, onNext }) {
@@ -164,7 +165,9 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
                 {/* date, region in a row — budget removed from the campaign builder */}
                 <div style={{ display: "flex", gap: "1rem" }}>
-                    <TextBox label="Launch Date" name="launchDate" value={formData.launchDate} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.launchDate} type="date" />
+                    {/* min stops the picker offering anything sooner - validateDeadlineDate still
+                        checks it, since a typed date can walk straight past the attribute */}
+                    <TextBox label="Deadline Date" name="launchDate" value={formData.launchDate} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.launchDate} type="date" min={earliestDeadlineISO()} />
                     {/* <TextBox label="Budget (R)" name="budget" value={formData.budget} onChange={handleChange} placeholder="T.B.A" type="number" /> */}
                     {/* region benched for now - still sent to the backend as an empty string */}
                     {/* <TextBox label="Region" name="region" value={formData.region} onChange={handleChange} placeholder="Global" /> */}

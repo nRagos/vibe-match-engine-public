@@ -153,10 +153,11 @@ export default function AnalyseCreatorPage() {
                 <p>Find a creator’s latest likely Short, analyse its emotional signals, and refresh their VibeMatch profile.</p>
             </header>
 
+            {/* numbered chips dropped - still an ol so the order is there for screen readers */}
             <ol className="analysis-workflow" aria-label="Analysis workflow">
-                <li><span>1</span>Find latest Short</li>
-                <li><span>2</span>Analyse emotional cues</li>
-                <li><span>3</span>Update creator profile</li>
+                <li>Find latest Short</li>
+                <li>Analyse emotional cues</li>
+                <li>Update creator profile</li>
             </ol>
 
             <form className="form-container analyse-creator-form" onSubmit={startAnalysis}>
@@ -316,9 +317,11 @@ function CandidateResult({ candidate, analysis, status }) {
                                 <p className="form-label">CONTENT EMOTIONS</p>
                                 <h2>Gemini analysis</h2>
                             </div>
+                            {/* confidence badge benched - a model grading its own homework
+                                isn't something to put in front of a brand
                             <span className="analysis-confidence">
                                 {Math.round((analysis.confidence ?? 0) * 100)}% confidence
-                            </span>
+                            </span> */}
                         </div>
                         <EmotionGrid values={scores} />
                         {analysis.evidence?.length > 0 && (

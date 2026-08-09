@@ -2,40 +2,120 @@ import { ExitButton } from "../components/screen elements/Exit";
 import { CampaignCard } from "../components/screen elements/Card";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { fetchCampaigns } from "../controllers/campaignController";
 import LoadingPage from "./LoadingPage";
 
+// what the "per page" picker offers. 20 first because that's the default
+const PAGE_SIZES = [10, 20, 50, 100];
+const DEFAULT_PAGE_SIZE = 20;
 
 export default function ViewCampaignsPage() {
     const navigate = useNavigate();
     const [campaigns, setCampaigns] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [page, setPage] = useState(0);
+    const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+    const [totalPages, setTotalPages] = useState(0);
+    const [totalElements, setTotalElements] = useState(0);
+    // which page+size the campaigns in state actually belong to. null = nothing loaded yet
+    const [loadedKey, setLoadedKey] = useState(null);
     const [error, setError] = useState("");
 
-    useEffect(() => {
-        fetchCampaigns()
-            .then(setCampaigns)
-            .catch(() => setError("Could not load campaigns."))
-            .finally(() => setLoading(false));
-    }, []);
+    // derived, not state - "the data on screen isn't the page you asked for" IS the
+    // loading condition, and deriving it keeps setState out of the effect body
+    const requestKey = `${page}:${pageSize}`;
+    const fetching = loadedKey !== requestKey;
 
-    if (loading) return <LoadingPage />;
+    useEffect(() => {
+        let cancelled = false;
+
+        fetchCampaigns(page, pageSize)
+            .then((result) => {
+                if (cancelled) return;
+                // asked past the end (someone deleted campaigns?) - walk back and refetch
+                if (result.totalPages > 0 && page > result.totalPages - 1) {
+                    setPage(result.totalPages - 1);
+                    return;
+                }
+                setCampaigns(result.campaigns);
+                setTotalPages(result.totalPages);
+                setTotalElements(result.totalElements);
+                setError("");
+                setLoadedKey(requestKey);
+            })
+            .catch(() => {
+                if (cancelled) return;
+                setError("Could not load campaigns.");
+                // mark it loaded anyway, otherwise the spinner never goes away
+                setLoadedKey(requestKey);
+            });
+
+        return () => { cancelled = true; };
+    }, [page, pageSize, requestKey]);
+
+    function changePageSize(next) {
+        setPageSize(next);
+        // page 3 of 10-per-page isn't page 3 of 100-per-page, so start over
+        setPage(0);
+    }
+
+    if (loadedKey === null) return <LoadingPage />;
+
+    // read the range off the page we've actually GOT, not the one we've asked for.
+    // mixing the two makes the count flash a wrong range while a page is in flight
+    const [loadedPage, loadedSize] = loadedKey.split(":").map(Number);
+    const firstOnPage = loadedPage * loadedSize + 1;
+    const lastOnPage = Math.min(firstOnPage + campaigns.length - 1, totalElements);
 
     return (
-
         <div style={{ position: "relative" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
             <h1> View Campaigns </h1>
             {error && <p className="error-text">{error}</p>}
 
+            {totalElements > 0 && (
+                <div className="campaign-toolbar">
+                    <span className="campaign-count">
+                        SHOWING {firstOnPage}–{lastOnPage} OF {totalElements}
+                    </span>
+                    <label className="campaign-page-size">
+                        PER PAGE
+                        <select
+                            className="form-input"
+                            value={pageSize}
+                            onChange={(e) => changePageSize(Number(e.target.value))}
+                        >
+                            {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+                        </select>
+                    </label>
+                </div>
+            )}
 
-            <div className="campaign-grid">
+            {/* dimmed rather than swapped for a spinner - the grid keeps its height so
+                the pager underneath doesn't jump around while a page loads */}
+            <div className="campaign-grid" style={{ opacity: fetching ? 0.5 : 1 }}>
                 {campaigns.map((campaign) => (
                     <CampaignCard key={campaign.id} {...campaign} onClick={() => navigate('/creatorshortlist', { state: { campaign } })} />
                 ))}
             </div>
 
+            {!fetching && campaigns.length === 0 && !error && (
+                <p className="vibe-tally-empty">No campaigns yet — make one and it'll show up here.</p>
+            )}
+
+            {/* only bother with pager controls when there's more than one page */}
+            {totalPages > 1 && (
+                <div className="pager" style={{ justifyContent: "center", marginTop: "1.5rem" }}>
+                    <button className="icon-btn" type="button" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0 || fetching} aria-label="previous page">
+                        <ChevronLeft size={16} />
+                    </button>
+                    <span>PAGE {loadedPage + 1} OF {totalPages}</span>
+                    <button className="icon-btn" type="button" onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1 || fetching} aria-label="next page">
+                        <ChevronRight size={16} />
+                    </button>
+                </div>
+            )}
         </div>
     );
 }

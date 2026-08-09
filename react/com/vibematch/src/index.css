@@ -814,23 +814,40 @@ a {
     touch-action: none; /* dragging shouldn't also scroll the page on mobile */
 }
 
-/* the invisible per-emotion click/drag region - same feel as grabbing the handle */
+/* the per-emotion click region. pointer not grab on purpose - grab says "pick this up
+   and move it", which had people ignoring the spokes and wrestling the handles instead */
 .wheel-spoke-hit {
-    cursor: grab;
+    cursor: pointer;
     touch-action: none;
+    fill: transparent;
+    transition: fill 120ms ease;
+}
+
+/* light the whole wedge on hover so there's an obvious target to aim at */
+.wheel-spoke-hit:hover {
+    fill: var(--secondary-container);
+    fill-opacity: 0.28;
 }
 
 .wheel-spoke-hit:active {
-    cursor: grabbing;
+    fill-opacity: 0.45;
 }
 
 .wheel-handle:active {
     cursor: grabbing;
 }
 
+/* no outline anywhere on the handle - outline on an svg circle draws its bounding
+   BOX, so you get an ugly square hanging around a round dot */
+.wheel-handle:focus,
 .wheel-handle:focus-visible {
-    outline: 3px solid var(--secondary-container);
-    outline-offset: 2px;
+    outline: none;
+}
+
+/* keyboard focus gets a ring instead. stroke follows the circle, so it stays round */
+.wheel-handle:focus-visible {
+    stroke: var(--text-h);
+    stroke-width: 3;
 }
 
 .wheel-readout {
@@ -844,6 +861,96 @@ a {
        back on every click. 2 lines at this line-height = 3em */
     line-height: 1.5;
     min-height: 3em;
+}
+
+/* live tally of whatever's been dialled up, two columns under the wheel */
+.vibe-tally {
+    margin-top: 0.5rem;
+}
+
+.vibe-tally-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    /* columns not grid - a single flowing list fills top-to-bottom then wraps,
+       so adding an emotion never reshuffles the ones already there */
+    columns: 2;
+    column-gap: 1.5rem;
+}
+
+.vibe-tally-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    /* stops an item being split down the middle of a column break */
+    break-inside: avoid;
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    color: var(--text);
+    padding: 0.15rem 0;
+}
+
+/* the bullet wears its emotion's colour, same palette as the petals */
+.vibe-tally-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.vibe-tally-name {
+    text-transform: uppercase;
+}
+
+.vibe-tally-value {
+    margin-left: auto;
+    color: var(--text-h);
+    font-variant-numeric: tabular-nums; /* digits stay put while you drag */
+}
+
+.vibe-tally-empty {
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    color: var(--text);
+    margin: 0;
+}
+
+@media (max-width: 560px) {
+    .vibe-tally-list {
+        columns: 1;
+    }
+}
+
+/* the count + "per page" row above the campaign grid */
+.campaign-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.campaign-count,
+.campaign-page-size {
+    font-family: var(--custom-badge);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    color: var(--text);
+}
+
+.campaign-page-size {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* the select is tiny next to a full-width form-input, so rein it in */
+.campaign-page-size .form-input {
+    width: auto;
+    padding: 0.35rem 0.5rem;
+    font-family: var(--custom-badge);
+    font-size: 11px;
 }
 
 /* view campaign grid maker - auto-fill figures out the column count for us now */
@@ -1582,7 +1689,8 @@ a {
     padding: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
-    background: var(--surface-container-low);
+    /* white, same as the form card under it - the tinted fill read as disabled */
+    background: var(--container-bg);
     list-style: none;
     overflow: hidden;
 }
@@ -1590,9 +1698,8 @@ a {
 .analysis-workflow li {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
     padding: 0.8rem 1rem;
-    color: var(--text);
+    color: var(--text-h);
     font-family: var(--custom-body);
     font-size: 12px;
     font-weight: 500;
@@ -1602,6 +1709,7 @@ a {
     border-left: 1px solid var(--border);
 }
 
+/* the numbered circles are benched - kept in case the steps ever get numbers back
 .analysis-workflow span {
     display: inline-grid;
     flex: 0 0 24px;
@@ -1614,7 +1722,7 @@ a {
     font-family: var(--custom-badge);
     font-size: 10px;
     box-shadow: var(--shadow-card);
-}
+} */
 
 .analyse-creator-form {
     gap: 1.25rem;
@@ -1711,6 +1819,7 @@ a {
     align-items: flex-start;
 }
 
+/* benched with the badge itself in AnalyseCreatorPage
 .analysis-confidence {
     padding: 0.35rem 0.7rem;
     border: 1px solid #abefc6;
@@ -1720,7 +1829,7 @@ a {
     background: var(--success-container);
     color: var(--success);
     white-space: nowrap;
-}
+} */
 
 .emotion-score-grid {
     display: grid;

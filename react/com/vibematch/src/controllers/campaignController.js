@@ -12,10 +12,18 @@ export async function submitCampaign(formData) {
     return CampaignResponseDTO.from(response.data);
 }
 
-// GET /api/v1/campaigns — called by ViewCampaignsPage on mount
-export async function fetchCampaigns() {
-    const response = await axios.get(`${API_BASE}/campaigns`);
-    return CampaignResponseDTO.fromList(response.data);
+// GET /api/v1/campaigns?page&size — one page at a time, so the backend only loads
+// and maps the rows we're about to draw instead of every campaign that exists
+export async function fetchCampaigns(page = 0, size = 20) {
+    const response = await axios.get(`${API_BASE}/campaigns`, { params: { page, size } });
+    const body = response.data;
+    return {
+        campaigns: CampaignResponseDTO.fromList(body.content ?? []),
+        page: body.page ?? 0,
+        size: body.size ?? size,
+        totalElements: body.totalElements ?? 0,
+        totalPages: body.totalPages ?? 0,
+    };
 }
 
 // GET /api/v1/campaigns/{id}/creators — called by CreatorShortlistPage when a campaign is opened

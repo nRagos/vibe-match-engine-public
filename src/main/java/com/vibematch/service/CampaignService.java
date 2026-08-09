@@ -9,9 +9,13 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +25,7 @@ import com.vibematch.dto.CreatorPlatformDTO;
 import com.vibematch.dto.CreatorProfileDTO;
 import com.vibematch.dto.EmotionalProfileDTO;
 import com.vibematch.dto.PlatformFollowerRangeDTO;
+import com.vibematch.dto.youtube.PagedResponse;
 import com.vibematch.model.Brand;
 import com.vibematch.model.Campaign;
 import com.vibematch.model.Creator;
@@ -104,14 +109,44 @@ public class CampaignService {
         return toResponse(saved);
     }
 
+    /** Biggest page we'll build, however much the caller asks for. */
+    private static final int MAX_PAGE_SIZE = 100;
+
     /**
-     * Returns every stored campaign as API responses.
+     * Returns one page of campaigns, newest first.
+     * <p>
+     * Only the requested slice is loaded and mapped, so the cost of this call scales
+     * with the page size rather than with how many campaigns exist.
+     * </p>
+     *
+     * @param page zero-based page number; negatives are treated as 0
+     * @param size rows per page, clamped to 1..{@value #MAX_PAGE_SIZE}
+     * @return the requested slice plus the totals {@code ViewCampaignsPage} needs to
+     *         draw its pager
      */
     @Transactional(readOnly = true)
-    public List<CampaignResponseDTO> listCampaigns() {
-        return campaignRepository.findAll().stream()
-                .map(this::toResponse)
-                .toList();
+    public PagedResponse<CampaignResponseDTO> listCampaigns(int page, int size) {
+        // id breaks ties on createdAt. without a total order the database is free to
+        // return equal rows in any order, so a campaign can show up on two pages or
+        // slip between them as you click through
+        PageRequest pageRequest = PageRequest.of(
+                Math.max(0, page),
+                Math.max(1, Math.min(MAX_PAGE_SIZE, size)),
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.ASC, "id")));
+
+        // findAllBy, not findAll - the @EntityGraph on it attaches brand + target profile
+        // in the same query instead of one lookup per campaign
+        Page<Campaign> campaigns = campaignRepository.findAllBy(pageRequest);
+
+        // one grouped count for the whole page instead of a round trip per campaign
+        List<UUID> ids = campaigns.getContent().stream().map(Campaign::getId).filter(Objects::nonNull).toList();
+        Map<UUID, Long> counts = ids.isEmpty()
+                ? Map.of()
+                : vibeMatchScoreRepository.countQualifyingByCampaignIds(ids).stream()
+                        .collect(Collectors.toMap(row -> (UUID) row[0], row -> (Long) row[1]));
+
+        // campaigns with no qualifying scores are absent from the grouped result, so default to 0
+        return PagedResponse.from(campaigns.map(c -> toResponse(c, counts.getOrDefault(c.getId(), 0L))));
     }
 
     /**
@@ -294,7 +329,12 @@ public class CampaignService {
 
     // --- entity -> DTO -------------------------------------------------------
 
+    // existing single-campaign callers keep working - null means "go look it up"
     private CampaignResponseDTO toResponse(Campaign campaign) {
+        return toResponse(campaign, null);
+    }
+
+    private CampaignResponseDTO toResponse(Campaign campaign, Long qualifyingCount) {
         List<PlatformRequirement> requirements = campaign.getPlatformRequirements() != null
                 ? campaign.getPlatformRequirements()
                 : new ArrayList<>();
@@ -323,14 +363,19 @@ public class CampaignService {
                 .region(campaign.getRegion())
                 .platforms(platforms)
                 .status(campaign.getStatus() != null ? campaign.getStatus().name() : null)
-                .creatorCount(campaign.getId() == null
-                        ? 0
-                        : Math.toIntExact(vibeMatchScoreRepository.countByCampaignIdAndMeetsThresholdTrue(campaign.getId())))
+                .creatorCount(resolveCreatorCount(campaign, qualifyingCount))
                 .platformRequirements(platformRanges)
                 .keywords(campaign.getKeywords() == null ? new ArrayList<>() : new ArrayList<>(campaign.getKeywords()))
                 .vibeThreshold(toThresholdPercent(campaign.getVibeMatchThreshold()))
                 .emotionalProfile(toEmotionalProfileDTO(campaign))
                 .build();
+    }
+
+    // the list path hands us a count it already fetched in bulk. anything else pays for its own
+    private int resolveCreatorCount(Campaign campaign, Long precomputed) {
+        if (campaign.getId() == null) return 0;
+        if (precomputed != null) return Math.toIntExact(precomputed);
+        return Math.toIntExact(vibeMatchScoreRepository.countByCampaignIdAndMeetsThresholdTrue(campaign.getId()));
     }
 
     private EmotionalProfileDTO toEmotionalProfileDTO(Campaign campaign) {

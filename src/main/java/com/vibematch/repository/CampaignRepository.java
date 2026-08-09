@@ -2,6 +2,9 @@ package com.vibematch.repository;
 
 import com.vibematch.model.Campaign;
 import com.vibematch.model.enums.CampaignStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -115,6 +118,19 @@ public interface CampaignRepository extends JpaRepository<Campaign, UUID> {
             "LEFT JOIN FETCH ep.emotions " +
             "WHERE c.id = :id")
     Optional<Campaign> findByIdWithEmotionalProfile(@Param("id") UUID id);
+
+    /**
+     * Page of campaigns with the brand and target profile already attached.
+     * <p>
+     * Only to-one associations are fetched here - joining a collection alongside
+     * {@code Pageable} makes Hibernate drop the SQL LIMIT and paginate in memory
+     * instead, which defeats the whole point. {@code brand} ({@code @ManyToOne}),
+     * {@code targetEmotionalProfile}, and {@code emotions} (both {@code @OneToOne})
+     * don't multiply rows, so LIMIT still means what it says.
+     * </p>
+     */
+    @EntityGraph(attributePaths = { "brand", "targetEmotionalProfile", "targetEmotionalProfile.emotions" })
+    Page<Campaign> findAllBy(Pageable pageable);
 
     /**
      * Counts campaigns whose status is NOT any of the given values.

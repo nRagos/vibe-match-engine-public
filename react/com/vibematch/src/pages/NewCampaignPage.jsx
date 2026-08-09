@@ -17,6 +17,8 @@ export default function NewCampaignPage() {
         campaignName: '',
         brand: '',
         description: '',
+        // the UI calls this the deadline now - the key stays launchDate because that's
+        // still the API/db column name, renaming it needs a backend migration
         launchDate: '',
         // budget removed 
         // budget: '',

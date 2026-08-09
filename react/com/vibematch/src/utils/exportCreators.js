@@ -92,7 +92,7 @@ export function exportAsPdf(creators, campaign = {}) {
     y += 22;
     doc.setTextColor(20);
     const details = [
-        `Launch date: ${orDash(campaign.launchDate)}`,
+        `Deadline: ${orDash(campaign.launchDate)}`,
         `Platforms: ${(campaign.platforms ?? []).join(', ') || '—'}`,
         `Threshold: ${campaign.vibeThreshold ?? 70}%  (only creators at or above this are shortlisted)`,
         `Keywords: ${(campaign.keywords ?? []).join(', ') || '—'}`,

@@ -364,7 +364,7 @@ export default function CreatorShortlistPage() {
                         <h2 style={{ fontSize: "17px" }}>{campaign.campaignName}</h2>
                         <p className="form-label" style={{ marginBottom: "0.75rem" }}>{(campaign.brand ?? "").toUpperCase()}</p>
                         <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.15rem 0" }}>
-                            Launch date · {campaign.launchDate}
+                            Deadline · {campaign.launchDate}
                         </p>
                         {/* older campaigns have no platform requirements - used to dangle a sad "Platforms:" */}
                         <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.15rem 0" }}>

@@ -17,10 +17,39 @@ export function validateDescription(value) {
     return null;
 }
 
-export function validateLaunchDate(value) {
-    if (!value) return "Launch date is required.";
-    // setHours(0,0,0,0) knocks today back to midnight so picking today still counts
-    if (new Date(value) < new Date().setHours(0, 0, 0, 0)) return "Launch date must be today or in the future.";
+// campaigns need runway - no booking creators for the day after tomorrow
+export const MIN_DEADLINE_DAYS = 7;
+
+// "2026-09-01" -> local midnight. new Date("2026-09-01") parses as UTC, which lands on
+// the previous day for anyone behind UTC and quietly rejects a date that was fine
+function parseLocalDate(value) {
+    const [year, month, day] = value.split("-").map(Number);
+    return new Date(year, month - 1, day);
+}
+
+// today at midnight + a week - the earliest deadline anyone can pick
+export function earliestDeadline() {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() + MIN_DEADLINE_DAYS);
+    return date;
+}
+
+// yyyy-mm-dd for the date input's min attribute. built from local parts on purpose -
+// toISOString() converts to UTC first and can hand back yesterday
+export function earliestDeadlineISO() {
+    const date = earliestDeadline();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function validateDeadlineDate(value) {
+    if (!value) return "Deadline date is required.";
+    const earliest = earliestDeadline();
+    if (parseLocalDate(value) < earliest) {
+        const readable = earliest.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+        return `Deadline must be at least a week away — ${readable} or later.`;
+    }
     return null;
 }
 
@@ -88,7 +117,7 @@ export function validateStepOne(formData) {
         brand:        validateBrand(formData.brand),
         description:  validateDescription(formData.description),
         keywords:     validateKeywords(formData.keywords),
-        launchDate:   validateLaunchDate(formData.launchDate),
+        launchDate:   validateDeadlineDate(formData.launchDate),
         platforms:    validatePlatforms(formData.platforms),
     };
 
