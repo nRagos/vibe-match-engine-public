@@ -3,14 +3,12 @@ import { Check } from "lucide-react";
 import Modal from "./screen elements/Modal";
 import { getTheme, applyTheme } from "../utils/theme";
 
-// the themes we're planning. none of them have any CSS behind them yet, this is purely
-// the picker sitting patiently. when someone writes a [data-theme="cyber"] block in
-// index.css, this'll just start working
+// no CSS behind these yet - write a [data-theme="cyber"] block in index.css and it just starts working
 const THEMES = [
-    { id: "classic", name: "Classic",   blurb: "The one you're looking at. Clean and light.", ready: true },
-    { id: "dark",    name: "Dark Mode", blurb: "Same layout, lights off.",                    ready: false },
-    { id: "cyber",   name: "Cyber",     blurb: "Neon on black. Very 2049.",                   ready: false },
-    { id: "vibey",   name: "Vibey",     blurb: "Soft gradients, warm edges.",                 ready: false },
+    { id: "classic", name: "Classic",   blurb: "The one you're looking at",        ready: true },
+    { id: "dark",    name: "Dark Mode", blurb: "Same but darker",                  ready: false },
+    { id: "cyber",   name: "Cyber",     blurb: "2077",                             ready: false },
+    { id: "vibey",   name: "Vibey",     blurb: "Making VibeMatch even vibey-er",   ready: false },
 ];
 
 export default function ThemePickerModal({ open, onClose }) {
@@ -30,7 +28,7 @@ export default function ThemePickerModal({ open, onClose }) {
             open={open}
             onClose={onClose}
             title="Pick a look"
-            subtitle="Themes aren't wired up yet — this is the picker waiting for them."
+            subtitle="Themes aren't hooked up yet"
             maxWidth="560px"
         >
             <div className="theme-grid">
@@ -51,8 +49,7 @@ export default function ThemePickerModal({ open, onClose }) {
                         <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.4rem 0 0", lineHeight: 1.5 }}>
                             {theme.blurb}
                         </p>
-                        {/* honest little badge instead of a disabled button - you can still
-                            pick it, we just tell you it wont do anything yet */}
+                        {/* honest badge beats a disabled button - pick it, we just warn you */}
                         {!theme.ready && (
                             <span className="pill" style={{ fontSize: "9px", marginTop: "0.6rem", display: "inline-block" }}>
                                 COMING SOON

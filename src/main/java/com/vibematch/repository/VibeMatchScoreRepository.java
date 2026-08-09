@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,6 +55,26 @@ public interface VibeMatchScoreRepository extends JpaRepository<VibeMatchScore, 
     long countByCampaignIdAndMeetsThresholdTrue(@Param("campaignId") UUID campaignId);
 
     /**
+     * Counts qualifying creators for many campaigns in one query.
+     * <p>
+     * The per-campaign {@link #countByCampaignIdAndMeetsThresholdTrue(UUID)} is fine for
+     * one campaign but becomes a round trip per row when mapping a page of them.
+     * </p>
+     *
+     * @param campaignIds the campaigns to count for
+     * @return one row per campaign that has at least one qualifying score:
+     *         element 0 is the campaign id, element 1 is the count
+     */
+    @Query("""
+            SELECT s.campaign.id, COUNT(s)
+            FROM VibeMatchScore s
+            WHERE s.meetsThreshold = true
+              AND s.campaign.id IN :campaignIds
+            GROUP BY s.campaign.id
+            """)
+    List<Object[]> countQualifyingByCampaignIds(@Param("campaignIds") Collection<UUID> campaignIds);
+
+    /**
      * Removes the previous matching run before the current filtered candidate set
      * is scored. Without this, creators excluded by a later filter remain visible
      * in the campaign shortlist through their stale qualifying score.
@@ -64,9 +85,28 @@ public interface VibeMatchScoreRepository extends JpaRepository<VibeMatchScore, 
 
     /**
      * Returns only scores that beat the campaign threshold, strongest match first.
+     * <p>
+     * Joins {@code creator}, {@code creator.emotionalProfile}, and
+     * {@code emotionalProfile.emotions} up front - all three are to-one, so joining
+     * them doesn't multiply rows. Without this, mapping each score to a
+     * {@code CreatorProfileDTO} lazily loads one creator at a time (no batching
+     * opportunity, since each is fully resolved before the next starts), turning a
+     * 12-creator shortlist into ~48 round trips instead of a handful.
+     * </p>
+     * <p>
+     * {@code emotionWeights} is the one genuine collection in the chain (it was
+     * still firing one query per creator even after the joins above), so this needs
+     * {@code DISTINCT} - joining a collection multiplies each score row by however
+     * many weight entries its emotion vector has, and without DISTINCT the same
+     * score would come back several times.
+     * </p>
      */
     @Query("""
-            SELECT s FROM VibeMatchScore s
+            SELECT DISTINCT s FROM VibeMatchScore s
+            LEFT JOIN FETCH s.creator c
+            LEFT JOIN FETCH c.emotionalProfile ep
+            LEFT JOIN FETCH ep.emotions ev
+            LEFT JOIN FETCH ev.emotionWeights
             WHERE s.campaign.id = :campaignId
               AND s.meetsThreshold = true
             ORDER BY s.overallScore DESC

@@ -4,6 +4,8 @@ import com.vibematch.dto.ContentEmotionOutput;
 import com.vibematch.service.support.EmotionScoreNormalizer;
 import com.vibematch.model.Creator;
 import com.vibematch.model.EmotionVector;
+import com.vibematch.model.EmotionalArc;
+import com.vibematch.model.EmotionalArcSegment;
 import com.vibematch.model.EmotionalProfile;
 import com.vibematch.model.enums.ProfileEmotions;
 import org.springframework.stereotype.Service;
@@ -226,7 +228,7 @@ public class CreatorEmotionalProfileUpdater {
 
         existingProfile.setEmotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION);
         existingProfile.setEmotions(updatedVector);
-        existingProfile.setShift(newContentProfile.getShift());
+        appendToExistingArc(existingProfile, newContentProfile.getShift());
         existingProfile.setUpdatedAt(now);
         if (existingProfile.getCreatedAt() == null) {
             existingProfile.setCreatedAt(now);
@@ -247,6 +249,57 @@ public class CreatorEmotionalProfileUpdater {
         }
         for (ProfileEmotions emotion : ProfileEmotions.values()) {
             profile.getEmotions().setWeight(emotion, rebuiltVector.getWeight(emotion));
+        }
+    }
+
+    /**
+     * Appends this analysis's segments onto the creator's existing arc instead of replacing
+     * it wholesale.
+     * <p>
+     * {@code EmotionalArc.segments} is mapped {@code orphanRemoval = true}, so swapping the
+     * whole arc out (the old behaviour) deleted every previously analysed segment from the
+     * database - after two analyses the timeline only ever had the latest one to draw.
+     * </p>
+     *
+     * @param existingProfile the creator's current profile, mutated in place
+     * @param newArc          the throwaway arc {@code buildCreatorEmotionalProfile} built for
+     *                        just this analysis - its segments are stolen and re-pointed at the
+     *                        real arc; the arc itself is discarded and never persisted
+     */
+    private void appendToExistingArc(EmotionalProfile existingProfile, EmotionalArc newArc) {
+        List<EmotionalArcSegment> newSegments = newArc == null ? List.of() : newArc.getSegments();
+        if (newSegments.isEmpty()) {
+            return;
+        }
+
+        EmotionalArc existingArc = existingProfile.getShift();
+        if (existingArc == null) {
+            // nothing to append to yet - take the new arc as-is, same as a first-ever analysis
+            existingProfile.setShift(newArc);
+            return;
+        }
+
+        newSegments.forEach(segment -> segment.setArc(existingArc));
+        existingArc.getSegments().addAll(newSegments);
+
+        List<EmotionalArcSegment> allSegments = existingArc.getSegments();
+        renormalisePositions(allSegments);
+
+        existingArc.setArcShape(builder.classifyArcShape(allSegments));
+        existingArc.setPeakEmotion(builder.calculatePeakEmotion(allSegments));
+        existingArc.setPeakIntensity(builder.calculatePeakIntensity(allSegments));
+        existingArc.setAverageIntensity(builder.calculateAverageIntensity(allSegments));
+        existingArc.setVolatilityScore(builder.calculateVolatilityScore(allSegments));
+    }
+
+    // same index/count maths buildArcSegments() uses for one batch, re-run across the whole
+    // history so positions still span a clean 0..1 after every append, not just the newest batch
+    private void renormalisePositions(List<EmotionalArcSegment> segments) {
+        int total = segments.size();
+        for (int index = 0; index < total; index++) {
+            EmotionalArcSegment segment = segments.get(index);
+            segment.setStartPosition((double) index / total);
+            segment.setEndPosition(index == total - 1 ? 1.0 : (double) (index + 1) / total);
         }
     }
 

@@ -1,7 +1,6 @@
 
 
-// shows a spinner while we wait for the backend to do its thing.
-// the actual spinning lives in the .spinner class in index.css now
+// spinner while the backend does its thing - the spinning itself lives in .spinner in index.css
 export default function LoadingPage() {
 
     return (

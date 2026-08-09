@@ -2,23 +2,17 @@ import { useState } from "react";
 import { clampPercent, formatPercent } from "../../utils/formatters";
 import { EMOTION_COLOURS, EMOTION_KEYS } from "./emotionHeatmapConfig";
 
-// chart box - fixed viewBox, the svg scales itself to fit the card.
-// extra room on the left and bottom for the axis titles
+// chart box - fixed viewBox, svg scales to the card. left/bottom padding is for axis titles
 const W = 720;
 const H = 260;
 const PAD = { top: 12, right: 16, bottom: 44, left: 56 };
 const INNER_W = W - PAD.left - PAD.right;
 const INNER_H = H - PAD.top - PAD.bottom;
 
-// how many emotions get drawn before the user starts toggling.
 // all 12 at once is spaghetti, five tells the story
 const DEFAULT_LINES = 5;
 
-/**
- * Line-chart companion to the heatmap: same data, but drawn as one line per
- * emotion so you can literally watch the vibe move across a creator's content.
- * Click the legend pills to show/hide lines.
- */
+// heatmap's line-chart twin - same data, but you can watch the vibe move. legend pills toggle lines
 export default function EmotionTimeline({ heatmap, window: postWindow }) {
     // which lines are showing - starts with the creator's top emotions overall
     const [visible, setVisible] = useState(() => {
@@ -37,8 +31,7 @@ export default function EmotionTimeline({ heatmap, window: postWindow }) {
         );
     }
 
-    // only draw the slice the pager is pointing at (all of them if no window given).
-    // oldest post on the left, story reads left to right like a book
+    // just the pager's slice, oldest on the left so it reads like a book
     const allSegments = heatmap.segments ?? [];
     const windowStart = postWindow?.start ?? 0;
     const segments = postWindow ? allSegments.slice(postWindow.start, postWindow.end) : allSegments;
@@ -59,18 +52,14 @@ export default function EmotionTimeline({ heatmap, window: postWindow }) {
         });
     }
 
-    // with a full 20-post window, labeling every single tick turns into an
-    // unreadable smear - only label every kth one. dots still keep their
-    // hover tooltips either way, so no data is actually lost
+    // labelling all 20 ticks is an unreadable smear, so only every kth - dots keep their tooltips
     const labelStep = Math.ceil(segments.length / 8);
 
     // x position of each segment, spread evenly across the chart
     const x = (i) => PAD.left + (i * INNER_W) / (segments.length - 1);
     // y position for a 0-100 score (0 sits at the bottom, like it should)
     const y = (v) => PAD.top + INNER_H * (1 - clampPercent(v) / 100);
-    // the x axis speaks in posts, not seconds - numbering is global, so paging
-    // back through history still says POST 81, not POST 1 all over again.
-    // leftmost display slot = the oldest post in the window, so it's a count-up
+    // posts not seconds, numbered globally so paging back still says POST 81
     const postLabel = (i) => `POST ${windowStart + i + 1}`;
 
     const axisText = {
@@ -98,8 +87,7 @@ export default function EmotionTimeline({ heatmap, window: postWindow }) {
                         </g>
                     ))}
 
-                    {/* one label per post along the bottom - thinned out to every
-                        labelStep-th tick so they don't pile up on top of each other */}
+                    {/* thinned to every labelStep-th tick so the labels don't pile up */}
                     {segments.map((segment, i) => (
                         i % labelStep === 0 && (
                             <text key={i} x={x(i)} y={H - 26} textAnchor="middle" style={{ ...axisText, fontWeight: 700 }}>

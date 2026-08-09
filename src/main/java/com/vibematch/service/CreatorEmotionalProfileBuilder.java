@@ -190,7 +190,9 @@ public class CreatorEmotionalProfileBuilder {
         return segments;
     }
 
-    private EmotionalArc.ArcShape classifyArcShape(List<EmotionalArcSegment> segments) {
+    // public so CreatorEmotionalProfileUpdater can recompute these over an appended arc's
+    // full segment history using the exact same formulas a fresh build would use
+    public EmotionalArc.ArcShape classifyArcShape(List<EmotionalArcSegment> segments) {
         if (segments.size() < 2) {
             return EmotionalArc.ArcShape.STABLE;
         }
@@ -225,28 +227,28 @@ public class CreatorEmotionalProfileBuilder {
         return EmotionalArc.ArcShape.STABLE;
     }
 
-    private ProfileEmotions calculatePeakEmotion(List<EmotionalArcSegment> segments) {
+    public ProfileEmotions calculatePeakEmotion(List<EmotionalArcSegment> segments) {
         return segments.stream()
                 .max(Comparator.comparingDouble(EmotionalArcSegment::getIntensity))
                 .map(EmotionalArcSegment::getDominantEmotion)
                 .orElse(null);
     }
 
-    private double calculatePeakIntensity(List<EmotionalArcSegment> segments) {
+    public double calculatePeakIntensity(List<EmotionalArcSegment> segments) {
         return segments.stream()
                 .mapToDouble(EmotionalArcSegment::getIntensity)
                 .max()
                 .orElse(0.0);
     }
 
-    private double calculateAverageIntensity(List<EmotionalArcSegment> segments) {
+    public double calculateAverageIntensity(List<EmotionalArcSegment> segments) {
         return segments.stream()
                 .mapToDouble(EmotionalArcSegment::getIntensity)
                 .average()
                 .orElse(0.0);
     }
 
-    private double calculateVolatilityScore(List<EmotionalArcSegment> segments) {
+    public double calculateVolatilityScore(List<EmotionalArcSegment> segments) {
         if (segments.size() < 2) {
             return 0.0;
         }

@@ -4,18 +4,19 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
 import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
-import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
+import { EMOTION_COLOURS, EMOTION_NOISE_FLOOR } from "../components/screen elements/emotionHeatmapConfig";
+import VibeRadar from "../components/screen elements/VibeRadar";
+import PlutchikWheel from "../components/screen elements/PlutchikWheel";
 import EmotionTimeline from "../components/screen elements/EmotionTimeline";
 import CreatorAvatar from "../components/screen elements/CreatorAvatar";
 import CreatorContent from "../components/screen elements/CreatorContent";
 import { fetchCreatorEmotionHeatmap, fetchCreatorContent } from "../controllers/creatorController";
-import { clampPercent, formatScore, formatPercent } from "../utils/formatters";
+import { formatScore } from "../utils/formatters";
 import { exportProfileAsTxt, exportProfileAsCsv, exportProfileAsXlsx } from "../utils/exportCreators";
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
-// how many posts the timeline + heatmap show at once. creators with more get
-// the ‹ older / newer › pager instead of a chart squished into oblivion
+// posts per chart view - more than this and you get the pager instead of a squished chart
 const WINDOW_SIZE = 20;
 
 export default function CreatorProfilePage() {
@@ -25,8 +26,7 @@ export default function CreatorProfilePage() {
     const [heatmapResult, setHeatmapResult] = useState(null);
     const [content, setContent] = useState([]);
 
-    // which slice of posts the charts are looking at - null means "pinned to newest",
-    // so fresh analyses always show up without the user touching anything
+    // null means "pinned to newest", so fresh analyses show up on their own
     const [windowEnd, setWindowEnd] = useState(null);
 
     useEffect(() => {
@@ -50,8 +50,7 @@ export default function CreatorProfilePage() {
         return () => { cancelled = true; };
     }, [creator?.id]);
 
-    // their shorts for the content grid. same cancelled guard as above - strict mode
-    // fires effects twice and a slow old response could otherwise land on top of a new one
+    // their shorts for the content grid. same cancelled guard - strict mode double-fires effects
     useEffect(() => {
         if (!creator?.id) return;
 
@@ -77,12 +76,13 @@ export default function CreatorProfilePage() {
         );
     }
 
+    // drop the noise - a wall of 0% rows tells you nothing
     const emotionEntries = EMOTION_KEYS
         .map((key) => [key, creator.emotionalProfile?.[key] ?? 0])
+        .filter(([, value]) => value >= EMOTION_NOISE_FLOOR)
         .sort(([, a], [, b]) => b - a);
 
-    // keep the raw lowercase key around too - EMOTION_COLOURS is keyed on that,
-    // we only uppercase for the label text itself
+    // keys stay lowercase - EMOTION_COLOURS is keyed on that, uppercase is for labels only
     const topVibes = emotionEntries
         .filter(([, value]) => value > 0)
         .slice(0, 3)
@@ -90,8 +90,7 @@ export default function CreatorProfilePage() {
 
     const totalFollowers = creator.platforms.reduce((sum, p) => sum + p.followers, 0);
 
-    // shared post window for the timeline + heatmap, so both charts always
-    // show the exact same slice of the creator's history
+    // one window shared by timeline + heatmap so both charts show the same slice
     const totalPosts = heatmap?.segments?.length ?? 0;
     const windowEndResolved = windowEnd ?? totalPosts;
     const windowStart = Math.max(0, windowEndResolved - WINDOW_SIZE);
@@ -107,9 +106,7 @@ export default function CreatorProfilePage() {
         setWindowEnd(next >= totalPosts ? null : next);
     }
 
-    // the ‹ posts x-y of z › control, rendered in both chart headers.
-    // only shows up once a creator has more posts than one window can hold.
-    // charts read oldest -> newest now, so ‹ digs into history and › comes back toward now
+    // charts read oldest -> newest, so ‹ digs into history and › comes back toward now
     const pager = !heatmapLoading && !heatmapError && totalPosts > WINDOW_SIZE ? (
         <div className="pager">
             <button className="icon-btn" type="button" onClick={showOlder} disabled={windowStart === 0} aria-label="older posts">
@@ -136,8 +133,7 @@ export default function CreatorProfilePage() {
                     </h1>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                    {/* the match score - RIP the giant yellow pill, it had a good run.
-                        now it's a big number with a tiny label, like the mockups */}
+                    {/* RIP the giant yellow pill - now a big number with a tiny label */}
                     <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "0.4rem" }}>
                         <span className="match-score" style={{ fontSize: "2rem" }}>
                             {formatScore(creator.vibeMatchScore)}
@@ -224,8 +220,24 @@ export default function CreatorProfilePage() {
                 </Container>
             </div>
 
-            {/* their actual posts, with the emotion scores sat right under the clip
-                they came from */}
+            {/* the money shot - asked-for vs actual. only when we arrived from a campaign */}
+            {campaign && (
+                <div style={{ marginTop: "1.5rem" }}>
+                    <Container>
+                        <p className="form-label" style={{ marginBottom: "0.25rem" }}>VIBE MATCH BREAKDOWN</p>
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginBottom: "1rem" }}>
+                            where {creator.name} lines up with {campaign.campaignName} — overlap is the match
+                        </p>
+                        <VibeRadar
+                            campaignEmotions={campaign.emotionalProfile}
+                            creatorEmotions={creator.emotionalProfile}
+                            size={340}
+                        />
+                    </Container>
+                </div>
+            )}
+
+            {/* their actual posts, emotion scores sat right under the clip they came from */}
             <div style={{ marginTop: "1.5rem" }}>
                 <Container>
                     <p className="form-label" style={{ marginBottom: "1rem" }}>ANALYSED CONTENT</p>
@@ -233,35 +245,21 @@ export default function CreatorProfilePage() {
                 </Container>
             </div>
 
-            {/* emotion breakdown - emotion-colours puts the 12 signature colours in
-                scope, and each row hands its own colour to the bar via --slider-colour,
-                exactly like the campaign builder sliders do */}
-            <div className="emotion-colours" style={{ marginTop: "1.5rem" }}>
+            {/* read-only wheel, no clamping - a measurement can break the builder's sum<=100 rule */}
+            <div style={{ marginTop: "1.5rem" }}>
                 <Container>
                     <p className="form-label" style={{ marginBottom: "1rem" }}>EMOTION BREAKDOWN</p>
-                    {emotionEntries.map(([k, value]) => (
-                        <div key={k} style={{ marginBottom: "0.75rem", "--slider-colour": `var(--${k})` }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.25rem" }}>
-                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text-h)", textTransform: "uppercase" }}>
-                                    {k}
-                                </span>
-                                <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text-h)", fontWeight: "700" }}>
-                                    {formatPercent(value)}
-                                </span>
-                            </div>
-                            <div className="progress-track">
-                                <div
-                                    className="progress-fill"
-                                    style={{ width: `${clampPercent(value)}%` }}
-                                />
-                            </div>
-                        </div>
-                    ))}
+                    {emotionEntries.length === 0 ? (
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)" }}>
+                            Nothing strong enough to report yet — this creator's profile is still flat.
+                        </p>
+                    ) : (
+                        <PlutchikWheel values={creator.emotionalProfile ?? {}} readOnly size={320} />
+                    )}
                 </Container>
             </div>
 
-            {/* emotion timeline - same data as the heatmap, drawn as lines so
-                you can watch the vibe move from post to post */}
+            {/* same data as the heatmap, drawn as lines so you can watch the vibe move */}
             <div style={{ marginTop: "1.5rem" }}>
                 <Container>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.25rem" }}>

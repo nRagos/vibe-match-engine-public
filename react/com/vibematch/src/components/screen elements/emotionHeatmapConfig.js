@@ -8,6 +8,10 @@
  */
 // keep one explicit order so charts and analysis grids do not depend on API
 // property order, and so absent emotions still have a predictable position.
+
+// below this an emotion is noise not signal - don't print it
+export const EMOTION_NOISE_FLOOR = 5;
+
 export const EMOTION_KEYS = [
     "excitement",
     "playfulness",
@@ -23,7 +27,7 @@ export const EMOTION_KEYS = [
     "seriousness",
 ];
 
-// Mirrors the .emotion-colours palette in index.css.
+// mirrors .emotion-colours in index.css - change a colour in both places
 export const EMOTION_COLOURS = {
     excitement: "#f97316",
     serenity: "#38bdf8",

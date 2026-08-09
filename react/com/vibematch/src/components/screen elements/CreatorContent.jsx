@@ -2,7 +2,7 @@ import { useState } from "react";
 import Modal from "./Modal";
 
 // the 8 plutchik axes each short gets scored on, with their palette colours.
-// heads up: these are the 8, NOT the 12 vibe axes the campaign builder uses
+//these are the 8, NOT the 12 vibe axes the campaign builder uses
 const PLUTCHIK = [
     { key: "joy",          colour: "#fde047" },
     { key: "trust",        colour: "#4ade80" },
@@ -28,8 +28,7 @@ function formatCount(n) {
     return String(n);
 }
 
-// the little emotion bar under each thumbnail. the whole point of this page really -
-// the scores sat right next to the clip they came from
+// the little emotion bar under each thumbnail.
 function EmotionStrip({ video }) {
     const values = PLUTCHIK.map(e => ({ ...e, value: video[e.key] ?? 0 }));
     const total = values.reduce((sum, e) => sum + e.value, 0);
@@ -50,8 +49,7 @@ function EmotionStrip({ video }) {
     );
 }
 
-// grid of thumbnails, click one to play it. deliberately NOT a wall of iframes -
-// each yt embed drags in about a meg of player js and twelve of them kills the page
+// grid of thumbnails, click one to play it theoretically
 export default function CreatorContent({ videos }) {
     const [openVideo, setOpenVideo] = useState(null);
 

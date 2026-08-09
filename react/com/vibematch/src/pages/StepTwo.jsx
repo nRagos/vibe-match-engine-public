@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
 import Container from "../components/screen elements/Container";
 import Slider from "../components/screen elements/Slider";
+import PlutchikWheel from "../components/screen elements/PlutchikWheel";
+import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 import { suggestVibeWeights } from "../controllers/campaignController";
 import { validateStepTwo } from "../utils/validators";
+import { applyOpposingClamp, normaliseSuggestedWeights } from "../utils/emotionPairs";
 
 // each slider represents a vibe axis from 0 (none) to 100 (max)
 const SLIDERS = [
@@ -23,8 +26,7 @@ const SLIDERS = [
 export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     const [error, setError] = useState(null);
 
-        // the brief the AI reads. seeded from the description typed in step 1 so nobody
-    // has to write the campaign out twice - still fully editable here
+    // the brief the AI reads, seeded from step 1 so nobody writes the campaign out twice
     const [brief, setBrief] = useState(formData.description ?? "");
     const [suggesting, setSuggesting] = useState(false);
     // blocks a second create while the first one is still in flight
@@ -32,9 +34,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     const [summary, setSummary] = useState(null);
     const [suggestError, setSuggestError] = useState(null);
 
-    // asks the backend to read the brief and drop the sliders where it thinks they go.
-    // purely a starting point - every slider stays draggable afterwards, and a failure
-    // leaves the existing values untouched so the manual path always works
+    // a starting point, not a lock - everything stays draggable, and a failure changes nothing
     async function handleSuggest() {
         if (!brief.trim()) {
             setSuggestError("Describe the campaign first.");
@@ -43,14 +43,23 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
         setSuggesting(true);
         setSuggestError(null);
         try {
-            const { emotionalProfile, summary: mood } = await suggestVibeWeights(brief);
-            // only the twelve axes get overwritten - threshold and step 1 data are left alone
-            setFormData(prev => ({
-                ...prev,
-                ...Object.fromEntries(
+            const { emotionalProfile, summary: mood, usable, rejectionReason } = await suggestVibeWeights(brief);
+
+            // gibberish, bare numbers, nothing about feeling - say so and leave the wheel alone
+            if (usable === false) {
+                setSuggestError(rejectionReason || "That brief doesn't describe a mood we can read.");
+                setSummary(null);
+                return;
+            }
+
+            // the ai doesn't know about opposing pairs, so fix contradictions before the wheel sees them
+            const suggested = normaliseSuggestedWeights(
+                Object.fromEntries(
                     SLIDERS.map(({ key }) => [key, Math.round(emotionalProfile?.[key] ?? 0)])
-                ),
-            }));
+                )
+            );
+            // only the twelve axes get overwritten - threshold and step 1 data are left alone
+            setFormData(prev => ({ ...prev, ...suggested }));
             setSummary(mood);
             setError(null);
         } catch (err) {
@@ -62,26 +71,30 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
         }
     }
 
-    // updates a single vibe slider value in formData - functional update so
-    // rapid-fire slider drags can't clobber each other's changes
-    function handleSlider(key, value) {
-        setFormData(prev => ({ ...prev, [key]: Number(value) }));
-        // drop the red submit error the moment they start fixing it - the softer
-        // amber warning below takes over from here
+    // benched with the slider rows below, in case the wheel doesn't stick
+    // function handleSlider(key, value) {
+    //     setFormData(prev => ({ ...prev, [key]: Number(value) }));
+    //     if (error) setError(null);
+    // }
+
+    // the wheel reports raw values - clamping lives here so the read-only wheel can skip it
+    function handleWheelChange(key, value) {
+        setFormData(prev => ({ ...prev, ...applyOpposingClamp(prev, key, value) }));
+        // drop the red error the moment they start fixing it, amber below takes over
         if (error) setError(null);
     }
-    // the actual rules moved to validators.js so step one and step two check things
-    // the same way. sliders have no blur to hook, so instead of waiting for the button
-    // we just work out on every render whether the current sliders would pass
+    // whatever's above zero, in fixed SLIDERS order - sorting by value would make the
+    // list reshuffle under your cursor mid-drag, which is horrible to watch
+    const dialledUp = SLIDERS.filter(s => (formData[s.key] ?? 0) > 0);
+
+    // no blur to hook on a wheel, so just work out every render whether it'd pass
     const liveProblem = validateStepTwo(formData, SLIDERS.map(s => s.key));
     const hasStartedSliding = SLIDERS.some(s => formData[s.key] > 0);
-    // only nudge once they've actually touched something - a fresh untouched form
-    // going "this is wrong!" immediately is just rude
+    // a fresh untouched form shouting "this is wrong!" is just rude
     const showLiveWarning = Boolean(liveProblem) && hasStartedSliding && !error;
 
     async function handleSubmit() {
-        // creating a campaign is a real POST, and enter makes it way easier to fire
-        // twice than a click does. one at a time please
+        // this is a real POST and enter fires twice more easily than a click. one at a time please
         if (submitting) return;
 
         const err = validateStepTwo(formData, SLIDERS.map(s => s.key));
@@ -98,10 +111,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
         }
     }
 
-    // same keyboard shortcuts as step one, one step along: enter creates the campaign,
-    // escape backs up to step one instead of bailing to home - you've done a whole
-    // page of work by now, escape shouldn't throw it away in one tap. press it again
-    // on step one to actually leave
+    // enter creates, escape backs up to step one rather than binning a page of work
     useEffect(() => {
         function handleKey(e) {
             // a popup owns the keyboard while it's up
@@ -131,8 +141,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
 
         window.addEventListener("keydown", handleKey);
         return () => window.removeEventListener("keydown", handleKey);
-        // no dependency array on purpose - handleSubmit reads formData, and with []
-        // this would listen forever with the sliders from the first render
+        // no dep array on purpose - with [] this would listen forever with first-render values
     });
 
     return (
@@ -141,8 +150,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
             <h1>Dial in the feeling.</h1>
 
             <Container>
-                {/* Need to somehow word this that the user knows that they can
-                both describe the vibe and adjust the sliders */}
+                {/* TODO: word this so it's clear you can describe the vibe AND adjust it after */}
                 <div style={{ marginBottom: "1.5rem" }}>
                     <p className="form-label">DESCRIBE THE VIBE — WE'LL PLACE THE SLIDERS FOR YOU</p>
                     <textarea
@@ -164,9 +172,10 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                     {suggestError && <p className="error-text">{suggestError}</p>}
                 </div>
 
-                <p className="form-label">SLIDE EACH AXIS. THE MATCH ENGINE READS THESE AS WEIGHTS.</p>
+                <p className="form-label">CLICK A SPOKE TO SET IT, DRAG TO FINE-TUNE. THE MATCH ENGINE READS THESE AS WEIGHTS.</p>
 
-                {/* one row per vibe axis — single handle slider from 0 to 100 */}
+                {/* twelve flat sliders benched - mentors called it a mishmash, wheel now.
+                    leaving the whole block here in case we want them back
                 {SLIDERS.map(({ key, label }) => (
                     <div key={key} className="vibe-slider-row" style={{ "--slider-colour": `var(--${key})` }}>
                         <span className="vibe-slider-label">{label}</span>
@@ -178,12 +187,34 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                             onValueChange={(val) => handleSlider(key, val[0])}
                         />
                     </div>
-                ))}
+                ))} */}
+
+                <PlutchikWheel
+                    values={Object.fromEntries(SLIDERS.map(s => [s.key, formData[s.key]]))}
+                    onChange={handleWheelChange}
+                />
+
+                {/* live tally - reads straight off formData, so it moves as the wheel does */}
+                <div className="vibe-tally">
+                    <p className="form-label">THIS CAMPAIGN'S VIBE</p>
+                    {dialledUp.length === 0 ? (
+                        <p className="vibe-tally-empty">nothing set yet — click a spoke to start</p>
+                    ) : (
+                        <ul className="vibe-tally-list">
+                            {dialledUp.map(({ key, label }) => (
+                                <li key={key} className="vibe-tally-item">
+                                    <span className="vibe-tally-dot" style={{ backgroundColor: EMOTION_COLOURS[key] }} />
+                                    <span className="vibe-tally-name">{label}</span>
+                                    <span className="vibe-tally-value">{formData[key]}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
 
                 {/* <hr className="vibe-divider" /> */}
 
-                {/* the bar a creator has to clear to make the shortlist. defaults to 70%,
-                    drag it up for a pickier campaign or down to cast a wider net */}
+                {/* the bar a creator clears to make the shortlist - up for pickier, down for wider */}
                 <div style={{ marginTop: "1.5rem" }}>
                     <p className="form-label">MINIMUM MATCH TO SHORTLIST — DEFAULTS TO 70%</p>
                     <div className="vibe-slider-row">
@@ -211,7 +242,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
                     <button className="btn-secondary" onClick={onBack}>← BACK</button>
                     <button className="btn-primary" onClick={handleSubmit} disabled={submitting}>
-                        {submitting ? "CREATING…" : "CREATE CAMPAIGN →"}
+                        {submitting ? "CREATING…" : "CREATE & FIND CREATORS →"}
                     </button>
                 </div>
             </Container>

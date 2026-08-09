@@ -76,12 +76,7 @@ const axisLabelStyle = {
     textTransform: "uppercase",
 };
 
-/**
- * Colour-coordinated heatmap matrix of a creator's emotions.
- * Rows are the twelve vibe axes; columns are the creator's analysed content
- * segments in journey order, plus an OVERALL column from the aggregate profile.
- * Cell colour encodes the score: paper (0) → the emotion's colour (50) → ink (100).
- */
+
 export default function EmotionHeatmap({ heatmap, window: postWindow }) {
     if (!heatmap || heatmap.isEmpty()) {
         return (
@@ -91,10 +86,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
         );
     }
 
-    // only the slice the pager is pointing at (all segments if no window given).
-    // numbering stays global so POST 81 is POST 81 on every page.
-    // oldest post is the FIRST column - history reads left to right into the present.
-    // note: OVERALL is always the whole-history aggregate, not just this window
+    
     const windowStart = postWindow?.start ?? 0;
     const segments = postWindow ? heatmap.segments.slice(postWindow.start, postWindow.end) : heatmap.segments;
 
@@ -113,7 +105,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
 
     return (
         <div>
-            {/* arc summary pill - PEAK pill got benched, ARC tells enough of the story on its own */}
+            {/* arc summary pill  */}
             {heatmap.arcShape && (
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "1rem" }}>
                     <span className="pill" style={{ fontWeight: "700" }}>ARC: {heatmap.arcShape}</span>

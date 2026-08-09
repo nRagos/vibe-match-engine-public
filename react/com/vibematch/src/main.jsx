@@ -5,8 +5,7 @@ import App from './App.jsx'
 import {BrowserRouter} from 'react-router-dom';
 import { getTheme, applyTheme } from './utils/theme';
 
-// stamp the saved theme onto <html> before anything renders, so a refresh doesn't
-// flash the default at you first
+// stamp the theme on before anything renders, so a refresh doesn't flash the default
 applyTheme(getTheme());
 
 createRoot(document.getElementById('root')).render(

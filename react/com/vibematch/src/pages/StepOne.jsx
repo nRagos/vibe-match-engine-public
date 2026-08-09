@@ -9,10 +9,11 @@ import {
     validateBrand,
     validateDescription,
     validateKeywords,
-    validateLaunchDate,
+    validateDeadlineDate,
     validatePlatforms,
     validateStepOne,
     firstError,
+    earliestDeadlineISO,
 } from "../utils/validators";
 
 const PLATFORMS = ["Instagram", "TikTok", "YouTube"];//, "Twitch", "Substack", "Pinterest"];
@@ -26,7 +27,7 @@ const PLATFORM_COLOURS = {
 // youtube people are subscribers
 const FOLLOWER_TERM = { Instagram: "FOLLOWER", TikTok: "FOLLOWER", YouTube: "SUBSCRIBER" };
 
-//  slider window is always a million wide, but it can shift up and down to accommodate the user's selection
+// window stays a million wide, but slides up and down to fit what they picked
 const MILLION = 1_000_000;
 function sliderWindow([min, max]) {
     const lo = Math.floor(min / MILLION) * MILLION;
@@ -40,7 +41,7 @@ const FIELD_VALIDATORS = {
     brand:        validateBrand,
     description:  validateDescription,
     keywords:     validateKeywords,
-    launchDate:   validateLaunchDate,
+    launchDate:   validateDeadlineDate,
 };
 
 export default function StepOne({ formData, setFormData, onNext }) {
@@ -56,8 +57,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
 
-        // only ever *remove* errors while typing - nagging someone mid-word is rude.
-        // but leaving a red message up after they've fixed it is worse, so we check
+        // only ever *remove* errors while typing - nagging someone mid-word is rude
         if (fieldErrors[name]) {
             const check = FIELD_VALIDATORS[name];
             if (check && !check(value)) {
@@ -96,16 +96,16 @@ export default function StepOne({ formData, setFormData, onNext }) {
             };
         });
 
-        // pills have no blur to hook into, so once they've been told off about
+        // pills have no blur to hook, so re-check by hand once they've been told off
         if (touched.platforms) {
             setFieldErrors(prev => ({ ...prev, platforms: validatePlatforms(nextPlatforms) }));
         }
     }
 
-    // safety net: if they try to leave the page, validate everything and either move on or show the first error
+    // safety net on the way out - validate everything, move on or show the first complaint
     function handleNext() {
         const errors = validateStepOne(formData);
-        // everything counts as visited now - they tried to leave, they get the full picture
+        // they tried to leave, so everything counts as visited now
         setTouched({ campaignName: true, brand: true, description: true, keywords: true, launchDate: true, platforms: true });
         setFieldErrors(errors);
 
@@ -143,13 +143,12 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
         window.addEventListener("keydown", handleKey);
         return () => window.removeEventListener("keydown", handleKey);
-        // no dependency array on purpose - handleNext reads formData, and with []
-        // this would listen forever with the empty formData from the first render
+        // no dep array on purpose - with [] this would listen forever with first-render formData
     });
 
     return (
         <div>
-            <h1>What are we matching for?</h1>
+            <h1>What are the campaign details?</h1>
             <Container>
 
                 {/* campaign name + brand side by side */}
@@ -166,7 +165,9 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
                 {/* date, region in a row — budget removed from the campaign builder */}
                 <div style={{ display: "flex", gap: "1rem" }}>
-                    <TextBox label="Launch Date" name="launchDate" value={formData.launchDate} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.launchDate} type="date" />
+                    {/* min stops the picker offering anything sooner - validateDeadlineDate still
+                        checks it, since a typed date can walk straight past the attribute */}
+                    <TextBox label="Deadline Date" name="launchDate" value={formData.launchDate} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.launchDate} type="date" min={earliestDeadlineISO()} />
                     {/* <TextBox label="Budget (R)" name="budget" value={formData.budget} onChange={handleChange} placeholder="T.B.A" type="number" /> */}
                     {/* region benched for now - still sent to the backend as an empty string */}
                     {/* <TextBox label="Region" name="region" value={formData.region} onChange={handleChange} placeholder="Global" /> */}
@@ -225,7 +226,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 {/* cancel goes back, next moves to step 2 */}
                 <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.5rem" }}>
                     <button className="btn-secondary" onClick={() => navigate("/")}>← CANCEL</button>
-                    <button className="btn-primary" onClick={handleNext}>NEXT: BUILD THE VIBE →</button>
+                    <button className="btn-primary" onClick={handleNext}>NEXT: DIAL IN THE VIBE →</button>
                 </div>
 
             </Container>

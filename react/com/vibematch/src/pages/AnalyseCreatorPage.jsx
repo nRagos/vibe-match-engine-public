@@ -184,8 +184,7 @@ export default function AnalyseCreatorPage() {
     return (
         <main className="analyse-creator-page emotion-colours">
             <header className="analyse-creator-header">
-                {/* kicker pill benched - the h1 says what the page is, the pill was
-                    just saying it again in a smaller font */}
+                {/* kicker pill benched - the h1 already says this, just bigger */}
                 {/* <div className="page-kicker">
                     <span className="page-kicker-dot" />
                     Creator intelligence
@@ -194,6 +193,7 @@ export default function AnalyseCreatorPage() {
                 <p>Find a creator’s recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
             </header>
 
+            {/* numbered chips dropped - still an ol so the order is there for screen readers */}
             <ol className="analysis-workflow" aria-label="Analysis workflow">
                 <li><span>1</span>Find recent Shorts</li>
                 <li><span>2</span>Analyse oldest to newest</li>
@@ -372,6 +372,11 @@ function CandidateResult({ candidate, analysis, status, batchSize }) {
                                 <p className="form-label">LATEST SHORT EMOTIONS</p>
                                 <h2>Latest Gemini analysis</h2>
                             </div>
+                            {/* confidence badge benched - a model grading its own homework
+                                isn't something to put in front of a brand
+                            <span className="analysis-confidence">
+                                {Math.round((analysis.confidence ?? 0) * 100)}% confidence
+                            </span> */}
                         </div>
                         <EmotionGrid values={scores} />
                         {analysis.evidence?.length > 0 && (
