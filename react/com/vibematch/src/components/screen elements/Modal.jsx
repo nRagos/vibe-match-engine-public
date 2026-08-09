@@ -1,10 +1,8 @@
 import { useEffect } from "react";
 
-// the popup shell everything else borrows. handles the boring bits - dark overlay,
-// escape key, clicking outside to bail - so the actual modals just worry about content
+// the popup shell everything borrows - overlay, escape, click-outside. modals just bring content
 export default function Modal({ open, onClose, title, subtitle, maxWidth = "744px", children }) {
-    // escape to close. only listens while we're actually open, and cleans up after
-    // itself so we don't end up with a pile of dead listeners
+    // escape to close, and only while we're open so listeners don't pile up
     useEffect(() => {
         if (!open) return;
         const handleKey = (e) => {
@@ -16,8 +14,7 @@ export default function Modal({ open, onClose, title, subtitle, maxWidth = "744p
 
     if (!open) return null;
 
-    // the title needs an id so aria-labelledby has something to point at. if two modals
-    // ever end up open at once this'd collide, but they never are (we swap, not stack)
+    // aria-labelledby needs something to point at. safe to hardcode - we swap modals, never stack them
     const titleId = "modal-title";
 
     return (

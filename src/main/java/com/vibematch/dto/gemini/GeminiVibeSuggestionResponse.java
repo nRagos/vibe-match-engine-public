@@ -9,7 +9,20 @@ import com.vibematch.dto.EmotionalProfileDTO;
  * feeling".
  * </p>
  */
-public record GeminiVibeSuggestionResponse(VibeWeights weights, String summary) {
+public record GeminiVibeSuggestionResponse(
+        VibeWeights weights,
+        String summary,
+        Boolean usable,
+        String rejectionReason) {
+
+    /**
+     * Whether the brief actually described a mood. Gemini sets this to false for
+     * gibberish, bare numbers, or text with no emotional content at all. Treated as
+     * usable when absent so an older payload still behaves the way it used to.
+     */
+    public boolean isUsable() {
+        return usable == null || usable;
+    }
 
     public record VibeWeights(
             double excitement, double serenity, double empowerment, double playfulness,

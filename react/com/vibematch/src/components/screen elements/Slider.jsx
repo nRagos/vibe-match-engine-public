@@ -43,9 +43,7 @@ export default function Slider({ value, onValueChange, min, max, step, label, ed
         });
     }
 
-    // commit one box on blur/Enter: garbage or an empty box just reverts, and typing
-    // a min above the max (or a max below the min) drags the other handle along too -
-    // clamping the number instead would throw away what the user just typed on purpose
+    // commit one box on blur/Enter: garbage or an empty box just reverts, and typing a min above the max (or a max below the min) drags the other handle along too -clamping the number instead would throw away what the user just typed on purpose
     function commitDraft(index) {
         const draft = drafts[index];
         setDrafts(prev => {

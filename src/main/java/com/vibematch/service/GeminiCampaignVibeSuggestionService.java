@@ -6,10 +6,13 @@ import com.vibematch.dto.gemini.GeminiGenerateContentResponse;
 import com.vibematch.dto.gemini.GeminiVibeSuggestionResponse;
 import com.vibematch.service.exception.EmotionAnalysisException;
 import com.vibematch.service.parser.GeminiGenerateContentResponseParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,9 +36,15 @@ import java.util.Objects;
 @Service
 public class GeminiCampaignVibeSuggestionService {
 
-    public static final String PROMPT_VERSION = "campaign-vibe-suggest-v1";
+    private static final Logger log = LoggerFactory.getLogger(GeminiCampaignVibeSuggestionService.class);
+
+    public static final String PROMPT_VERSION = "campaign-vibe-suggest-v2";
     private static final String GEMINI_API_KEY_HEADER = "x-goog-api-key";
     private static final int MAX_BRIEF_LENGTH = 1000;
+
+    /** Fallback when Gemini rejects a brief but doesn't say why. */
+    private static final String DEFAULT_REJECTION_REASON =
+            "That brief doesn't describe a mood we can read. Try saying how the campaign should feel.";
 
     private static final List<String> AXES = List.of(
             "excitement", "serenity", "empowerment", "playfulness",
@@ -46,8 +55,10 @@ public class GeminiCampaignVibeSuggestionService {
             "type", "object",
             "properties", Map.of(
                     "weights", vibeWeightSchema(),
-                    "summary", Map.of("type", "string")),
-            "required", List.of("weights", "summary"));
+                    "summary", Map.of("type", "string"),
+                    "usable", Map.of("type", "boolean"),
+                    "rejectionReason", Map.of("type", "string")),
+            "required", List.of("weights", "summary", "usable", "rejectionReason"));
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -58,10 +69,10 @@ public class GeminiCampaignVibeSuggestionService {
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
             @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-2.5-flash}") String model) {
+            @Value("${gemini.model:gemini-3.5-flash}") String model) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.model = StringUtils.hasText(model) ? model.trim() : "gemini-2.5-flash";
+        this.model = StringUtils.hasText(model) ? model.trim() : "gemini-3.5-flash";
         this.restClient = restClientBuilder
                 .baseUrl("https://generativelanguage.googleapis.com")
                 .build();
@@ -80,7 +91,8 @@ public class GeminiCampaignVibeSuggestionService {
      *
      * @param description the manager's plain-language brief, e.g. "beach" or a
      *                    paragraph
-     * @return suggested slider positions plus a one-line read of the mood
+     * @return suggested slider positions plus a one-line read of the mood, or a
+     *         rejection with {@code usable = false} when the brief describes no mood
      * @throws IllegalArgumentException if the brief is blank
      * @throws IllegalStateException    if no Gemini key is configured
      * @throws EmotionAnalysisException if Gemini fails or returns an unusable
@@ -122,17 +134,35 @@ public class GeminiCampaignVibeSuggestionService {
             String json = GeminiGenerateContentResponseParser.extractText(envelope);
             GeminiVibeSuggestionResponse response = objectMapper.readValue(json, GeminiVibeSuggestionResponse.class);
 
+            // the brief said nothing about how anything should feel, so hand back the
+            // reason instead of weights - guessing here would silently invent a campaign
+            if (!response.isUsable()) {
+                return VibeSuggestionDTO.builder()
+                        .usable(false)
+                        .rejectionReason(StringUtils.hasText(response.rejectionReason())
+                                ? response.rejectionReason()
+                                : DEFAULT_REJECTION_REASON)
+                        .build();
+            }
+
             if (response.weights() == null) {
                 throw new EmotionAnalysisException("Gemini returned no vibe weights for the campaign brief.");
             }
 
             return VibeSuggestionDTO.builder()
+                    .usable(true)
                     .emotionalProfile(response.weights().toEmotionalProfile())
                     .summary(response.summary() == null ? "" : response.summary())
                     .build();
         } catch (EmotionAnalysisException | IllegalArgumentException | IllegalStateException ex) {
             throw ex;
+        } catch (RestClientResponseException ex) {
+            log.error("Gemini call failed for campaign vibe suggestion: HTTP {} - {}",
+                    ex.getStatusCode().value(), ex.getResponseBodyAsString(), ex);
+            throw new EmotionAnalysisException(
+                    "Gemini failed to suggest vibe weights for the campaign brief.", ex);
         } catch (Exception ex) {
+            log.error("Gemini call failed for campaign vibe suggestion", ex);
             throw new EmotionAnalysisException(
                     "Gemini failed to suggest vibe weights for the campaign brief.", ex);
         }
@@ -162,6 +192,25 @@ public class GeminiCampaignVibeSuggestionService {
                 - edginess    — boldness, rebellion, counterculture
                 - inspiration — aspiration, motivation, awe
                 - seriousness — gravity, focus, professionalism
+
+                FIRST, decide whether the brief can be read as a mood at all.
+
+                Set usable = false, leave rejectionReason as a short sentence addressed to
+                the manager, and set every weight to 0 when the brief is:
+                - keyboard mash or nonsense words ("aksdj aksdjasd jasdkj lkj fhfu")
+                - only numbers, symbols, or punctuation ("12345", "!!!!")
+                - a single meaningless fragment with no subject ("asdf", "test", "aaa")
+                - real words that describe nothing about feeling, subject or audience
+                  ("the the the", a bare URL, a copy-pasted id)
+
+                Do NOT reject a brief just because it is short or plain. "beach",
+                "gym ad", "kids cereal" and "funeral home" are all perfectly usable —
+                infer the obvious mood. Only reject when there is genuinely nothing to read.
+                When rejecting, say what would help, e.g. "Try describing how the campaign
+                should feel — energetic, calm, funny?"
+
+                OTHERWISE set usable = true, leave rejectionReason as an empty string, and
+                fill in the weights using the rules below.
 
                 Rules:
                 - Each weight is a whole number from 0 (absent) to 100 (defines the campaign).

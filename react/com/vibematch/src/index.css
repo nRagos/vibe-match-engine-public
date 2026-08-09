@@ -572,6 +572,24 @@ a {
     transform: scale(0.98);
 }
 
+/* a button that's mid-request shouldn't look pressable. same fade the disabled
+   chevrons use, so "off" reads the same everywhere */
+.btn-primary:disabled,
+.btn-secondary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.btn-primary:disabled:hover,
+.btn-secondary:disabled:hover {
+    opacity: 0.45;
+}
+
+.btn-primary:disabled:active,
+.btn-secondary:disabled:active {
+    transform: none;
+}
+
 /* secondary action button - the chill outlined one for cancel/back */
 .btn-secondary {
     font-family: var(--custom-body);
@@ -767,6 +785,160 @@ a {
     transition: width 0.3s ease;
 }
 
+/* ===== plutchik wheel - campaign builder input + read-only creator display ===== */
+/* width:100%, NOT margin:0 auto - auto side margins cancel flex stretch, so the
+   wrap was shrinking to fit its widest child. that child is the readout, whose
+   text swaps between a long hint and a short "Joy · 65" on click, and the whole
+   wheel resized with it. the svg centres itself, so nothing needs auto margins here */
+.wheel-wrap {
+    width: 100%;
+    max-width: 100%;
+}
+
+.wheel-handle {
+    cursor: grab;
+    touch-action: none; /* dragging shouldn't also scroll the page on mobile */
+}
+
+/* the per-emotion click region. pointer not grab on purpose - grab says "pick this up
+   and move it", which had people ignoring the spokes and wrestling the handles instead */
+.wheel-spoke-hit {
+    cursor: pointer;
+    touch-action: none;
+    fill: transparent;
+    transition: fill 120ms ease;
+}
+
+/* light the whole wedge on hover so there's an obvious target to aim at */
+.wheel-spoke-hit:hover {
+    fill: var(--secondary-container);
+    fill-opacity: 0.28;
+}
+
+.wheel-spoke-hit:active {
+    fill-opacity: 0.45;
+}
+
+.wheel-handle:active {
+    cursor: grabbing;
+}
+
+/* no outline anywhere on the handle - outline on an svg circle draws its bounding
+   BOX, so you get an ugly square hanging around a round dot */
+.wheel-handle:focus,
+.wheel-handle:focus-visible {
+    outline: none;
+}
+
+/* keyboard focus gets a ring instead. stroke follows the circle, so it stays round */
+.wheel-handle:focus-visible {
+    stroke: var(--text-h);
+    stroke-width: 3;
+}
+
+.wheel-readout {
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    color: var(--text);
+    text-align: center;
+    margin-top: 0.75rem;
+    /* the hint wraps to two lines on narrow screens but "Joy · 65" is one, so
+       without reserving the taller of the two everything below jumped up and
+       back on every click. 2 lines at this line-height = 3em */
+    line-height: 1.5;
+    min-height: 3em;
+}
+
+/* live tally of whatever's been dialled up, two columns under the wheel */
+.vibe-tally {
+    margin-top: 0.5rem;
+}
+
+.vibe-tally-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    /* columns not grid - a single flowing list fills top-to-bottom then wraps,
+       so adding an emotion never reshuffles the ones already there */
+    columns: 2;
+    column-gap: 1.5rem;
+}
+
+.vibe-tally-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    /* stops an item being split down the middle of a column break */
+    break-inside: avoid;
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    color: var(--text);
+    padding: 0.15rem 0;
+}
+
+/* the bullet wears its emotion's colour, same palette as the petals */
+.vibe-tally-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.vibe-tally-name {
+    text-transform: uppercase;
+}
+
+.vibe-tally-value {
+    margin-left: auto;
+    color: var(--text-h);
+    font-variant-numeric: tabular-nums; /* digits stay put while you drag */
+}
+
+.vibe-tally-empty {
+    font-family: var(--custom-badge);
+    font-size: 12px;
+    color: var(--text);
+    margin: 0;
+}
+
+@media (max-width: 560px) {
+    .vibe-tally-list {
+        columns: 1;
+    }
+}
+
+/* the count + "per page" row above the campaign grid */
+.campaign-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.campaign-count,
+.campaign-page-size {
+    font-family: var(--custom-badge);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    color: var(--text);
+}
+
+.campaign-page-size {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* the select is tiny next to a full-width form-input, so rein it in */
+.campaign-page-size .form-input {
+    width: auto;
+    padding: 0.35rem 0.5rem;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+}
+
 /* view campaign grid maker - auto-fill figures out the column count for us now */
 .campaign-grid {
     display: grid;
@@ -833,11 +1005,67 @@ a {
     line-height: 1.6;
 }
 
+/* home hero - headline on the left, the three numbers tucked in on the right */
+.home-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) auto;
+    gap: 2rem;
+    align-items: center;
+}
+
+.home-hero-copy {
+    max-width: 560px;
+}
+
+.home-hero-copy h1 {
+    margin: 0.35rem 0 0.65rem;
+}
+
+.home-hero-copy > p:last-child {
+    color: var(--text);
+    font-family: var(--custom-body);
+    font-size: 16px;
+    line-height: 1.6;
+}
+
+/* stack them once there isn't room to sit side by side */
+@media (max-width: 860px) {
+    .home-hero {
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+    }
+}
+
 .signal-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
     margin-top: 2rem;
+}
+
+/* the hero version - smaller, tighter, no top margin since it's beside the text */
+.signal-grid--compact {
+    margin-top: 0;
+    gap: 0.6rem;
+}
+
+.signal-grid--compact .signal-card {
+    padding: 0.75rem 0.9rem;
+    min-width: 96px;
+}
+
+.signal-grid--compact .signal-weight {
+    font-size: 1.4rem;
+    margin-bottom: 0.2rem;
+}
+
+.signal-grid--compact .form-label {
+    font-size: 9px;
+    line-height: 1.3;
+}
+
+.signal-grid--compact .stat-percent {
+    font-size: 0.8rem;
 }
 
 .signal-card {
@@ -927,7 +1155,236 @@ a {
     margin-top: 2.5rem;
 }
 
-/* ===== the home page roadmap - four nodes on a line, click one for the story ===== */
+/* shortlist: creators get the room, campaign summary rides shotgun */
+.shortlist-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+    margin-top: 1.5rem;
+}
+
+/* narrow: single column, summary first so you know what you're looking at */
+@media (max-width: 900px) {
+    .shortlist-layout {
+        grid-template-columns: 1fr;
+    }
+    .shortlist-layout > aside {
+        order: -1;
+    }
+}
+
+/* ===== creator content grid - thumbnails now, iframe only when you click ===== */
+
+.content-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 1rem;
+}
+
+.content-tile {
+    /* it's a button so it needs de-buttoning */
+    background: transparent;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    border-radius: var(--radius);
+}
+
+.content-tile:focus-visible {
+    outline: 3px solid var(--secondary-container);
+    outline-offset: 3px;
+}
+
+/* shorts are vertical, so the box is too */
+.content-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background-color: var(--surface-container);
+    border: 1px solid var(--border);
+}
+
+.content-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.2s ease;
+}
+
+.content-tile:hover .content-thumb img {
+    transform: scale(1.04);
+}
+
+.content-duration {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    font-family: var(--custom-badge);
+    font-size: 10px;
+}
+
+/* the 8 emotion slices under each thumbnail */
+.content-strip {
+    display: flex;
+    height: 4px;
+    border-radius: 999px;
+    overflow: hidden;
+    background-color: var(--surface-container);
+}
+
+.content-strip span {
+    height: 100%;
+}
+
+.content-title {
+    font-family: var(--custom-body);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-h);
+    margin: 0;
+    /* two lines then cut it off, otherwise long titles wreck the grid */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-clamp: 2;
+    overflow: hidden;
+}
+
+/* screen readers get the heading, sighted folk get the cards */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ===== capability cards - what you can do, no numbered process ===== */
+
+.capability-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1.25rem;
+}
+
+.capability-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 1.5rem;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--card-accent);
+    background-color: var(--card-accent);
+    color: var(--card-ink);
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.capability-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-float);
+}
+
+/* the stretched link - covers the card so the whole thing is the target */
+.capability-hit {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-card);
+    z-index: 0;
+}
+
+.capability-hit:focus-visible {
+    outline: 3px solid var(--secondary-container);
+    outline-offset: 3px;
+}
+
+/* everything else rides above the hit area so text stays selectable and the
+   help button still gets its own clicks */
+.capability-chip,
+.capability-title,
+.capability-blurb {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.capability-chip {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.2);
+    color: var(--card-ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0.25rem;
+}
+
+.capability-title {
+    font-family: var(--custom-heading);
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--card-ink);
+    margin: 0;
+}
+
+.capability-blurb {
+    font-family: var(--custom-body);
+    font-size: 14px;
+    color: var(--card-ink);
+    opacity: 0.85;
+    margin: 0;
+    line-height: 1.45;
+}
+
+/* explains rather than navigates. sits above the stretched link so its own
+   click wins - whole card goes to the page, this one opens the popup */
+.capability-help {
+    position: relative;
+    z-index: 2;
+    margin-top: auto;
+    padding: 0.5rem 0 0;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    color: var(--card-ink);
+    opacity: 0.8;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.capability-help:hover { opacity: 1; }
+
+.capability-help:focus-visible {
+    outline: 3px solid var(--secondary-container);
+    outline-offset: 3px;
+}
+
+/* ===== BENCHED: the old numbered roadmap. mentors said a 1-2-3-4 strip read as one
+   process when these are separate use cases. kept in case the step-list idea comes
+   back somewhere a real process actually exists ===== */
 
 .roadmap {
     display: grid;
@@ -1089,7 +1546,8 @@ a {
     align-items: flex-start;
     justify-content: space-between;
     position: relative;
-    max-width: 480px;
+    /* four steps need more room than the old two */
+    max-width: 720px;
     margin: 0 auto 2rem;
 }
 
@@ -1135,12 +1593,32 @@ a {
     box-shadow: 0 0 0 4px var(--surface-container-highest);
 }
 
+/* steps you've already been through - filled but not shouting */
+.stepper-circle--done {
+    background-color: var(--surface-container-highest);
+    color: var(--text-h);
+}
+
 .stepper-label {
     font-family: var(--custom-badge);
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--text);
+    text-align: center;
+    padding: 0 0.25rem;
+}
+
+/* active label goes bold + dark so it reads from the back of the room */
+.stepper-step--active .stepper-label {
+    color: var(--text-h);
+    font-weight: 700;
+}
+
+/* tight screens: numbers only, except the step you're actually on */
+@media (max-width: 600px) {
+    .stepper-step .stepper-label { display: none; }
+    .stepper-step--active .stepper-label { display: block; }
 }
 
 .section-heading {
@@ -1197,7 +1675,8 @@ a {
     padding: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
-    background: var(--surface-container-low);
+    /* white, same as the form card under it - the tinted fill read as disabled */
+    background: var(--container-bg);
     list-style: none;
     overflow: hidden;
 }
@@ -1205,9 +1684,8 @@ a {
 .analysis-workflow li {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
     padding: 0.8rem 1rem;
-    color: var(--text);
+    color: var(--text-h);
     font-family: var(--custom-body);
     font-size: 12px;
     font-weight: 500;
@@ -1217,6 +1695,7 @@ a {
     border-left: 1px solid var(--border);
 }
 
+/* the numbered circles are benched - kept in case the steps ever get numbers back
 .analysis-workflow span {
     display: inline-grid;
     flex: 0 0 24px;
@@ -1229,7 +1708,7 @@ a {
     font-family: var(--custom-badge);
     font-size: 10px;
     box-shadow: var(--shadow-card);
-}
+} */
 
 .analyse-creator-form {
     gap: 1.25rem;
@@ -1326,6 +1805,7 @@ a {
     align-items: flex-start;
 }
 
+/* benched with the badge itself in AnalyseCreatorPage
 .analysis-confidence {
     padding: 0.35rem 0.7rem;
     border: 1px solid #abefc6;
@@ -1335,7 +1815,7 @@ a {
     background: var(--success-container);
     color: var(--success);
     white-space: nowrap;
-}
+} */
 
 .emotion-score-grid {
     display: grid;
@@ -1420,6 +1900,12 @@ a {
         grid-template-columns: 1fr;
     }
 
+    /* the little hero strip stays three across though - they're tiny, stacking
+       them just makes a tall column of mostly nothing */
+    .signal-grid--compact {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
     .analysis-workflow li + li {
         border-top: 1px solid var(--border);
         border-left: 0;
@@ -1486,9 +1972,12 @@ a {
         white-space: nowrap;
     }
 
+    /* this used to be 32px top, back when the sidebar collapsed into a strip that
+       sat in normal flow. the topnav is FIXED, so content needs to clear its 64px
+       or it slides underneath. horizontal padding still shrinks on narrow screens */
     .app-main {
         margin-left: 0;
-        padding: 32px 20px;
+        padding: 96px 20px 40px;
     }
 }
 

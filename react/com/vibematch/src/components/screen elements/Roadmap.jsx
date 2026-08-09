@@ -1,12 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Plus, Megaphone, ScanSearch } from "lucide-react";
 import Modal from "./Modal";
 import MatchExplainer from "../MatchExplainer";
 import HowScoreIsCalculatedModal from "../HowScoreIsCalculatedModal";
 
-// the "how do I even use this" strip at the top of home. four numbered nodes on a
-// line - click one and it explains itself. purely explanatory, the nav bar is still
-// how you actually get places (each popup has a link though, we're not monsters)
 
 // shared bits of styling for the popup copy, so every paragraph doesn't repeat itself
 const bodyText = {
@@ -17,11 +15,16 @@ const bodyText = {
     margin: "0 0 12px",
 };
 
-const ROADMAP_STEPS = [
+const CAPABILITIES = [
     {
         id: "create",
-        label: "Create a campaign",
+        label: "Build a campaign",
+        blurb: "Describe the brief, dial in the feeling.",
+        cta: "Create your campaign →",
         route: "/newcampaign",
+        icon: Plus,
+        accent: "#f5b301",
+        ink: "#0b1c30",
         title: "Create a campaign",
         subtitle: "Two steps: who you're after, then how it should feel.",
         body: (
@@ -50,8 +53,13 @@ const ROADMAP_STEPS = [
     },
     {
         id: "creators",
-        label: "Find creators",
+        label: "Analyse a creator",
+        blurb: "AI reads their content and profiles the vibe.",
+        cta: "Analyse a creator →",
         route: "/analysecreator",
+        icon: ScanSearch,
+        accent: "#065f46",
+        ink: "#ffffff",
         title: "Find creators",
         subtitle: "Where the emotional profiles come from.",
         body: (
@@ -72,93 +80,95 @@ const ROADMAP_STEPS = [
     },
     {
         id: "campaigns",
-        label: "View campaigns",
+        label: "Review your matches",
+        blurb: "Ranked shortlists, and why each creator scored.",
+        cta: "Browse your campaigns →",
         route: "/viewcampaigns",
-        title: "View campaigns",
-        subtitle: "Everything you've built, at a glance.",
+        icon: Megaphone,
+        accent: "#1e3a8a",
+        ink: "#ffffff",
+        title: "Campaigns and their shortlists",
+        subtitle: "And why each creator scored what they scored.",
         body: (
             <>
                 <p style={bodyText}>
-                    Every campaign you've made gets a card. On it: the brand, the launch date, the
+                    Every campaign you've made gets a card — the brand, the deadline, the
                     keywords it filters on, and its two strongest vibe emotions so you can tell
-                    campaigns apart without opening them.
+                    campaigns apart without opening them. Bottom right is the number of creators
+                    shortlisted next to the threshold they had to clear. A dash means matching
+                    hasn't run yet.
                 </p>
                 <p style={bodyText}>
-                    Bottom right of each card is the number of creators currently shortlisted, next
-                    to the threshold they had to clear — that's the <strong>≥70%</strong> style
-                    label. A dash instead of a number means matching hasn't been run yet.
-                </p>
-                <p style={bodyText}>
-                    Click any card to open its shortlist.
-                </p>
-            </>
-        ),
-    },
-    {
-        id: "matched",
-        label: "See who matched",
-        route: "/viewcampaigns",
-        title: "See who matched",
-        subtitle: "And why they scored what they scored.",
-        body: (
-            <>
-                <p style={bodyText}>
-                    Open a campaign and you get its shortlist — every creator who cleared the
-                    threshold, ranked. Each one shows their match score and how their emotional
-                    profile lines up with what you asked for.
+                    Open one and you get its shortlist — every creator who cleared the threshold,
+                    ranked, each showing how their emotional profile lines up with what you asked
+                    for.
                 </p>
                 <p style={{ ...bodyText, marginBottom: "18px" }}>
                     Two things happen behind that number, and they're easy to mix up:
                 </p>
             </>
         ),
-        // step four is the one that carries the explainer - it's the moment a number
-        // shows up on screen, so it's the moment "where did that come from?" hits
+        // this is the one that carries the explainer - it's where a score first shows
+        // up, so it's where "where did that come from?" hits
         showExplainer: true,
     },
 ];
 
 export default function Roadmap() {
-    const [openStep, setOpenStep] = useState(null);
+    const [openId, setOpenId] = useState(null);
     const [scoreModalOpen, setScoreModalOpen] = useState(false);
 
-    const step = ROADMAP_STEPS.find(s => s.id === openStep);
+    const open = CAPABILITIES.find(c => c.id === openId);
 
-    // close the roadmap popup first, then open the big one - two modals stacked on top
-    // of each other means two escape-key listeners fighting over who closes
+    // close this popup first, then open the big one - two modals stacked means two
+    // escape-key listeners fighting over who closes
     function openScoreModal() {
-        setOpenStep(null);
+        setOpenId(null);
         setScoreModalOpen(true);
     }
 
     return (
         <>
-            <section className="roadmap" aria-label="How VibeMatch works">
-                {ROADMAP_STEPS.map((s, i) => (
-                    <button
-                        key={s.id}
-                        type="button"
-                        className="roadmap-step"
-                        onClick={() => setOpenStep(s.id)}
-                        aria-haspopup="dialog"
-                    >
-                        <span className="roadmap-node">{i + 1}</span>
-                        <span className="roadmap-label">{s.label}</span>
-                        <span className="roadmap-hint">what's this?</span>
-                    </button>
-                ))}
+            <section className="capability-grid" aria-label="What you can do with VibeMatch">
+                {CAPABILITIES.map(c => {
+                    const Icon = c.icon;
+                    return (
+                        <div
+                            key={c.id}
+                            className="capability-card"
+                            style={{ "--card-accent": c.accent, "--card-ink": c.ink }}
+                        >
+                            {/* invisible link stretched over the whole card. keeps the markup
+                                valid (no button inside an anchor) and you still get proper
+                                keyboard focus + right-click-open-in-new-tab */}
+                            <Link to={c.route} className="capability-hit" aria-label={c.cta} />
+
+                            <div className="capability-chip"><Icon size={20} /></div>
+                            <h3 className="capability-title">{c.label}</h3>
+                            <p className="capability-blurb">{c.blurb}</p>
+                            <button
+                                type="button"
+                                className="capability-help"
+                                onClick={() => setOpenId(c.id)}
+                                aria-haspopup="dialog"
+                            >
+                                How does this work?
+                            </button>
+                        </div>
+                    );
+                })}
             </section>
 
-            {/* one modal, whichever step is open pours its content into it */}
+            {/* one modal, whichever capability is open pours its content into it */}
             <Modal
-                open={Boolean(step)}
-                onClose={() => setOpenStep(null)}
-                title={step?.title}
-                subtitle={step?.subtitle}
+                open={Boolean(open)}
+                onClose={() => setOpenId(null)}
+                title={open?.title}
+                subtitle={open?.subtitle}
             >
-                {step?.body}
+                {open?.body}
 
-                {step?.showExplainer && (
+                {open?.showExplainer && (
                     <>
                         <MatchExplainer />
                         <button
@@ -183,7 +193,7 @@ export default function Roadmap() {
                 )}
 
                 <div style={{ marginTop: "20px" }}>
-                    <Link to={step?.route ?? "/"} className="btn-secondary" onClick={() => setOpenStep(null)}>
+                    <Link to={open?.route ?? "/"} className="btn-secondary" onClick={() => setOpenId(null)}>
                         TAKE ME THERE →
                     </Link>
                 </div>

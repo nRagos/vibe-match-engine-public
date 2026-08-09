@@ -3,13 +3,14 @@ export class CreatorProfileDTO {
     constructor(apiData) {
         this.id             = apiData.id;
         this.name           = apiData.name;
+        // null for anyone without a real photo, avatar falls back to initials
+        this.profileImageUrl = apiData.profileImageUrl ?? null;
         this.age            = apiData.age;
         this.gender         = apiData.gender;
         this.country        = apiData.country;
         this.vibeMatchScore = apiData.vibeMatchScore ?? 0;
 
-        // the signal behind the score (0-100) - null on old data, in which
-        // case the card just skips drawing the alignment bar
+        // the signal behind the score (0-100). null on old data, card skips the bar then
         this.emotionalAlignmentScore     = apiData.emotionalAlignmentScore ?? null;
 
         // Each platform: { name, handle, followers }

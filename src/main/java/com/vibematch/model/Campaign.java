@@ -16,6 +16,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -189,6 +191,8 @@ public class Campaign {
         joinColumns = @JoinColumn(name = "campaign_id")
     )
     @Column(name = "category")
+    // subselect - loads every campaign's categories in one query instead of one per campaign
+    @Fetch(FetchMode.SUBSELECT)
     private List<String> contentCategories;
 
     /**
@@ -246,6 +250,8 @@ public class Campaign {
         orphanRemoval = true,
         fetch = FetchType.EAGER
     )
+    // subselect - see contentCategories above for why
+    @Fetch(FetchMode.SUBSELECT)
     private List<PlatformRequirement> platformRequirements;
 
     /**
@@ -254,6 +260,8 @@ public class Campaign {
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "campaign_keywords")
     @Column(name = "keyword")
+    // subselect - see contentCategories above for why
+    @Fetch(FetchMode.SUBSELECT)
     private Set<String> keywords;
 
     /**

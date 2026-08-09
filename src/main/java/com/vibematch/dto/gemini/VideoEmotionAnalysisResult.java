@@ -16,6 +16,9 @@ import java.util.UUID;
  * @param frames frame-level Plutchik scores
  * @param aggregateScores aggregate Plutchik scores for the full video sample
  * @param warnings non-fatal provider or quality warnings
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 public record VideoEmotionAnalysisResult(
         UUID contentId,

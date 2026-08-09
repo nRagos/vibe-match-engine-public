@@ -1,6 +1,3 @@
-// where the chosen theme lives. writes a data-theme attribute onto <html> so a future
-// index.css can do [data-theme="cyber"] { --bg: ... } and everything just changes.
-// nothing reads it yet, that's fine - the wiring's here for when someone does
 
 const STORAGE_KEY = "vibematch-theme";
 const DEFAULT_THEME = "classic";

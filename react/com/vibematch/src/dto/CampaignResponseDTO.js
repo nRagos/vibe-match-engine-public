@@ -13,8 +13,7 @@ export class CampaignResponseDTO {
         this.status        = apiData.status ?? "DRAFT";
         this.creatorCount  = apiData.creatorCount ?? 0;
 
-        // same { Platform: [min, max] } shape formData.platformFollowerRanges uses in the
-        // wizard - each platform keeps its own range, nothing gets flattened into one pair
+        // same { Platform: [min, max] } shape the wizard uses - no flattening into one pair
         this.platformFollowerRanges = Object.fromEntries(
             (apiData.platformRequirements ?? []).map(r => [r.platform, [r.followerMin ?? 0, r.followerMax ?? 1_000_000]])
         );
