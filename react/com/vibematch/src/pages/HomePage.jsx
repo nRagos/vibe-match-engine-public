@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react';
 
 import Roadmap from '../components/screen elements/Roadmap';
+import RainbowWord from '../components/screen elements/RainbowWord';
 import { fetchDashboardStats } from '../controllers/statsController';
 
 const DASH = '—';
-
-// "vibes" one letter, one emotion colour - the same palette every score is drawn in,
-// so the rainbow is the product's own, not clip art
-const VIBES_COLOURS = ["#f97316", "#4ade80", "#a855f7", "#38bdf8", "#ec4899"];
 
 export default function HomePage() {
     const [stats, setStats] = useState(null);
@@ -25,14 +22,7 @@ export default function HomePage() {
                 <div className="home-hero-copy">
                     <p className="form-label">VIBEMATCH</p>
                     <h1>
-                        Match creators on{" "}
-                        {/* aria-label on the wrapper - without it a screen reader spells out v-i-b-e-s */}
-                        <span aria-label="vibes">
-                            {"vibes".split("").map((letter, i) => (
-                                <span key={i} aria-hidden="true" style={{ color: VIBES_COLOURS[i] }}>{letter}</span>
-                            ))}
-                        </span>
-                        , not just metrics.
+                        Match creators on <RainbowWord word="vibes" />, not just metrics.
                     </h1>
                     <p>Describe the vibe your campaign needs. We score every creator against it.</p>
                 </div>

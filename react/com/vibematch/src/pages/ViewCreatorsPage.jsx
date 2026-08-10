@@ -1,5 +1,6 @@
 import { ExitButton } from "../components/screen elements/Exit";
 import { CreatorCard } from "../components/screen elements/Card";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -83,10 +84,13 @@ export default function ViewCreatorsPage() {
     const lastOnPage = Math.min(firstOnPage + creators.length - 1, totalElements);
 
     return (
-        <div style={{ position: "relative" }}>
+        // no primary button lives on this page today, but --page-accent is set anyway
+        // for correctness and so anything added later is automatically right. literal
+        // hex, not var(--error), so this can't drift if --error is ever retuned
+        <div style={{ position: "relative", "--page-accent": "#ba1a1a", "--page-accent-ink": "#ffffff" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1> View Creators </h1>
+            <h1> View <RainbowWord word="Creators" /> </h1>
             {error && <p className="error-text">{error}</p>}
 
             {/* own row, outside the totalElements gate below - a zero-result search

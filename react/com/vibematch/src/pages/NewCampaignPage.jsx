@@ -55,8 +55,10 @@ export default function NewCampaignPage() {
     }
 
     return (
-        // page-narrow squeezes the wizard into a comfy centered column
-        <div className="page-narrow" style={{ position: "relative" }}>
+        // page-narrow squeezes the wizard into a comfy centered column. --page-accent
+        // wears the same mustard as this page's "Build a campaign" card on the home
+        // screen - cascades to both steps' primary buttons from this one declaration
+        <div className="page-narrow" style={{ position: "relative", "--page-accent": "#f5b301", "--page-accent-ink": "#0b1c30" }}>
             {/* lifted clear of the form card below - StepOne's h1 + Container don't
                 leave enough room for the button at its default top offset */}
             <ExitButton style={{ top: "-0.5rem" }} />

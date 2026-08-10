@@ -3,6 +3,7 @@ import Container from "../components/screen elements/Container";
 import TextBox from "../components/screen elements/TextBox";
 import PillButton from "../components/screen elements/PillButton";
 import Slider from "../components/screen elements/Slider";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import { useNavigate } from "react-router-dom";
 import {
     validateCampaignName,
@@ -148,7 +149,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
     return (
         <div>
-            <h1>What are the campaign details?</h1>
+            <h1>What are the <RainbowWord word="campaign" /> details?</h1>
             <Container>
 
                 {/* campaign name + brand side by side */}

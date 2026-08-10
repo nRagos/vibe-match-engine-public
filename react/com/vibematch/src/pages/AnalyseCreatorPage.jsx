@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ExitButton } from "../components/screen elements/Exit";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import {
     analyseYoutubeCandidate,
     apiErrorMessage,
@@ -143,10 +144,11 @@ export default function AnalyseCreatorPage() {
     }
 
     return (
-        <div className="analyse-creator-page emotion-colours" style={{ position: "relative" }}>
+        // --page-accent wears the same green as this page's "Analyse a creator" card
+        <div className="analyse-creator-page emotion-colours" style={{ position: "relative", "--page-accent": "#065f46", "--page-accent-ink": "#ffffff" }}>
             <ExitButton />
             <header className="analyse-creator-header">
-                <h1>Analyse a Creator</h1>
+                <h1>Analyse a <RainbowWord word="Creator" /></h1>
                 <p>Find a creator's latest likely Short, analyse its emotional signals, and refresh their VibeMatch profile.</p>
             </header>
 
