@@ -17,12 +17,27 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Persists one completed YouTube channel scan as account and Shorts-candidate data.
+ * <p>
+ * The transaction resolves or creates the owning creator/account, refreshes
+ * provider-managed metadata, and upserts candidates by stable YouTube video ID.
+ * Candidate responses are returned oldest to newest so callers can pass the same
+ * order into the analysis workflow.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
+ */
 @Service
 public class YoutubeChannelSyncPersistenceService {
 
@@ -30,6 +45,13 @@ public class YoutubeChannelSyncPersistenceService {
     private final YoutubeAccountRepository youtubeAccountRepository;
     private final YoutubeShortCandidateRepository candidateRepository;
 
+    /**
+     * Creates the channel-sync persistence service.
+     *
+     * @param creatorRepository creator identity and profile-image storage
+     * @param youtubeAccountRepository linked YouTube account storage
+     * @param candidateRepository Shorts discovery and analysis storage
+     */
     public YoutubeChannelSyncPersistenceService(
             CreatorRepository creatorRepository,
             YoutubeAccountRepository youtubeAccountRepository,
@@ -39,6 +61,17 @@ public class YoutubeChannelSyncPersistenceService {
         this.candidateRepository = candidateRepository;
     }
 
+    /**
+     * Applies a provider scan to the local creator, account, and candidate records.
+     *
+     * @param request original sync request controlling creator linkage
+     * @param normalizedHandle validated handle used for provider lookup
+     * @param scan channel and upload metadata returned by YouTube
+     * @param classifiedVideos uploads accepted by the Shorts classifier
+     * @param syncedAt timestamp shared by all rows updated in this sync
+     * @return aggregate sync counts and chronological candidate summaries
+     * @throws YoutubeConflictException if a channel or video belongs to another creator/account
+     */
     @Transactional
     public YoutubeChannelSyncResponse persist(
             YoutubeChannelSyncRequest request,
@@ -46,6 +79,12 @@ public class YoutubeChannelSyncPersistenceService {
             YoutubeChannelScan scan,
             List<ClassifiedYoutubeVideo> classifiedVideos,
             Instant syncedAt) {
+
+        List<ClassifiedYoutubeVideo> chronologicalVideos = classifiedVideos.stream()
+                .sorted(Comparator
+                        .comparing((ClassifiedYoutubeVideo item) -> item.video().publishedAt())
+                .thenComparing(item -> item.video().videoId()))
+                .toList();
 
         YoutubeAccount account = resolveAccount(request, normalizedHandle, scan.channel(), syncedAt);
         account.setUsername(canonicalHandle(scan.channel(), normalizedHandle));
@@ -56,19 +95,19 @@ public class YoutubeChannelSyncPersistenceService {
                 : scan.channel().subscriberCount());
         account.setSubscriberCountHidden(scan.channel().subscriberCountHidden());
         account.setApiManaged(true);
-        account.setEngagementRate(calculateEngagementRate(classifiedVideos));
+        account.setEngagementRate(calculateEngagementRate(chronologicalVideos));
         account.setLastSyncedAt(syncedAt);
         youtubeAccountRepository.save(account);
 
-        // yt hands us the channel pic in the snippet and we were binning it.
-        // linking straight to their cdn, not copying it - changes when they change theirs
+        // Keep the provider-hosted image URL rather than copying the asset. A later sync
+        // naturally follows a creator's channel-image changes.
         Creator creator = account.getCreator();
         if (StringUtils.hasText(scan.channel().thumbnailUrl())) {
             creator.setProfileImageUrl(scan.channel().thumbnailUrl());
             creatorRepository.save(creator);
         }
 
-        List<String> videoIds = classifiedVideos.stream()
+        List<String> videoIds = chronologicalVideos.stream()
                 .map(classified -> classified.video().videoId())
                 .toList();
         Map<String, YoutubeShortCandidate> existingByVideoId = new HashMap<>();
@@ -78,7 +117,8 @@ public class YoutubeChannelSyncPersistenceService {
         int inserted = 0;
         int updated = 0;
         YoutubeShortCandidate latestShortCandidate = null;
-        for (ClassifiedYoutubeVideo classified : classifiedVideos) {
+        List<YoutubeLatestShortCandidateResponse> shortCandidates = new ArrayList<>();
+        for (ClassifiedYoutubeVideo classified : chronologicalVideos) {
             YoutubeVideoSnapshot video = classified.video();
             YoutubeShortCandidate candidate = existingByVideoId.get(video.videoId());
             if (candidate == null) {
@@ -96,9 +136,10 @@ public class YoutubeChannelSyncPersistenceService {
             applyMetadata(candidate, account, video, classified.classification(), syncedAt);
             candidateRepository.save(candidate);
             latestShortCandidate = candidate;
+            shortCandidates.add(toShortCandidateResponse(candidate));
         }
 
-        Map<YoutubeShortConfidence, Long> counts = classifiedVideos.stream()
+        Map<YoutubeShortConfidence, Long> counts = chronologicalVideos.stream()
                 .collect(java.util.stream.Collectors.groupingBy(
                         item -> item.classification().confidence(),
                         java.util.stream.Collectors.counting()));
@@ -118,10 +159,12 @@ public class YoutubeChannelSyncPersistenceService {
                 counts.getOrDefault(YoutubeShortConfidence.MEDIUM, 0L).intValue(),
                 counts.getOrDefault(YoutubeShortConfidence.LOW, 0L).intValue(),
                 syncedAt,
-                toLatestShortResponse(latestShortCandidate));
+                toShortCandidateResponse(latestShortCandidate),
+                shortCandidates);
     }
 
-    private YoutubeLatestShortCandidateResponse toLatestShortResponse(
+    /** Maps the compact candidate shape embedded in a channel-sync response. */
+    private YoutubeLatestShortCandidateResponse toShortCandidateResponse(
             YoutubeShortCandidate candidate) {
         if (candidate == null) {
             return null;
@@ -132,9 +175,14 @@ public class YoutubeChannelSyncPersistenceService {
                 candidate.getThumbnailUrl(),
                 candidate.getWatchUrl(),
                 candidate.getConfidence(),
-                candidate.getAnalysisState());
+                candidate.getAnalysisState(),
+                candidate.getPublishedAt());
     }
 
+    /**
+     * Reuses an account by stable channel ID or canonical handle, otherwise links
+     * a requested creator or creates a new creator and account together.
+     */
     private YoutubeAccount resolveAccount(
             YoutubeChannelSyncRequest request,
             String normalizedHandle,
@@ -180,6 +228,7 @@ public class YoutubeChannelSyncPersistenceService {
         return account;
     }
 
+    /** Refreshes mutable discovery metadata without overwriting stored analysis results. */
     private void applyMetadata(
             YoutubeShortCandidate candidate,
             YoutubeAccount account,
@@ -203,6 +252,11 @@ public class YoutubeChannelSyncPersistenceService {
         candidate.setFetchedAt(syncedAt);
     }
 
+    /**
+     * Calculates {@code (likes + comments) / views} across medium/high-confidence
+     * candidates. Missing statistics and low-confidence legacy candidates do not
+     * distort the account rate; the persisted value is capped at {@code 1.0000}.
+     */
     private BigDecimal calculateEngagementRate(Collection<ClassifiedYoutubeVideo> classifiedVideos) {
         long views = 0L;
         long engagements = 0L;
@@ -231,6 +285,7 @@ public class YoutubeChannelSyncPersistenceService {
         return rate.setScale(4, RoundingMode.HALF_UP);
     }
 
+    /** Adds provider counters without allowing an overflow to wrap negative. */
     private long saturatedAdd(long left, long right) {
         try {
             return Math.addExact(left, right);
@@ -239,6 +294,7 @@ public class YoutubeChannelSyncPersistenceService {
         }
     }
 
+    /** Prefers YouTube's canonical custom URL while retaining the validated fallback. */
     private String canonicalHandle(YoutubeChannelSnapshot channel, String fallbackHandle) {
         if (StringUtils.hasText(channel.customUrl())) {
             return channel.customUrl().startsWith("@")

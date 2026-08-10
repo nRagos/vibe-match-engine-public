@@ -12,6 +12,9 @@ import java.util.List;
  * @param evidence evidence notes supporting the score
  * @param qualityFlags non-fatal image quality observations
  * @param warnings non-fatal response warnings
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 public record GeminiImageEmotionResponse(
         String imageId,

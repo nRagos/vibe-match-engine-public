@@ -1,6 +1,8 @@
 package com.vibematch.service.support;
 
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.Map;
 
 import com.vibematch.dto.EmotionalProfileDTO;
 import com.vibematch.model.EmotionVector;
@@ -10,23 +12,71 @@ import com.vibematch.model.enums.ProfileEmotions;
  * Translates between the UI's campaign vibe sliders and Plutchik emotion vectors.
  * <p>
  * Campaign creation captures twelve audience-facing vibe dimensions, while matching
- * is performed on the eight Plutchik axes used by creator analysis. This mapper is
- * the single place where those two emotional models are projected onto each other.
+ * is performed on the eight Plutchik axes used by creator analysis. Each shared
+ * projection below is convex: its non-negative weights add up to {@code 1.0}.
+ * Consequently, a UI slider has the same total influence regardless of how many
+ * Plutchik emotions describe it, and a projected UI value can never be greater than
+ * the strongest contributing Plutchik score.
  * </p>
  *
  * @author Gabriel Chetty
- * @version 1.0
- * @since 2026-05-18
+ * @version 2.0
+ * @since 2026-08-09
  */
 public class EmotionTheoryMapper {
+
+    private static final Projection EXCITEMENT = Projection.equal(
+            ProfileEmotions.JOY,
+            ProfileEmotions.ANTICIPATION,
+            ProfileEmotions.SURPRISE);
+    private static final Projection SERENITY = Projection.equal(
+            ProfileEmotions.JOY,
+            ProfileEmotions.TRUST);
+    private static final Projection EMPOWERMENT = Projection.equal(
+            ProfileEmotions.JOY,
+            ProfileEmotions.TRUST,
+            ProfileEmotions.ANTICIPATION);
+    private static final Projection PLAYFULNESS = Projection.equal(
+            ProfileEmotions.JOY,
+            ProfileEmotions.SURPRISE);
+    private static final Projection WARMTH = Projection.equal(
+            ProfileEmotions.JOY,
+            ProfileEmotions.TRUST);
+    private static final Projection JOY = Projection.equal(ProfileEmotions.JOY);
+    private static final Projection ANGER = Projection.equal(ProfileEmotions.ANGER);
+    private static final Projection SADNESS = Projection.equal(ProfileEmotions.SADNESS);
+    private static final Projection INTENSITY = Projection.equal(
+            ProfileEmotions.FEAR,
+            ProfileEmotions.SURPRISE,
+            ProfileEmotions.ANGER,
+            ProfileEmotions.ANTICIPATION);
+    private static final Projection EDGINESS = Projection.equal(
+            ProfileEmotions.SURPRISE,
+            ProfileEmotions.DISGUST,
+            ProfileEmotions.ANGER);
+    private static final Projection INSPIRATION = Projection.equal(
+            ProfileEmotions.JOY,
+            ProfileEmotions.TRUST,
+            ProfileEmotions.ANTICIPATION);
+    private static final Projection SERIOUSNESS = Projection.equal(
+            ProfileEmotions.TRUST,
+            ProfileEmotions.FEAR,
+            ProfileEmotions.SADNESS,
+            ProfileEmotions.DISGUST);
 
     private EmotionTheoryMapper() {
     }
 
     /**
      * Projects campaign vibe slider values into a normalised Plutchik emotion vector.
+     * <p>
+     * A composite slider's value is distributed across its associated emotions rather
+     * than copied at full strength to every emotion. Independent sliders are only ever
+     * additive; one requested sentiment therefore cannot erase another. A {@code null}
+     * DTO is retained as a compatibility path and produces an all-zero vector.
+     * </p>
      *
-     * @param vibe campaign emotional profile captured by the UI
+     * @param vibe campaign emotional profile captured by the UI, or {@code null}
      * @return normalised Plutchik emotion vector used for matching
      */
     public static EmotionVector campaignVibesToPlutchik(EmotionalProfileDTO vibe) {
@@ -35,31 +85,33 @@ public class EmotionTheoryMapper {
             return EmotionScoreNormalizer.toNormalisedEmotionVector(scores);
         }
 
-        add(scores, vibe.getExcitement(), ProfileEmotions.JOY, ProfileEmotions.ANTICIPATION, ProfileEmotions.SURPRISE);
-        add(scores, vibe.getSerenity(), ProfileEmotions.JOY, ProfileEmotions.TRUST);
-        subtract(scores, vibe.getSerenity(), ProfileEmotions.FEAR, ProfileEmotions.ANGER);
-        add(scores, vibe.getEmpowerment(), ProfileEmotions.TRUST, ProfileEmotions.ANTICIPATION, ProfileEmotions.JOY);
-        subtract(scores, vibe.getEmpowerment(), ProfileEmotions.FEAR);
-        add(scores, vibe.getPlayfulness(), ProfileEmotions.JOY, ProfileEmotions.SURPRISE);
-        add(scores, vibe.getWarmth(), ProfileEmotions.TRUST, ProfileEmotions.JOY);
-        add(scores, vibe.getJoy(), ProfileEmotions.JOY);
-        add(scores, vibe.getAnger(), ProfileEmotions.ANGER);
-        add(scores, vibe.getSadness(), ProfileEmotions.SADNESS);
-        add(scores, vibe.getIntensity(), ProfileEmotions.ANTICIPATION, ProfileEmotions.SURPRISE, ProfileEmotions.ANGER);
-        add(scores, vibe.getEdginess(), ProfileEmotions.SURPRISE, ProfileEmotions.ANGER);
-        subtract(scores, vibe.getEdginess(), ProfileEmotions.TRUST);
-        add(scores, vibe.getInspiration(), ProfileEmotions.JOY, ProfileEmotions.ANTICIPATION, ProfileEmotions.TRUST);
-        add(scores, vibe.getSeriousness(), ProfileEmotions.SADNESS, ProfileEmotions.TRUST);
-        subtract(scores, vibe.getSeriousness(), ProfileEmotions.JOY, ProfileEmotions.SURPRISE);
+        EXCITEMENT.contribute(scores, vibe.getExcitement());
+        SERENITY.contribute(scores, vibe.getSerenity());
+        EMPOWERMENT.contribute(scores, vibe.getEmpowerment());
+        PLAYFULNESS.contribute(scores, vibe.getPlayfulness());
+        WARMTH.contribute(scores, vibe.getWarmth());
+        JOY.contribute(scores, vibe.getJoy());
+        ANGER.contribute(scores, vibe.getAnger());
+        SADNESS.contribute(scores, vibe.getSadness());
+        INTENSITY.contribute(scores, vibe.getIntensity());
+        EDGINESS.contribute(scores, vibe.getEdginess());
+        INSPIRATION.contribute(scores, vibe.getInspiration());
+        SERIOUSNESS.contribute(scores, vibe.getSeriousness());
 
-        scores.replaceAll((emotion, score) -> Math.max(0.0, score));
         return EmotionScoreNormalizer.toNormalisedEmotionVector(scores);
     }
 
     /**
-     * Estimates UI campaign vibe values from a Plutchik emotion vector.
+     * Projects a Plutchik emotion vector onto the UI's campaign vibe dimensions.
+     * <p>
+     * Composite values are weighted means, not sums. This keeps every result on the
+     * original scale without saturation or duplicated full-strength scores. Fear and
+     * disgust remain observable through the negative/high-arousal vibe dimensions
+     * instead of being discarded. A {@code null} vector maps to an empty DTO whose
+     * primitive score fields retain their zero defaults.
+     * </p>
      *
-     * @param vector stored Plutchik emotion vector
+     * @param vector stored Plutchik emotion vector, or {@code null}
      * @return campaign vibe DTO expressed on the UI's 0 to 100 scale
      */
     public static EmotionalProfileDTO plutchikToCampaignVibes(EmotionVector vector) {
@@ -68,58 +120,63 @@ public class EmotionTheoryMapper {
         }
 
         return EmotionalProfileDTO.builder()
-                .excitement(toPercentage(sum(vector, ProfileEmotions.JOY, ProfileEmotions.ANTICIPATION, ProfileEmotions.SURPRISE)))
-                .serenity(toPercentage(
-                        sum(vector, ProfileEmotions.JOY, ProfileEmotions.TRUST)
-                                - sum(vector, ProfileEmotions.FEAR, ProfileEmotions.ANGER)))
-                .empowerment(toPercentage(
-                        sum(vector, ProfileEmotions.TRUST, ProfileEmotions.ANTICIPATION, ProfileEmotions.JOY)
-                                - vector.getWeight(ProfileEmotions.FEAR)))
-                .playfulness(toPercentage(sum(vector, ProfileEmotions.JOY, ProfileEmotions.SURPRISE)))
-                .warmth(toPercentage(sum(vector, ProfileEmotions.TRUST, ProfileEmotions.JOY)))
-                .joy(toPercentage(vector.getWeight(ProfileEmotions.JOY)))
-                .anger(toPercentage(vector.getWeight(ProfileEmotions.ANGER)))
-                .sadness(toPercentage(vector.getWeight(ProfileEmotions.SADNESS)))
-                .intensity(toPercentage(sum(vector, ProfileEmotions.ANTICIPATION, ProfileEmotions.SURPRISE, ProfileEmotions.ANGER)))
-                .edginess(toPercentage(
-                        sum(vector, ProfileEmotions.SURPRISE, ProfileEmotions.ANGER)
-                                - vector.getWeight(ProfileEmotions.TRUST)))
-                .inspiration(toPercentage(sum(vector, ProfileEmotions.JOY, ProfileEmotions.ANTICIPATION, ProfileEmotions.TRUST)))
-                .seriousness(toPercentage(
-                        sum(vector, ProfileEmotions.SADNESS, ProfileEmotions.TRUST)
-                                - sum(vector, ProfileEmotions.JOY, ProfileEmotions.SURPRISE)))
+                .excitement(EXCITEMENT.toPercentage(vector))
+                .serenity(SERENITY.toPercentage(vector))
+                .empowerment(EMPOWERMENT.toPercentage(vector))
+                .playfulness(PLAYFULNESS.toPercentage(vector))
+                .warmth(WARMTH.toPercentage(vector))
+                .joy(JOY.toPercentage(vector))
+                .anger(ANGER.toPercentage(vector))
+                .sadness(SADNESS.toPercentage(vector))
+                .intensity(INTENSITY.toPercentage(vector))
+                .edginess(EDGINESS.toPercentage(vector))
+                .inspiration(INSPIRATION.toPercentage(vector))
+                .seriousness(SERIOUSNESS.toPercentage(vector))
                 .build();
     }
 
     /**
-     * Adds a normalised UI slider value to one or more Plutchik axes.
+     * Immutable semantic association shared by both conversion directions.
+     *
+     * @param weights non-negative Plutchik weights whose total is {@code 1.0}
      */
-    private static void add(EnumMap<ProfileEmotions, Double> scores, double value, ProfileEmotions... emotions) {
-        double normalizedValue = normalizeUiValue(value);
-        for (ProfileEmotions emotion : emotions) {
-            scores.merge(emotion, normalizedValue, Double::sum);
-        }
-    }
+    private record Projection(Map<ProfileEmotions, Double> weights) {
 
-    /**
-     * Subtracts a normalised UI slider value from one or more Plutchik axes.
-     */
-    private static void subtract(EnumMap<ProfileEmotions, Double> scores, double value, ProfileEmotions... emotions) {
-        double normalizedValue = normalizeUiValue(value);
-        for (ProfileEmotions emotion : emotions) {
-            scores.merge(emotion, -normalizedValue, Double::sum);
+        /** Defensively copies the weights so the shared mapping cannot change at runtime. */
+        private Projection {
+            weights = Collections.unmodifiableMap(new EnumMap<>(weights));
         }
-    }
 
-    /**
-     * Sums the selected emotion weights from a vector.
-     */
-    private static double sum(EmotionVector vector, ProfileEmotions... emotions) {
-        double total = 0.0;
-        for (ProfileEmotions emotion : emotions) {
-            total += vector.getWeight(emotion);
+        /** Creates an equal-weight convex projection for one or more Plutchik emotions. */
+        private static Projection equal(ProfileEmotions... emotions) {
+            if (emotions.length == 0) {
+                throw new IllegalArgumentException("A projection requires at least one emotion");
+            }
+
+            EnumMap<ProfileEmotions, Double> weights = new EnumMap<>(ProfileEmotions.class);
+            double weight = 1.0 / emotions.length;
+            for (ProfileEmotions emotion : emotions) {
+                weights.merge(emotion, weight, Double::sum);
+            }
+            return new Projection(weights);
         }
-        return total;
+
+        /** Distributes one normalised UI value across this projection's emotion weights. */
+        private void contribute(EnumMap<ProfileEmotions, Double> scores, double uiValue) {
+            double normalizedValue = normalizeUiValue(uiValue);
+            for (Map.Entry<ProfileEmotions, Double> entry : weights.entrySet()) {
+                scores.merge(entry.getKey(), normalizedValue * entry.getValue(), Double::sum);
+            }
+        }
+
+        /** Returns the projection's weighted mean on the UI's {@code 0..100} scale. */
+        private double toPercentage(EmotionVector vector) {
+            double projectedValue = 0.0;
+            for (Map.Entry<ProfileEmotions, Double> entry : weights.entrySet()) {
+                projectedValue += vector.getWeight(entry.getKey()) * entry.getValue();
+            }
+            return EmotionScoreNormalizer.clamp01(projectedValue) * 100.0;
+        }
     }
 
     /**
@@ -127,12 +184,5 @@ public class EmotionTheoryMapper {
      */
     private static double normalizeUiValue(double value) {
         return EmotionScoreNormalizer.clamp01(value / 100.0);
-    }
-
-    /**
-     * Converts a 0.0 to 1.0 score back into the UI's 0 to 100 scale.
-     */
-    private static double toPercentage(double value) {
-        return EmotionScoreNormalizer.clamp01(value) * 100.0;
     }
 }

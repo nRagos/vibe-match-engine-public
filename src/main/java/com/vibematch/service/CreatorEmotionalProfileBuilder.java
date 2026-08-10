@@ -68,10 +68,10 @@ public class CreatorEmotionalProfileBuilder {
     }
 
     /**
-     * Aggregates all analysis outputs for one content item into one normalised vector.
+     * Aggregates all analysis outputs for one content item into independent intensities.
      *
      * @param emotionOutputs analysed emotion outputs to combine
-     * @return a normalised EmotionVector
+     * @return an EmotionVector whose axes retain their independent intensity scale
      */
     public EmotionVector aggregateEmotionOutputs(Collection<ContentEmotionOutput> emotionOutputs) {
         return aggregateOutputs(emotionOutputs).emotionVector();
@@ -83,9 +83,9 @@ public class CreatorEmotionalProfileBuilder {
         List<ContentEmotionOutput> outputs = new ArrayList<>(safeOutputs(emotionOutputs));
 
         for (ContentEmotionOutput output : outputs) {
-            EnumMap<ProfileEmotions, Double> normalisedOutput =
-                    EmotionScoreNormalizer.normalise(output.emotionScores());
-            if (!hasEmotionSignal(normalisedOutput)) {
+            EnumMap<ProfileEmotions, Double> intensityOutput =
+                    EmotionScoreNormalizer.clampIntensities(output.emotionScores());
+            if (!hasEmotionSignal(intensityOutput)) {
                 continue;
             }
 
@@ -97,13 +97,19 @@ public class CreatorEmotionalProfileBuilder {
             }
 
             for (ProfileEmotions emotion : ProfileEmotions.values()) {
-                weightedScores.merge(emotion, normalisedOutput.get(emotion) * effectiveWeight, Double::sum);
+                weightedScores.merge(emotion, intensityOutput.get(emotion) * effectiveWeight, Double::sum);
             }
 
             totalWeight += effectiveWeight;
         }
 
-        EmotionVector emotionVector = EmotionScoreNormalizer.toNormalisedEmotionVector(weightedScores);
+        if (totalWeight > 0.0) {
+            for (ProfileEmotions emotion : ProfileEmotions.values()) {
+                weightedScores.put(emotion, weightedScores.get(emotion) / totalWeight);
+            }
+        }
+
+        EmotionVector emotionVector = EmotionScoreNormalizer.toIntensityEmotionVector(weightedScores);
 
         return new AggregationResult(
                 emotionVector,

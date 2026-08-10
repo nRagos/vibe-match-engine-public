@@ -13,6 +13,9 @@ import java.util.List;
  * @param confidence confidence value clamped to the range 0.0 to 1.0
  * @param evidence short notes supporting the score
  * @param qualityFlags non-fatal frame quality observations
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 public record FrameEmotionScore(
         String frameId,

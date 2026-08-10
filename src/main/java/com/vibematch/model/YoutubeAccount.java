@@ -13,26 +13,24 @@ import java.math.BigDecimal;
 
 /**
  * JPA entity representing a creator's YouTube account.
- *
- * <p>Extends {@link SocialMediaAccount} with no additional attributes in this iteration.
- * All fields needed for campaign matching ({@code followerCount}, {@code engagementRate},
- * {@code verified}) are inherited from the parent class.</p>
- *
- * <p>YouTube differs from Instagram and TikTok in audience terminology: YouTube uses
+ * <p>
+ * YouTube differs from Instagram and TikTok in audience terminology: YouTube uses
  * "subscribers" rather than "followers". This difference is surfaced by
  * {@link #getFollowerTerm()} for UI display, but the count itself is stored in the
  * parent's {@code followerCount} field so that
  * {@code PlatformRequirement.meetsRequirement()} can compare against
- * {@code minFollowersOrSubscribers} uniformly across all platforms.</p>
- *
- * <p>If YouTube-specific metrics become relevant to matching in future iterations
- * (e.g., total channel views, uploads per month, average video length), they can be
- * added here without modifying {@link SocialMediaAccount} or any other subclass, in
- * line with the Open/Closed Principle.</p>
+ * {@code minFollowersOrSubscribers} uniformly across all platforms.
+ * </p>
+ * <p>
+ * The stable channel identifier and API-management flags retain information that a
+ * handle alone cannot express. {@code channelId} remains nullable for manually-created
+ * or legacy accounts that have not yet been synchronised with the YouTube Data API.
+ * </p>
  *
  * @author Karabo Motsileng
- * @version 1.0
- * @since 2026-05-12
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 @Entity
 @DiscriminatorValue("YOUTUBE")
@@ -41,13 +39,22 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 public class YoutubeAccount extends SocialMediaAccount {
 
+    /**
+     * Stable identifier assigned by YouTube, or {@code null} until the account is API-synchronised.
+     */
     @Column(name = "youtube_channel_id", unique = true, length = 32)
     private String channelId;
 
+    /**
+     * Whether YouTube withheld the subscriber count instead of reporting a numeric value.
+     */
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean subscriberCountHidden;
 
+    /**
+     * Whether channel metadata is maintained by the YouTube synchronisation workflow.
+     */
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean apiManaged;

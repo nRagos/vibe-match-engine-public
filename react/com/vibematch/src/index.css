@@ -157,7 +157,10 @@ a {
    it just needs to clear the 64px top bar */
 .app-main {
     margin-left: 0;
-    padding: 112px 40px 48px;   /* 64px bar + 48px breathing room */
+    padding:
+        calc(112px + env(safe-area-inset-top, 0px))   /* 64px bar + 48px breathing room */
+        40px
+        calc(48px + env(safe-area-inset-bottom, 0px));
     text-align: left;
 }
 
@@ -174,11 +177,13 @@ a {
 .topnav {
     position: fixed;
     top: 0; left: 0; right: 0;
-    height: 64px;
+    /* grow into the status bar so the blurred bar fills it, but keep the
+       nav's own content in the 64px below it */
+    height: calc(64px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 24px 0;
     display: flex;
     align-items: center;
     gap: 1.5rem;
-    padding: 0 24px;
     background-color: rgba(248, 249, 255, 0.85);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--border);
@@ -191,12 +196,6 @@ a {
 .topnav-logo {
     width: 36px; height: 36px;
     border-radius: 10px;
-    background-color: var(--primary);
-    color: var(--on-primary);
-    display: flex; align-items: center; justify-content: center;
-    font-family: var(--custom-heading);
-    font-weight: 800;
-    font-size: 18px;
     flex-shrink: 0;
 }
 
@@ -291,14 +290,6 @@ a {
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    background-color: var(--primary);
-    color: var(--on-primary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--custom-heading);
-    font-weight: 800;
-    font-size: 20px;
     flex-shrink: 0;
 }
 
@@ -2057,9 +2048,12 @@ a {
     /* this used to be 32px top, back when the sidebar collapsed into a strip that
        sat in normal flow. the topnav is FIXED, so content needs to clear its 64px
        or it slides underneath. horizontal padding still shrinks on narrow screens */
-    .app-main {
+        .app-main {
         margin-left: 0;
-        padding: 96px 20px 40px;
+        padding:
+            calc(96px + env(safe-area-inset-top, 0px))
+            20px
+            calc(40px + env(safe-area-inset-bottom, 0px));
     }
 }
 

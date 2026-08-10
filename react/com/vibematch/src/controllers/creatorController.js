@@ -2,7 +2,7 @@ import axios from "axios";
 import { CreatorEmotionHeatmapDTO } from "../dto/CreatorEmotionHeatmapDTO";
 import { CreatorProfileDTO } from "../dto/CreatorProfileDTO";
 
-const API_BASE = "http://localhost:8080/api/v1";
+import { API_BASE } from "../config";
 
 // GET /api/v1/creators/{id}/emotion-heatmap — called by CreatorProfilePage on mount
 export async function fetchCreatorEmotionHeatmap(creatorId) {

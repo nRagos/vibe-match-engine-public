@@ -62,7 +62,6 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/campaigns")
-@CrossOrigin(origins = { "http://localhost:5173", "http://localhost:3000" })
 public class CampaignController {
 
     private final CampaignService campaignService;

@@ -15,14 +15,34 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Minimal client for the YouTube Data API operations needed by channel sync.
+ * <p>
+ * It resolves a handle, pages through the channel's uploads playlist, and fetches
+ * detailed video metadata in provider-sized batches. Raw JSON is converted into
+ * immutable snapshots so classification and persistence remain independent of
+ * the external response shape.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
+ */
 @Service
 public class YoutubeDataApiClient {
 
+    /** Maximum result count supported by the relevant YouTube Data API methods. */
     private static final int API_PAGE_SIZE = 50;
 
     private final RestClient restClient;
     private final YoutubeApiProperties properties;
 
+    /**
+     * Creates a client rooted at the configured YouTube API base URL.
+     *
+     * @param restClientBuilder shared Spring REST client builder
+     * @param properties API credentials, base URL, and scan defaults
+     */
     public YoutubeDataApiClient(RestClient.Builder restClientBuilder, YoutubeApiProperties properties) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.restClient = restClientBuilder
@@ -30,6 +50,16 @@ public class YoutubeDataApiClient {
                 .build();
     }
 
+    /**
+     * Retrieves channel metadata and up to {@code maxUploads} recent uploads.
+     *
+     * @param handle normalised handle without a leading {@code @}
+     * @param maxUploads maximum number of upload identifiers to follow
+     * @return channel snapshot and detailed video snapshots
+     * @throws YoutubeConfigurationException if the API key is not configured
+     * @throws YoutubeChannelNotFoundException if the handle cannot be resolved
+     * @throws YoutubeApiException if a provider request or response is invalid
+     */
     public YoutubeChannelScan scanChannel(String handle, int maxUploads) {
         requireConfigured();
         YoutubeChannelSnapshot channel = fetchChannel(handle);
@@ -38,6 +68,7 @@ public class YoutubeDataApiClient {
         return new YoutubeChannelScan(channel, videos);
     }
 
+    /** Resolves a handle and maps the channel snippet, uploads playlist, and statistics. */
     private YoutubeChannelSnapshot fetchChannel(String handle) {
         JsonNode response = get(uriBuilder -> uriBuilder
                 .path("/channels")
@@ -67,6 +98,10 @@ public class YoutubeDataApiClient {
                 longValue(statistics, "videoCount", 0L));
     }
 
+    /**
+     * Pages through the channel uploads playlist until the requested limit or end
+     * of the playlist is reached.
+     */
     private List<String> fetchUploadVideoIds(String uploadsPlaylistId, int maxUploads) {
         List<String> videoIds = new ArrayList<>();
         String pageToken = null;
@@ -106,6 +141,10 @@ public class YoutubeDataApiClient {
         return videoIds;
     }
 
+    /**
+     * Fetches detailed metadata in provider-sized batches and restores the uploads
+     * playlist order before returning.
+     */
     private List<YoutubeVideoSnapshot> fetchVideos(List<String> videoIds) {
         Map<String, YoutubeVideoSnapshot> videosById = new HashMap<>();
 
@@ -153,6 +192,10 @@ public class YoutubeDataApiClient {
                 .toList();
     }
 
+    /**
+     * Executes one GET request and translates provider/network errors into the
+     * YouTube exception hierarchy used by controller advice.
+     */
     private JsonNode get(java.util.function.Function<org.springframework.web.util.UriBuilder, java.net.URI> uriFunction) {
         try {
             JsonNode body = restClient.get()
@@ -178,6 +221,7 @@ public class YoutubeDataApiClient {
         }
     }
 
+    /** Fails before consuming a request when the YouTube API key is absent. */
     private void requireConfigured() {
         if (!properties.isConfigured()) {
             throw new YoutubeConfigurationException(
@@ -185,6 +229,7 @@ public class YoutubeDataApiClient {
         }
     }
 
+    /** Returns a required textual JSON field or reports a malformed provider response. */
     private static String requiredText(JsonNode node, String field) {
         String value = textOrNull(node, field);
         if (!StringUtils.hasText(value)) {
@@ -193,16 +238,19 @@ public class YoutubeDataApiClient {
         return value;
     }
 
+    /** Returns a textual JSON field, preserving missing and explicit null as {@code null}. */
     private static String textOrNull(JsonNode node, String field) {
         JsonNode value = node.path(field);
         return value.isMissingNode() || value.isNull() ? null : value.asText();
     }
 
+    /** Reads a numeric string while supplying a default for an omitted statistic. */
     private static long longValue(JsonNode node, String field, long defaultValue) {
         Long value = nullableLong(node, field);
         return value == null ? defaultValue : value;
     }
 
+    /** Parses an optional numeric statistic and rejects malformed non-empty values. */
     private static Long nullableLong(JsonNode node, String field) {
         String value = textOrNull(node, field);
         if (!StringUtils.hasText(value)) {
@@ -215,6 +263,7 @@ public class YoutubeDataApiClient {
         }
     }
 
+    /** Copies a JSON string array into an immutable Java list. */
     private static List<String> stringList(JsonNode node) {
         if (!node.isArray()) {
             return List.of();
@@ -224,6 +273,7 @@ public class YoutubeDataApiClient {
         return List.copyOf(values);
     }
 
+    /** Selects the highest-resolution thumbnail URL available in the response. */
     private static String bestThumbnail(JsonNode thumbnails) {
         for (String quality : List.of("maxres", "standard", "high", "medium", "default")) {
             String url = textOrNull(thumbnails.path(quality), "url");
