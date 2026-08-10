@@ -17,6 +17,11 @@ export class CreatorProfileDTO {
         this.platforms      = apiData.platforms ?? [];
 
         this.emotionalProfile = apiData.emotionalProfile ?? {};
+
+        // false = the AI pipeline hasn't profiled them yet. defaulting to true would
+        // hide the badge on any response that forgot the field, which is the wrong way
+        // round - better to over-report "not analysed" than to quietly claim they are
+        this.hasEmotionalProfile = apiData.hasEmotionalProfile ?? false;
     }
 
     // Returns the top N emotion keys sorted by value — used by card and profile views

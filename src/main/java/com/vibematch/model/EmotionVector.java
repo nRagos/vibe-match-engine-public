@@ -20,6 +20,7 @@ import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.MapKeyEnumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.BatchSize;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -66,12 +67,19 @@ public class EmotionVector {
      * preventing invalid string-based emotion labels from being stored.
      * </p>
      */
+    // eager by design (a vector without its weights isn't useful for matching), but
+    // eager @ElementCollection fires one query per parent unless batched - this was
+    // firing once per distinct EmotionVector on any page with real (non-duplicate)
+    // data, found while measuring the creator-browse endpoint's query count.
+    // @BatchSize turns that into one query per up-to-100 vectors, same fix already
+    // used on Creator.socialMediaAccounts for the identical reason
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "emotion_vector_weights", joinColumns = @JoinColumn(name = "emotion_vector_id"), uniqueConstraints = @UniqueConstraint(name = "uq_emotion_vector_emotion", columnNames = {
             "emotion_vector_id", "emotion" }))
     @MapKeyColumn(name = "emotion", nullable = false)
     @MapKeyEnumerated(EnumType.STRING)
     @Column(name = "weight", nullable = false)
+    @BatchSize(size = 100)
     @Builder.Default
     private Map<ProfileEmotions, Double> emotionWeights = new EnumMap<>(ProfileEmotions.class);
 
