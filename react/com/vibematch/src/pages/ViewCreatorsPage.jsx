@@ -6,9 +6,10 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { fetchCreatorsPage } from "../controllers/creatorController";
 import LoadingPage from "./LoadingPage";
 
-// what the "per page" picker offers. 20 first because that's the default
-const PAGE_SIZES = [10, 20, 50, 100];
-const DEFAULT_PAGE_SIZE = 20;
+// what the "per page" picker offers. all multiples of 3 so the 3-across grid
+// fills evenly instead of leaving a ragged last row
+const PAGE_SIZES = [15, 30, 60];
+const DEFAULT_PAGE_SIZE = 15;
 
 export default function ViewCreatorsPage() {
     const navigate = useNavigate();
