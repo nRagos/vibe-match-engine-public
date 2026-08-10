@@ -1,4 +1,7 @@
+import { useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 
 import AppShell from './components/layout/AppShell';
 import CreatorProfilePage from './pages/CreatorProfilePage';
@@ -10,6 +13,23 @@ import AnalyseCreatorPage from './pages/AnalyseCreatorPage';
 import ViewCampaignsPage from './pages/ViewCampaignsPage';
 
 function App() {
+    // Android's back gesture closes the whole app by default. Walk back through
+    // the router's history instead, and only exit when there's nowhere left to go.
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return;
+
+        let handle;
+        CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+            if (canGoBack) {
+                window.history.back();
+            } else {
+                CapacitorApp.exitApp();
+            }
+        }).then(h => { handle = h; });
+
+        return () => { handle?.remove(); };
+    }, []);
+
     return (
         <AppShell>
             <Routes>

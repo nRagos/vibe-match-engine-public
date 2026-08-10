@@ -39,7 +39,6 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/youtube")
-@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
 public class YoutubeController {
 
     private final YoutubeChannelSyncService channelSyncService;
