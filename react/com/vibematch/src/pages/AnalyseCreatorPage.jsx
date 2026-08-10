@@ -184,10 +184,12 @@ export default function AnalyseCreatorPage() {
 
     return (
         <div className="analyse-creator-page emotion-colours" style={{ position: "relative" }}>
-            <ExitButton />
-            <header className="analyse-creator-header">
-                <h1>Analyse a Creator</h1>
-                <p>Find a creator’s recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
+                        <header className="analyse-creator-header">
+                <div className="page-header-row">
+                    <h1>Analyse a Creator</h1>
+                    <ExitButton />
+                </div>
+                <p>Find a creator's recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
             </header>
 
             {/* numbered chips dropped - still an ol so the order is there for screen readers */}

@@ -71,7 +71,7 @@ export default function CreatorProfilePage() {
         return (
             <div style={{ position: "relative", padding: "2rem" }}>
                 <ExitButton />
-                <h1>No creator data found.</h1>
+                <h1 className="page-heading">No creator data found.</h1>
             </div>
         );
     }
@@ -124,7 +124,8 @@ export default function CreatorProfilePage() {
             {/* lifted a bit so it doesn't breathe down the match score's neck */}
             <ExitButton style={{ top: "0.25rem" }} />
 
-            {/* big ol name and bio details - the top margin keeps the score clear of the × */}
+            {/* top margin clears the × vertically - this row's right edge is the
+                match score, so it can't use .page-heading's horizontal padding */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginTop: "1.5rem", marginBottom: "1.5rem", flexWrap: "wrap", gap: "1rem" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
                     <CreatorAvatar name={creator.name} src={creator.profileImageUrl} size={72} />

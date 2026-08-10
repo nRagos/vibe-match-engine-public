@@ -7,9 +7,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { fetchCampaigns, deleteCampaign } from "../controllers/campaignController";
 import LoadingPage from "./LoadingPage";
 
-// what the "per page" picker offers. 20 first because that's the default
-const PAGE_SIZES = [10, 20, 50, 100];
-const DEFAULT_PAGE_SIZE = 20;
+// what the "per page" picker offers. 15 first because that's the default
+const PAGE_SIZES = [15, 30, 60];
+const DEFAULT_PAGE_SIZE = 15;
 
 export default function ViewCampaignsPage() {
     const navigate = useNavigate();
@@ -115,7 +115,7 @@ export default function ViewCampaignsPage() {
         <div style={{ position: "relative" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1> View Campaigns </h1>
+            <h1 className="page-heading"> View Campaigns </h1>
             {error && <p className="error-text">{error}</p>}
 
             {/* own row, outside the totalElements gate below - a zero-result search

@@ -148,11 +148,11 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
     return (
         <div>
-            <h1>What are the campaign details?</h1>
+            <h1 className="page-heading">What are the campaign details?</h1>
             <Container>
 
                 {/* campaign name + brand side by side */}
-                <div style={{ display: "flex", gap: "1rem" }}>
+                <div className="form-row">
                     <TextBox label="Campaign Name" name="campaignName" value={formData.campaignName} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.campaignName} placeholder="e.g. Atmosphere SS25" />
                     <TextBox label="Brand" name="brand" value={formData.brand} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.brand} placeholder="e.g. Adidas Originals" />
                 </div>
@@ -164,7 +164,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 <TextBox label="Keywords" name="keywords" value={formData.keywords} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.keywords} placeholder="lifestyle, vlog, lifestyle vlog, ootd" />
 
                 {/* date, region in a row — budget removed from the campaign builder */}
-                <div style={{ display: "flex", gap: "1rem" }}>
+                <div className="form-row">
                     {/* min stops the picker offering anything sooner - validateDeadlineDate still
                         checks it, since a typed date can walk straight past the attribute */}
                     <TextBox label="Deadline Date" name="launchDate" value={formData.launchDate} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.launchDate} type="date" min={earliestDeadlineISO()} />
@@ -224,7 +224,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 {error && <p className="error-text">{error}</p>}
 
                 {/* cancel goes back, next moves to step 2 */}
-                <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.5rem" }}>
+                <div className="form-actions">
                     <button className="btn-secondary" onClick={() => navigate("/")}>← CANCEL</button>
                     <button className="btn-primary" onClick={handleNext}>NEXT: DIAL IN THE VIBE →</button>
                 </div>

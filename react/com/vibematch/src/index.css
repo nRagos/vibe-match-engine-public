@@ -1006,9 +1006,9 @@ a {
     box-shadow: var(--shadow-float);
 }
 
-.page-header,
 .analyse-creator-header {
     max-width: 720px;
+    padding-right: 56px;   /* clears the absolutely-positioned .exit-button */
 }
 
 .page-header h1,
@@ -1755,6 +1755,7 @@ a {
 .analysis-workflow li {
     display: flex;
     align-items: center;
+    gap: 0.5rem;           /* the step number was jammed against its label */
     padding: 0.8rem 1rem;
     color: var(--text-h);
     font-family: var(--custom-body);
@@ -2108,5 +2109,73 @@ a {
 
     .creator-mode-picker button {
         flex: 1;
+    }
+}
+
+/* two-up field rows: side by side on wide screens, stacked on phones.
+   flex:1 + min-width:0 is what stops the channel pills spilling over the
+   date input on tablet widths */
+.form-row {
+    display: flex;
+    gap: 1rem;
+}
+
+.form-row > * {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (max-width: 640px) {
+    .form-row {
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+}
+
+/* headings share the top-right corner with the absolutely-positioned .exit-button */
+.page-heading {
+    padding-right: 56px;   /* 40px button + 1rem inset */
+}
+
+/* the description placeholder needs room to breathe on narrow screens */
+textarea.form-input {
+    min-height: 7rem;
+    resize: vertical;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;              /* they can never touch, at any width */
+    margin-top: 0.5rem;
+}
+
+@media (max-width: 640px) {
+    .form-actions {
+        flex-direction: column;
+    }
+
+    .form-actions > button {
+        width: 100%;
+    }
+}
+
+.page-header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+/* on phones the exit button joins the heading row instead of floating above the
+   intro text, so the description gets the full width */
+@media (max-width: 640px) {
+    .page-header-row .exit-button {
+        position: static;
+        flex-shrink: 0;
+    }
+
+    .analyse-creator-header {
+        padding-right: 0;
     }
 }
