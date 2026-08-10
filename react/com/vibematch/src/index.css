@@ -461,6 +461,7 @@ a {
 .form-input {
     display: block;
     width: 100%;
+    min-width: 0;          /* Safari's date input won't shrink without this */
     padding: 0.75rem 1rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -470,6 +471,14 @@ a {
     font-size: 15px;
     box-sizing: border-box;
     color-scheme: light;
+}
+
+/* WebKit won't shrink a native date input below its internal field width, so it
+   spills out of its flex column on iPad. Dropping the native appearance lets
+   width:100% actually apply. Tapping still opens the iOS date picker. */
+.form-input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
 }
 
 /* black outline glow when you click into a field */
