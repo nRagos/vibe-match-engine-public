@@ -57,7 +57,9 @@ export default function NewCampaignPage() {
     return (
         // page-narrow squeezes the wizard into a comfy centered column
         <div className="page-narrow" style={{ position: "relative" }}>
-            <ExitButton />
+            {/* lifted clear of the form card below - StepOne's h1 + Container don't
+                leave enough room for the button at its default top offset */}
+            <ExitButton style={{ top: "-0.5rem" }} />
 
             {/* breadcrumb benched - the step headings already say where you are */}
             {/* <div style={{ marginTop: "1.5rem" }}>

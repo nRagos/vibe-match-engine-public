@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ExitButton } from "../components/screen elements/Exit";
 import {
     analyseYoutubeCandidate,
     apiErrorMessage,
@@ -142,15 +143,11 @@ export default function AnalyseCreatorPage() {
     }
 
     return (
-        <main className="analyse-creator-page emotion-colours">
+        <div className="analyse-creator-page emotion-colours" style={{ position: "relative" }}>
+            <ExitButton />
             <header className="analyse-creator-header">
-                {/* kicker pill benched - the h1 already says this, just bigger */}
-                {/* <div className="page-kicker">
-                    <span className="page-kicker-dot" />
-                    Creator intelligence
-                </div> */}
                 <h1>Analyse a Creator</h1>
-                <p>Find a creator’s latest likely Short, analyse its emotional signals, and refresh their VibeMatch profile.</p>
+                <p>Find a creator's latest likely Short, analyse its emotional signals, and refresh their VibeMatch profile.</p>
             </header>
 
             {/* numbered chips dropped - still an ol so the order is there for screen readers */}
@@ -240,7 +237,7 @@ export default function AnalyseCreatorPage() {
                             disabled={handleLocked}
                         />
                         {handleLocked && (
-                            <small>This creator’s linked YouTube channel is used automatically.</small>
+                            <small>This creator's linked YouTube channel is used automatically.</small>
                         )}
                     </label>
                     <label className="analyse-limit-field">
@@ -285,7 +282,7 @@ export default function AnalyseCreatorPage() {
             {candidate && (
                 <CandidateResult candidate={candidate} analysis={analysis} status={status} />
             )}
-        </main>
+        </div>
     );
 }
 
@@ -317,11 +314,7 @@ function CandidateResult({ candidate, analysis, status }) {
                                 <p className="form-label">CONTENT EMOTIONS</p>
                                 <h2>Gemini analysis</h2>
                             </div>
-                            {/* confidence badge benched - a model grading its own homework
-                                isn't something to put in front of a brand
-                            <span className="analysis-confidence">
-                                {Math.round((analysis.confidence ?? 0) * 100)}% confidence
-                            </span> */}
+                            {/* confidence badge benched - a model grading its own homework isn't something to put in front of a brand */}
                         </div>
                         <EmotionGrid values={scores} />
                         {analysis.evidence?.length > 0 && (

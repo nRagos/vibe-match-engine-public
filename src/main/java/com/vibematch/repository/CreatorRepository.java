@@ -139,4 +139,24 @@ public interface CreatorRepository extends JpaRepository<Creator, UUID>, JpaSpec
      */
     @EntityGraph(attributePaths = {"emotionalProfile", "emotionalProfile.emotions"})
     List<Creator> findWithEmotionalProfileByIdIn(List<UUID> ids);
+
+    /**
+     * Page of creators with their emotional profile already attached.
+     * <p>
+     * Only to-one associations here. {@code socialMediaAccounts} is deliberately
+     * left out: joining a collection alongside {@code Pageable} makes Hibernate
+     * drop the SQL LIMIT and paginate in memory. It's already {@code @BatchSize(100)},
+     * so it costs one batched query per hundred creators, not one per creator.
+     * </p>
+     */
+    @EntityGraph(attributePaths = { "emotionalProfile", "emotionalProfile.emotions" })
+    Page<Creator> findAllBy(Pageable pageable);
+
+    /**
+     * Search counterpart to {@link #findAllBy}, with the same fetch graph. Kept
+     * separate from {@link #findByNameContainingIgnoreCase} above, which the
+     * analyse-page picker uses and doesn't need the profile joined.
+     */
+    @EntityGraph(attributePaths = { "emotionalProfile", "emotionalProfile.emotions" })
+    Page<Creator> searchByNameContainingIgnoreCase(String name, Pageable pageable);
 }

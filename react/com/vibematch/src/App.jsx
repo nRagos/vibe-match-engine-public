@@ -8,6 +8,7 @@ import Login from './pages/LoginForm';
 import NewCampaignPage from './pages/NewCampaignPage';
 import AnalyseCreatorPage from './pages/AnalyseCreatorPage';
 import ViewCampaignsPage from './pages/ViewCampaignsPage';
+import ViewCreatorsPage from './pages/ViewCreatorsPage';
 
 function App() {
     return (
@@ -17,6 +18,7 @@ function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/newcampaign" element={<NewCampaignPage />} />
                 <Route path="/viewcampaigns" element={<ViewCampaignsPage />} />
+                <Route path="/viewcreators" element={<ViewCreatorsPage />} />
                 <Route path="/creatorshortlist" element={<CreatorShortlistPage />} />
                 <Route path="/creatorprofile" element={<CreatorProfilePage />} />
                 <Route path="/analysecreator" element={<AnalyseCreatorPage />} />
