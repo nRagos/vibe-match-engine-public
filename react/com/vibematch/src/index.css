@@ -1006,9 +1006,9 @@ a {
     box-shadow: var(--shadow-float);
 }
 
-.page-header,
 .analyse-creator-header {
     max-width: 720px;
+    padding-right: 56px;   /* clears the absolutely-positioned .exit-button */
 }
 
 .page-header h1,
@@ -1755,6 +1755,7 @@ a {
 .analysis-workflow li {
     display: flex;
     align-items: center;
+    gap: 0.5rem;           /* the step number was jammed against its label */
     padding: 0.8rem 1rem;
     color: var(--text-h);
     font-family: var(--custom-body);
@@ -2156,5 +2157,25 @@ textarea.form-input {
 
     .form-actions > button {
         width: 100%;
+    }
+}
+
+.page-header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+/* on phones the exit button joins the heading row instead of floating above the
+   intro text, so the description gets the full width */
+@media (max-width: 640px) {
+    .page-header-row .exit-button {
+        position: static;
+        flex-shrink: 0;
+    }
+
+    .analyse-creator-header {
+        padding-right: 0;
     }
 }

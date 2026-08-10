@@ -188,8 +188,7 @@ export default function CreatorShortlistPage() {
         return (
             <div style={{ position: "relative", padding: "2rem" }}>
                 <ExitButton />
-                {/* same right margin as the real page so the heading can't slide under the x */}
-                <h1 style={{ marginRight: "3.5rem" }}>Creator Shortlist</h1>
+                    <h1 className="page-heading">Creator Shortlist</h1>
                 <p>Select a campaign before viewing its shortlist.</p>
             </div>
         );
@@ -220,8 +219,7 @@ export default function CreatorShortlistPage() {
         
         <div style={{ position: "relative", padding: "2rem" }}>
             <ExitButton />
-            {/* right margin so a long campaign name can't run the heading under the x */}
-            <h1 style={{ marginRight: "3.5rem" }}>Creator Shortlist</h1>
+                <h1 className="page-heading">Creator Shortlist</h1>
 
             {/* filters lead the page - who's in the running decides what everything below means */}
             <Container>

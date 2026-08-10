@@ -115,7 +115,7 @@ export default function ViewCampaignsPage() {
         <div style={{ position: "relative" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1> View Campaigns </h1>
+            <h1 className="page-heading"> View Campaigns </h1>
             {error && <p className="error-text">{error}</p>}
 
             {/* own row, outside the totalElements gate below - a zero-result search
