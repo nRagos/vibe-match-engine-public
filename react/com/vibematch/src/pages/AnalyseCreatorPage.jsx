@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ExitButton } from "../components/screen elements/Exit";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import {
     analyseYoutubeCandidates,
     apiErrorMessage,
@@ -183,18 +184,19 @@ export default function AnalyseCreatorPage() {
     }
 
     return (
-        <div className="analyse-creator-page emotion-colours" style={{ position: "relative" }}>
+        // --page-accent wears the same green as this page's "Analyse a creator" card
+        <div className="analyse-creator-page emotion-colours" style={{ position: "relative", "--page-accent": "#065f46", "--page-accent-ink": "#ffffff" }}>
             <ExitButton />
             <header className="analyse-creator-header">
-                <h1>Analyse a Creator</h1>
+                <h1>Analyse a <RainbowWord word="Creator" /></h1>
                 <p>Find a creator’s recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
             </header>
 
             {/* numbered chips dropped - still an ol so the order is there for screen readers */}
             <ol className="analysis-workflow" aria-label="Analysis workflow">
-                <li><span>1</span>Find recent Shorts</li>
-                <li><span>2</span>Analyse oldest to newest</li>
-                <li><span>3</span>Update weighted profile</li>
+                <li>Find recent Shorts</li>
+                <li>Analyse oldest to newest</li>
+                <li>Update weighted profile</li>
             </ol>
 
             <form className="form-container analyse-creator-form" onSubmit={startAnalysis}>

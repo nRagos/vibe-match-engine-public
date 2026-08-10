@@ -561,7 +561,9 @@ a {
     cursor: pointer;
 }
 
-/* primary action button - used for next/submit. was yellow, now it means business */
+/* primary action button - used for next/submit. defaults to black, but a page can
+   dress it in its own accent (the colour of that page's card on the home screen)
+   by setting --page-accent / --page-accent-ink on any ancestor */
 .btn-primary {
     font-family: var(--custom-body);
     font-size: 14px;
@@ -569,8 +571,8 @@ a {
     padding: 0.75rem 1.5rem;
     border: none;
     border-radius: var(--radius);
-    background-color: var(--primary);
-    color: var(--on-primary);
+    background-color: var(--page-accent, var(--primary));
+    color: var(--page-accent-ink, var(--on-primary));
     cursor: pointer;
     box-shadow: var(--shadow-card);
     transition: opacity 0.15s ease, transform 0.1s ease;
