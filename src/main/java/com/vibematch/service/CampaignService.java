@@ -18,6 +18,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import com.vibematch.dto.CampaignResponseDTO;
 import com.vibematch.dto.CreateCampaignDTO;
@@ -119,13 +120,15 @@ public class CampaignService {
      * with the page size rather than with how many campaigns exist.
      * </p>
      *
+     * @param query   filters to campaigns whose name contains this text,
+     *                case-insensitively; blank means no filter
      * @param page zero-based page number; negatives are treated as 0
      * @param size rows per page, clamped to 1..{@value #MAX_PAGE_SIZE}
      * @return the requested slice plus the totals {@code ViewCampaignsPage} needs to
      *         draw its pager
      */
     @Transactional(readOnly = true)
-    public PagedResponse<CampaignResponseDTO> listCampaigns(int page, int size) {
+    public PagedResponse<CampaignResponseDTO> listCampaigns(String query, int page, int size) {
         // id breaks ties on createdAt. without a total order the database is free to
         // return equal rows in any order, so a campaign can show up on two pages or
         // slip between them as you click through
@@ -134,9 +137,11 @@ public class CampaignService {
                 Math.max(1, Math.min(MAX_PAGE_SIZE, size)),
                 Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.ASC, "id")));
 
-        // findAllBy, not findAll - the @EntityGraph on it attaches brand + target profile
-        // in the same query instead of one lookup per campaign
-        Page<Campaign> campaigns = campaignRepository.findAllBy(pageRequest);
+        // findAllBy / findByNameContaining..., not findAll - the @EntityGraph on both attaches
+        // brand + target profile in the same query instead of one lookup per campaign
+        Page<Campaign> campaigns = StringUtils.hasText(query)
+                ? campaignRepository.findByNameContainingIgnoreCase(query.trim(), pageRequest)
+                : campaignRepository.findAllBy(pageRequest);
 
         // one grouped count for the whole page instead of a round trip per campaign
         List<UUID> ids = campaigns.getContent().stream().map(Campaign::getId).filter(Objects::nonNull).toList();
@@ -155,6 +160,30 @@ public class CampaignService {
     @Transactional(readOnly = true)
     public boolean campaignExists(UUID id) {
         return campaignRepository.existsById(id);
+    }
+
+    /**
+     * Deletes a campaign and everything that hangs off it.
+     *
+     * @param id the campaign to delete
+     * @throws IllegalArgumentException if no campaign exists with that id
+     */
+    @Transactional
+    public void deleteCampaign(UUID id) {
+        if (!campaignRepository.existsById(id)) {
+            throw new IllegalArgumentException("Campaign not found: " + id);
+        }
+
+        // scores first - vibe_match_scores has a NOT NULL fk to campaigns with no cascade,
+        // and Campaign has no collection mapping them, so hibernate won't clean them up itself
+        vibeMatchScoreRepository.deleteByCampaignId(id);
+
+        // the rest (platform requirements, keywords, categories, target profile) cascade
+        // off the entity mappings
+        campaignRepository.deleteById(id);
+
+        // the filter cache is keyed by campaign id - a stale entry would outlive the campaign
+        creatorFilterService.evictCachedCandidates(id);
     }
 
     /**
@@ -434,6 +463,10 @@ public class CampaignService {
                 .emotionalAlignmentScore(toPercentOrNull(score.getEmotionalAlignmentScore()))
                 .platforms(toCreatorPlatformDTOs(creator.getSocialMediaAccounts()))
                 .emotionalProfile(toCampaignEmotionMap(creator.getEmotionalProfile()))
+                // shortlisted creators always have one (they got scored), but the field
+                // is shared with the creator-browse path where that isn't true - keep
+                // both mappers setting it explicitly so neither one drifts
+                .hasEmotionalProfile(creator.getEmotionalProfile() != null)
                 .build();
     }
 

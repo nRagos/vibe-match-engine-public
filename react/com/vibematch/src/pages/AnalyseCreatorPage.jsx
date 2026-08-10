@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ExitButton } from "../components/screen elements/Exit";
 import {
     analyseYoutubeCandidates,
     apiErrorMessage,
@@ -182,13 +183,9 @@ export default function AnalyseCreatorPage() {
     }
 
     return (
-        <main className="analyse-creator-page emotion-colours">
+        <div className="analyse-creator-page emotion-colours" style={{ position: "relative" }}>
+            <ExitButton />
             <header className="analyse-creator-header">
-                {/* kicker pill benched - the h1 already says this, just bigger */}
-                {/* <div className="page-kicker">
-                    <span className="page-kicker-dot" />
-                    Creator intelligence
-                </div> */}
                 <h1>Analyse a Creator</h1>
                 <p>Find a creator’s recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
             </header>
@@ -280,7 +277,7 @@ export default function AnalyseCreatorPage() {
                             disabled={handleLocked}
                         />
                         {handleLocked && (
-                            <small>This creator’s linked YouTube channel is used automatically.</small>
+                            <small>This creator's linked YouTube channel is used automatically.</small>
                         )}
                     </label>
                     <label className="analyse-limit-field">
@@ -330,7 +327,7 @@ export default function AnalyseCreatorPage() {
                     batchSize={candidates.length}
                 />
             )}
-        </main>
+        </div>
     );
 }
 
@@ -372,11 +369,7 @@ function CandidateResult({ candidate, analysis, status, batchSize }) {
                                 <p className="form-label">LATEST SHORT EMOTIONS</p>
                                 <h2>Latest Gemini analysis</h2>
                             </div>
-                            {/* confidence badge benched - a model grading its own homework
-                                isn't something to put in front of a brand
-                            <span className="analysis-confidence">
-                                {Math.round((analysis.confidence ?? 0) * 100)}% confidence
-                            </span> */}
+                            {/* confidence badge benched - a model grading its own homework isn't something to put in front of a brand */}
                         </div>
                         <EmotionGrid values={scores} />
                         {analysis.evidence?.length > 0 && (

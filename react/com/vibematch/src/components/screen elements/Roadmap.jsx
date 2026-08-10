@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Megaphone, ScanSearch } from "lucide-react";
+import { Plus, Megaphone, ScanSearch, Users } from "lucide-react";
 import Modal from "./Modal";
 import MatchExplainer from "../MatchExplainer";
 import HowScoreIsCalculatedModal from "../HowScoreIsCalculatedModal";
@@ -111,6 +111,30 @@ const CAPABILITIES = [
         // this is the one that carries the explainer - it's where a score first shows
         // up, so it's where "where did that come from?" hits
         showExplainer: true,
+    },
+    {
+        id: "browse",
+        label: "Browse creators",
+        blurb: "Everyone we've analysed, in one grid.",
+        cta: "Browse creators →",
+        route: "/viewcreators",
+        icon: Users,
+        accent: "var(--error)",
+        ink: "#ffffff",
+        title: "Every creator we know about",
+        subtitle: "The whole roster, not just one campaign's shortlist.",
+        body: (
+            <>
+                <p style={bodyText}>
+                    Every creator who's been analysed lives here — searchable, paginated,
+                    with their platforms and top vibes right on the card.
+                </p>
+                <p style={bodyText}>
+                    No campaign attached, so there's no match score. Open a creator to see
+                    their full emotional profile, analysed content, and vibe timeline instead.
+                </p>
+            </>
+        ),
     },
 ];
 

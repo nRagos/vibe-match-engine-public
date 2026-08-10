@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,6 +44,8 @@ import jakarta.validation.Valid;
  * <li>{@code POST /api/v1/campaigns/suggest-vibe} — suggest vibe slider weights
  * from a brief</li>
  * <li>{@code GET  /api/v1/campaigns} — list campaigns</li>
+ * <li>{@code DELETE /api/v1/campaigns/{id}} — delete a campaign and everything
+ * hanging off it</li>
  * <li>{@code GET  /api/v1/campaigns/{id}/creators} — shortlisted creators</li>
  * <li>{@code POST /api/v1/campaigns/{id}/match} — run matching and return the
  * shortlist</li>
@@ -113,15 +116,31 @@ public class CampaignController {
     /**
      * Returns one page of campaigns, newest first.
      *
+     * @param query filters to campaigns whose name contains this text, case-insensitively
      * @param page zero-based page number
      * @param size rows per page, clamped to 1..100 by the service
      * @return the requested slice plus paging totals for {@code ViewCampaignsPage}
      */
     @GetMapping
     public PagedResponse<CampaignResponseDTO> listCampaigns(
+            @RequestParam(defaultValue = "") String query,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return campaignService.listCampaigns(page, size);
+        return campaignService.listCampaigns(query, page, size);
+    }
+
+    /**
+     * Deletes a campaign and its scores, requirements and target profile.
+     *
+     * @param id the campaign identifier
+     * @return 204 No Content on success
+     * @throws ResponseStatusException 404 if the campaign does not exist
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteCampaign(@PathVariable String id) {
+        UUID campaignId = parseCampaignId(id);
+        campaignService.deleteCampaign(campaignId);
+        return ResponseEntity.noContent().build();
     }
 
     /**
