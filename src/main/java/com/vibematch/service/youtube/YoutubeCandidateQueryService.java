@@ -15,15 +15,41 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Read-only query service for persisted YouTube Shorts candidates.
+ * <p>
+ * Entity graphs remain inside the transaction boundary and are mapped to stable
+ * response records before control returns to the web layer.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
+ */
 @Service
 public class YoutubeCandidateQueryService {
 
     private final YoutubeShortCandidateRepository candidateRepository;
 
+    /**
+     * Creates the candidate query service.
+     *
+     * @param candidateRepository source of candidate and analysis data
+     */
     public YoutubeCandidateQueryService(YoutubeShortCandidateRepository candidateRepository) {
         this.candidateRepository = candidateRepository;
     }
 
+    /**
+     * Lists an account's candidates at or above a confidence threshold, newest first.
+     * Page and size values are constrained to safe API bounds.
+     *
+     * @param accountId YouTube account whose candidates should be listed
+     * @param minimumConfidence lowest confidence included in the result
+     * @param page zero-based page index
+     * @param size requested page size, clamped to {@code 1..100}
+     * @return page metadata and mapped candidate summaries
+     */
     @Transactional(readOnly = true)
     public PagedResponse<YoutubeShortCandidateResponse> list(
             UUID accountId,
@@ -51,7 +77,13 @@ public class YoutubeCandidateQueryService {
         return PagedResponse.from(result);
     }
 
-    // everything a creator has had analysed, for their profile page
+    /**
+     * Returns a creator's completed YouTube analyses for profile-page content cards.
+     *
+     * @param creatorId creator whose analysed content should be returned
+     * @param limit requested item count, clamped to {@code 1..50}
+     * @return completed candidates ordered newest first
+     */
     @Transactional(readOnly = true)
     public List<YoutubeShortCandidateResponse> listForCreator(UUID creatorId, int limit) {
         return candidateRepository
@@ -64,6 +96,13 @@ public class YoutubeCandidateQueryService {
                 .toList();
     }
 
+    /**
+     * Returns one detailed Shorts candidate.
+     *
+     * @param candidateId identifier of the candidate
+     * @return candidate discovery and analysis metadata
+     * @throws YoutubeCandidateNotFoundException if the candidate does not exist
+     */
     @Transactional(readOnly = true)
     public YoutubeShortCandidateResponse get(UUID candidateId) {
         YoutubeShortCandidate candidate = candidateRepository.findDetailedById(candidateId)
@@ -72,6 +111,7 @@ public class YoutubeCandidateQueryService {
         return toResponse(candidate);
     }
 
+    /** Maps the persistence entity to the API representation while associations are loaded. */
     private YoutubeShortCandidateResponse toResponse(YoutubeShortCandidate candidate) {
         return new YoutubeShortCandidateResponse(
                 candidate.getId(),

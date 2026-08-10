@@ -22,9 +22,12 @@ class YoutubeChannelSyncServiceTest {
             Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
 
     @Test
-    void syncUsesConfiguredSearchDepthButSelectsOnlyOneShort() {
+    void syncUsesConfiguredSearchDepthAndPersistsEveryQualifyingShort() {
         YoutubeApiProperties properties = properties(10);
-        RecordingYoutubeClient youtubeClient = new RecordingYoutubeClient();
+        RecordingYoutubeClient youtubeClient = new RecordingYoutubeClient(List.of(
+                video("newer-short", "Newer #shorts", 30, "2026-01-02T00:00:00Z"),
+                video("long-video", "Long video", 240, "2026-01-01T12:00:00Z"),
+                video("older-short", "Older #shorts", 20, "2026-01-01T00:00:00Z")));
         RecordingPersistence persistence = new RecordingPersistence();
         YoutubeChannelSyncService service = new YoutubeChannelSyncService(
                 youtubeClient,
@@ -37,12 +40,15 @@ class YoutubeChannelSyncServiceTest {
                 new YoutubeChannelSyncRequest("@creator", null, "Creator", null));
 
         assertEquals(10, youtubeClient.lastMaxUploads);
-        assertEquals(1, response.uploadsScanned());
-        assertEquals(1, persistence.lastClassifiedCount);
+        assertEquals(3, response.uploadsScanned());
+        assertEquals(2, persistence.lastClassifiedCount);
+        assertEquals(
+                List.of("older-short", "newer-short"),
+                persistence.lastClassifiedVideoIds);
     }
 
     @Test
-    void syncSelectsNewestQualifyingShortInsteadOfHighestConfidenceCandidate() {
+    void syncOrdersQualifyingShortsOldestToNewestRegardlessOfConfidence() {
         YoutubeApiProperties properties = properties(10);
         RecordingYoutubeClient youtubeClient = new RecordingYoutubeClient(List.of(
                 video("newest-long", "Long video", 240, "2026-01-03T00:00:00Z"),
@@ -58,8 +64,34 @@ class YoutubeChannelSyncServiceTest {
 
         service.sync(new YoutubeChannelSyncRequest("@creator", null, "Creator", null));
 
-        assertEquals(1, persistence.lastClassifiedCount);
-        assertEquals("newest-short", persistence.lastClassifiedVideoId);
+        assertEquals(2, persistence.lastClassifiedCount);
+        assertEquals(
+                List.of("older-explicit-short", "newest-short"),
+                persistence.lastClassifiedVideoIds);
+    }
+
+    @Test
+    void syncDoesNotApplyASecondTenCandidateCap() {
+        List<YoutubeVideoSnapshot> videos = java.util.stream.IntStream.range(0, 12)
+                .mapToObj(index -> video(
+                        "short-" + index,
+                        "Short " + index + " #shorts",
+                        30,
+                        CLOCK.instant().minusSeconds(index).toString()))
+                .toList();
+        RecordingYoutubeClient youtubeClient = new RecordingYoutubeClient(videos);
+        RecordingPersistence persistence = new RecordingPersistence();
+        YoutubeChannelSyncService service = new YoutubeChannelSyncService(
+                youtubeClient,
+                new YoutubeShortClassifier(),
+                persistence,
+                properties(10),
+                CLOCK);
+
+        service.sync(new YoutubeChannelSyncRequest("@creator", null, "Creator", 12));
+
+        assertEquals(12, youtubeClient.lastMaxUploads);
+        assertEquals(12, persistence.lastClassifiedCount);
     }
 
     @Test
@@ -177,7 +209,7 @@ class YoutubeChannelSyncServiceTest {
 
     private static class RecordingPersistence extends YoutubeChannelSyncPersistenceService {
         private int lastClassifiedCount;
-        private String lastClassifiedVideoId;
+        private List<String> lastClassifiedVideoIds = List.of();
 
         RecordingPersistence() {
             super(null, null, null);
@@ -191,9 +223,9 @@ class YoutubeChannelSyncServiceTest {
                 List<ClassifiedYoutubeVideo> classifiedVideos,
                 Instant syncedAt) {
             this.lastClassifiedCount = classifiedVideos.size();
-            this.lastClassifiedVideoId = classifiedVideos.isEmpty()
-                    ? null
-                    : classifiedVideos.getFirst().video().videoId();
+            this.lastClassifiedVideoIds = classifiedVideos.stream()
+                    .map(item -> item.video().videoId())
+                    .toList();
             return new YoutubeChannelSyncResponse(
                     UUID.randomUUID(),
                     UUID.randomUUID(),
@@ -209,7 +241,8 @@ class YoutubeChannelSyncServiceTest {
                     0,
                     0,
                     syncedAt,
-                    null);
+                    null,
+                    List.of());
         }
     }
 }

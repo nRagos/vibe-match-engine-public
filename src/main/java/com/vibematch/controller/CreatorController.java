@@ -33,7 +33,6 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/creators")
-@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
 public class CreatorController {
 
     private final CreatorQueryService creatorQueryService;

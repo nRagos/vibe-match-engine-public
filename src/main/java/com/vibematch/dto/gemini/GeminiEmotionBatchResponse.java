@@ -8,6 +8,9 @@ import java.util.List;
  * @param frames frame-level emotion scores
  * @param aggregateScores provider-supplied aggregate scores for the batch
  * @param warnings non-fatal response or quality warnings
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 public record GeminiEmotionBatchResponse(
         List<FrameEmotionScore> frames,

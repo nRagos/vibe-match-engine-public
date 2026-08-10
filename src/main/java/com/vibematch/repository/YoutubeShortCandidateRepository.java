@@ -17,17 +17,69 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Persistence contracts for discovered YouTube Shorts and their analysis lifecycle.
+ * <p>
+ * Query methods make ordering explicit wherever it affects recency-weighted creator
+ * profiles. Batch-loading methods intentionally make no ordering guarantee; the service
+ * layer validates and sorts those results before analysis. The atomic claim update prevents
+ * two workers from starting the same retryable candidate concurrently.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
+ */
 public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeShortCandidate, UUID> {
 
+    /**
+     * Finds the candidate associated with a stable YouTube video identifier.
+     *
+     * @param youtubeVideoId provider-assigned video identifier
+     * @return the candidate, or empty when the upload has not been discovered
+     */
     Optional<YoutubeShortCandidate> findByYoutubeVideoId(String youtubeVideoId);
 
+    /**
+     * Resolves the owning creator without loading the full candidate graph.
+     *
+     * @param id candidate identifier
+     * @return owning creator identifier, or empty when the candidate does not exist
+     */
+    @Query("SELECT c.youtubeAccount.creator.id FROM YoutubeShortCandidate c WHERE c.id = :id")
+    Optional<UUID> findCreatorIdByCandidateId(@Param("id") UUID id);
+
+    /**
+     * Finds already-persisted candidates during a channel synchronisation pass.
+     *
+     * @param youtubeVideoIds provider identifiers returned by the current scan
+     * @return matching candidates in unspecified order
+     */
     List<YoutubeShortCandidate> findAllByYoutubeVideoIdIn(Collection<String> youtubeVideoIds);
 
+    /**
+     * Pages one account's candidates whose confidence belongs to the accepted set.
+     *
+     * @param youtubeAccountId owning account identifier
+     * @param confidences accepted classification confidence values
+     * @param pageable page bounds and caller-selected ordering
+     * @return matching page of candidates
+     */
     Page<YoutubeShortCandidate> findByYoutubeAccountIdAndConfidenceIn(
             UUID youtubeAccountId,
             Collection<YoutubeShortConfidence> confidences,
             Pageable pageable);
 
+    /**
+     * Loads one candidate with the creator emotional graph required by response mapping.
+     * <p>
+     * The graph includes nullable profile associations so pre-analysis candidates remain
+     * visible instead of being removed by inner joins.
+     * </p>
+     *
+     * @param id candidate identifier
+     * @return detailed candidate, or empty when absent
+     */
     @EntityGraph(attributePaths = {
             "youtubeAccount",
             "youtubeAccount.creator",
@@ -37,7 +89,74 @@ public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeSh
     @Query("SELECT c FROM YoutubeShortCandidate c WHERE c.id = :id")
     Optional<YoutubeShortCandidate> findDetailedById(@Param("id") UUID id);
 
-    // creator profile page: their analysed shorts, newest first
+    /**
+     * Loads candidates and their account/creator ownership for batch validation.
+     *
+     * @param ids requested candidate identifiers
+     * @return matching candidates in unspecified order; missing identifiers are omitted
+     */
+    @EntityGraph(attributePaths = {"youtubeAccount", "youtubeAccount.creator"})
+    @Query("SELECT c FROM YoutubeShortCandidate c WHERE c.id IN :ids")
+    List<YoutubeShortCandidate> findForBatchAnalysis(@Param("ids") Collection<UUID> ids);
+
+    /**
+     * Returns completed YouTube analyses for a creator in deterministic chronological order.
+     * <p>
+     * Oldest-first ordering, with the stable video identifier as a tie-breaker, is required
+     * when rebuilding the recency-weighted profile from persisted content history.
+     * </p>
+     *
+     * @param creatorId creator whose YouTube history is being rebuilt
+     * @param state analysis state to include, normally {@link YoutubeAnalysisState#ANALYSED}
+     * @return matching candidates ordered from oldest to newest
+     */
+    @EntityGraph(attributePaths = {"youtubeAccount", "youtubeAccount.creator"})
+    @Query("""
+            SELECT c FROM YoutubeShortCandidate c
+            WHERE c.youtubeAccount.creator.id = :creatorId
+              AND c.analysisState = :state
+            ORDER BY c.publishedAt ASC, c.youtubeVideoId ASC
+            """)
+    List<YoutubeShortCandidate> findAnalysedForProfileRebuild(
+            @Param("creatorId") UUID creatorId,
+            @Param("state") YoutubeAnalysisState state);
+
+    /**
+     * Counts a creator's candidates in one analysis state without loading entity data.
+     *
+     * @param creatorId creator identifier
+     * @param state state to count
+     * @return number of matching candidates
+     */
+    @Query("""
+            SELECT COUNT(c) FROM YoutubeShortCandidate c
+            WHERE c.youtubeAccount.creator.id = :creatorId
+              AND c.analysisState = :state
+            """)
+    long countByCreatorIdAndAnalysisState(
+            @Param("creatorId") UUID creatorId,
+            @Param("state") YoutubeAnalysisState state);
+
+    /**
+     * Finds the latest candidate for a creator and state using video ID as a stable tie-breaker.
+     *
+     * @param creatorId creator identifier
+     * @param analysisState state to include
+     * @return latest matching candidate, or empty when none exists
+     */
+    Optional<YoutubeShortCandidate>
+            findFirstByYoutubeAccount_Creator_IdAndAnalysisStateOrderByPublishedAtDescYoutubeVideoIdDesc(
+                    UUID creatorId,
+                    YoutubeAnalysisState analysisState);
+
+    /**
+     * Returns a creator's completed content for profile-page cards, newest first.
+     *
+     * @param creatorId creator identifier
+     * @param state analysis state to include
+     * @param pageable maximum number of records and page bounds
+     * @return matching candidates ordered from newest to oldest
+     */
     @Query("""
             SELECT c FROM YoutubeShortCandidate c
             WHERE c.youtubeAccount.creator.id = :creatorId
@@ -49,6 +168,21 @@ public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeSh
             @Param("state") YoutubeAnalysisState state,
             Pageable pageable);
 
+    /**
+     * Atomically transitions an eligible candidate into the analysing state.
+     * <p>
+     * The state predicate acts as a compare-and-set boundary: concurrent callers can both
+     * observe a candidate, but only one updates it. A successful retry also records a fresh
+     * start time and clears the previous failure message. Automatic clear and flush prevent
+     * the surrounding persistence context from retaining stale state after the bulk update.
+     * </p>
+     *
+     * @param id candidate to claim
+     * @param analysing target in-progress state
+     * @param eligibleStates states allowed to transition, normally pending and failed
+     * @param startedAt claim timestamp
+     * @return {@code 1} when claimed, or {@code 0} when no eligible row was updated
+     */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE YoutubeShortCandidate c

@@ -66,19 +66,38 @@ class CreatorEmotionalProfileBuilderTest {
     }
 
     @Test
+    void aggregateEmotionOutputsPreservesCooccurringEmotionIntensities() {
+        List<ContentEmotionOutput> outputs = List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "content-1",
+                        ContentSignalType.VISUAL_ANALYSIS,
+                        NOW,
+                        scores(0.85, 0.69, 0.62, 0.0, 0.0)
+                )
+        );
+
+        EmotionVector vector = builder.aggregateEmotionOutputs(outputs);
+
+        assertEquals(0.85, vector.getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(0.69, vector.getWeight(ProfileEmotions.TRUST), 0.0001);
+        assertEquals(0.62, vector.getWeight(ProfileEmotions.ANTICIPATION), 0.0001);
+        assertEquals(2.16, totalWeight(vector), 0.0001);
+    }
+
+    @Test
     void buildCreatorEmotionalProfileCreatesStandardProfileGraphAndArcSegments() {
         List<ContentEmotionOutput> outputs = List.of(
                 ContentEmotionOutput.defaultImportance(
                         "content-1",
                         ContentSignalType.TRANSCRIPT_TEXT,
                         NOW.minusSeconds(7L * 24L * 60L * 60L),
-                        scores(4, 1, 0, 0, 0)
+                        scores(0.8, 0.7, 0, 0, 0)
                 ),
                 ContentEmotionOutput.defaultImportance(
                         "content-1",
                         ContentSignalType.VISUAL_ANALYSIS,
                         NOW,
-                        scores(0, 3, 1, 0, 0)
+                        scores(0.6, 0.9, 0.5, 0, 0)
                 )
         );
 
@@ -88,7 +107,10 @@ class CreatorEmotionalProfileBuilderTest {
         assertNotNull(profile.getEmotions());
         assertNotNull(profile.getShift());
         assertEquals(1, profile.getShift().getSegments().size());
-        assertEquals(1.0, totalWeight(profile.getEmotions()), 0.0001);
+        assertEquals(0.7, profile.getEmotions().getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(0.8, profile.getEmotions().getWeight(ProfileEmotions.TRUST), 0.0001);
+        assertEquals(0.25, profile.getEmotions().getWeight(ProfileEmotions.ANTICIPATION), 0.0001);
+        assertEquals(1.75, totalWeight(profile.getEmotions()), 0.0001);
         assertEquals(NOW, profile.getCreatedAt());
         assertEquals(NOW, profile.getUpdatedAt());
     }

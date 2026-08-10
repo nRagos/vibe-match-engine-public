@@ -81,6 +81,11 @@ class YoutubeCandidateAnalysisServiceTest {
         }
 
         @Override
+        public UUID getCreatorId(UUID candidateId) {
+            return UUID.fromString("00000000-0000-0000-0000-000000000001");
+        }
+
+        @Override
         public YoutubeAnalysisClaim claim(UUID candidateId) {
             return claim;
         }

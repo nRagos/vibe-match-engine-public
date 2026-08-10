@@ -14,7 +14,7 @@ function Sidebar() {
 
             {/* the brand corner - little black tile + name + fancy tagline */}
             <div className="sidebar-brand">
-                <div className="sidebar-logo">V</div>
+                <img src="/logo.svg" alt="" className="sidebar-logo" />
                 <div>
                     <div className="sidebar-name">VibeMatch</div>
                     <div className="sidebar-tagline">Insight Engine</div>

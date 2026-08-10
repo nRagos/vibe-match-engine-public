@@ -8,11 +8,13 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Utility methods for cleaning and normalising emotion score maps.
+ * Utility methods for cleaning emotion score maps and converting them into vectors.
  * <p>
  * The matching model expects all {@link ProfileEmotions} axes to be present and
- * represented as non-negative values. This helper centralises that boundary logic
- * before scores are stored in an {@link EmotionVector}.
+ * represented as values from {@code 0.0} to {@code 1.0}. This helper centralises
+ * that boundary logic before scores are stored in an {@link EmotionVector} and
+ * keeps the distinction between relative compositions and independent intensities
+ * explicit at each call site.
  * </p>
  *
  * @author Karabo Motsileng
@@ -55,6 +57,34 @@ public class EmotionScoreNormalizer {
     }
 
     /**
+     * Returns a complete map of independent emotion intensities.
+     * <p>
+     * Unlike {@link #normalise(Map)}, this method does not divide one emotion by
+     * the combined score of the others. Every axis retains its own {@code 0.0} to
+     * {@code 1.0} meaning, allowing several emotions to be strong simultaneously.
+     * </p>
+     *
+     * @param scores raw, possibly sparse emotion intensity map
+     * @return complete map with every intensity clamped independently
+     */
+    public static EnumMap<ProfileEmotions, Double> clampIntensities(
+            Map<ProfileEmotions, Double> scores) {
+        EnumMap<ProfileEmotions, Double> clampedScores = zeroScores();
+
+        if (scores == null) {
+            return clampedScores;
+        }
+
+        for (ProfileEmotions emotion : ProfileEmotions.values()) {
+            double score = Optional.ofNullable(scores.get(emotion)).orElse(0.0);
+            validateEmotionScore(emotion, score);
+            clampedScores.put(emotion, clamp01(score));
+        }
+
+        return clampedScores;
+    }
+
+    /**
      * Clamps a numeric score into the inclusive range 0.0 to 1.0.
      */
     public static double clamp01(double value) {
@@ -70,6 +100,21 @@ public class EmotionScoreNormalizer {
 
         for (ProfileEmotions emotion : ProfileEmotions.values()) {
             vector.setWeight(emotion, normalisedScores.get(emotion));
+        }
+
+        return vector;
+    }
+
+    /**
+     * Converts independent emotion intensities into an {@link EmotionVector}
+     * without forcing the axes to sum to {@code 1.0}.
+     */
+    public static EmotionVector toIntensityEmotionVector(Map<ProfileEmotions, Double> scores) {
+        EmotionVector vector = EmotionVector.builder().build();
+        EnumMap<ProfileEmotions, Double> clampedScores = clampIntensities(scores);
+
+        for (ProfileEmotions emotion : ProfileEmotions.values()) {
+            vector.setWeight(emotion, clampedScores.get(emotion));
         }
 
         return vector;

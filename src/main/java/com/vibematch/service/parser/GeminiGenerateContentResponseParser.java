@@ -12,11 +12,13 @@ import com.vibematch.service.exception.EmotionAnalysisException;
  * </p>
  *
  * @author Karabo Motsileng
- * @version 1.0
- * @since 2026-05-18
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 public class GeminiGenerateContentResponseParser {
 
+    /** Prevents instantiation of this stateless response utility. */
     private GeminiGenerateContentResponseParser() {
     }
 

@@ -23,14 +23,19 @@ import java.util.Objects;
  * </p>
  *
  * @author Karabo Motsileng
- * @version 1.0
- * @since 2026-05-18
+ * @author Gabriel Chetty
+ * @version 2.0
+ * @since 2026-08-09
  */
 @Service
 public class GeminiEmotionAnalysisMapper {
 
     /**
      * Converts a video analysis result using default timestamp and importance values.
+     *
+     * @param analysisResult Gemini analysis of sampled video frames
+     * @return shared visual-analysis output with no post timestamp and importance {@code 1.0}
+     * @throws NullPointerException if the result or its content identifier is {@code null}
      */
     public ContentEmotionOutput toVisualAnalysisOutput(VideoEmotionAnalysisResult analysisResult) {
         return toVisualAnalysisOutput(analysisResult, null, 1.0);
@@ -38,6 +43,11 @@ public class GeminiEmotionAnalysisMapper {
 
     /**
      * Converts a video analysis result with a supplied post timestamp.
+     *
+     * @param analysisResult Gemini analysis of sampled video frames
+     * @param postedAt original publication time, or {@code null} when unavailable
+     * @return shared visual-analysis output with importance {@code 1.0}
+     * @throws NullPointerException if the result or its content identifier is {@code null}
      */
     public ContentEmotionOutput toVisualAnalysisOutput(
             VideoEmotionAnalysisResult analysisResult,
@@ -46,6 +56,18 @@ public class GeminiEmotionAnalysisMapper {
         return toVisualAnalysisOutput(analysisResult, postedAt, 1.0);
     }
 
+    /**
+     * Converts a direct YouTube URL analysis into the shared profile-update input format.
+     * <p>
+     * YouTube analyses enter the visual signal channel with the default content
+     * importance because the candidate workflow does not supply a separate weight.
+     * </p>
+     *
+     * @param analysisResult Gemini analysis of a public YouTube video
+     * @param postedAt original YouTube publication time, or {@code null} when unavailable
+     * @return shared visual-analysis output with importance {@code 1.0}
+     * @throws NullPointerException if the result or its content identifier is {@code null}
+     */
     public ContentEmotionOutput toVisualAnalysisOutput(
             YoutubeVideoEmotionAnalysisResult analysisResult,
             Instant postedAt
@@ -63,6 +85,13 @@ public class GeminiEmotionAnalysisMapper {
 
     /**
      * Converts a video analysis result into the shared profile-update input format.
+     *
+     * @param analysisResult Gemini analysis of sampled video frames
+     * @param postedAt original publication time, or {@code null} when unavailable
+     * @param contentImportanceWeight non-negative weighting applied during profile aggregation
+     * @return shared visual-analysis output containing mapped Plutchik scores
+     * @throws NullPointerException if the result or its content identifier is {@code null}
+     * @throws IllegalArgumentException if {@code contentImportanceWeight} is invalid
      */
     public ContentEmotionOutput toVisualAnalysisOutput(
             VideoEmotionAnalysisResult analysisResult,
@@ -83,6 +112,10 @@ public class GeminiEmotionAnalysisMapper {
 
     /**
      * Converts an image analysis result using default timestamp and importance values.
+     *
+     * @param analysisResult Gemini analysis of one creator image
+     * @return shared visual-analysis output with no post timestamp and importance {@code 1.0}
+     * @throws NullPointerException if the result or its content identifier is {@code null}
      */
     public ContentEmotionOutput toVisualAnalysisOutput(ImageEmotionAnalysisResult analysisResult) {
         return toVisualAnalysisOutput(analysisResult, null, 1.0);
@@ -90,6 +123,11 @@ public class GeminiEmotionAnalysisMapper {
 
     /**
      * Converts an image analysis result with a supplied post timestamp.
+     *
+     * @param analysisResult Gemini analysis of one creator image
+     * @param postedAt original publication time, or {@code null} when unavailable
+     * @return shared visual-analysis output with importance {@code 1.0}
+     * @throws NullPointerException if the result or its content identifier is {@code null}
      */
     public ContentEmotionOutput toVisualAnalysisOutput(
             ImageEmotionAnalysisResult analysisResult,
@@ -100,6 +138,13 @@ public class GeminiEmotionAnalysisMapper {
 
     /**
      * Converts an image analysis result into the shared profile-update input format.
+     *
+     * @param analysisResult Gemini analysis of one creator image
+     * @param postedAt original publication time, or {@code null} when unavailable
+     * @param contentImportanceWeight non-negative weighting applied during profile aggregation
+     * @return shared visual-analysis output containing mapped Plutchik scores
+     * @throws NullPointerException if the result or its content identifier is {@code null}
+     * @throws IllegalArgumentException if {@code contentImportanceWeight} is invalid
      */
     public ContentEmotionOutput toVisualAnalysisOutput(
             ImageEmotionAnalysisResult analysisResult,
@@ -120,6 +165,13 @@ public class GeminiEmotionAnalysisMapper {
 
     /**
      * Converts Plutchik score DTO values into the ProfileEmotions enum map.
+     * <p>
+     * A missing vector becomes a complete zero-valued map, and supplied values are
+     * clamped before the enum keys are populated.
+     * </p>
+     *
+     * @param scores Gemini score vector, which may be {@code null}
+     * @return complete map containing every {@link ProfileEmotions} axis
      */
     public Map<ProfileEmotions, Double> toEmotionScores(PlutchikScores scores) {
         PlutchikScores safeScores = scores == null

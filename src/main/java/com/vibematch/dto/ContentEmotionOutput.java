@@ -31,7 +31,11 @@ public record ContentEmotionOutput(
             throw new IllegalArgumentException("contentImportanceWeight must be a finite non-negative value");
         }
 
-        emotionScores = Collections.unmodifiableMap(EmotionScoreNormalizer.normalise(emotionScores));
+        // Content emotions are independent intensities, not shares of a fixed
+        // composition. Preserve each axis so strong co-occurring emotions do not
+        // suppress one another before the creator profile is built.
+        emotionScores = Collections.unmodifiableMap(
+                EmotionScoreNormalizer.clampIntensities(emotionScores));
     }
 
     public static ContentEmotionOutput fromVector(
