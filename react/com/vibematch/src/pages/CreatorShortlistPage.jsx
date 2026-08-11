@@ -191,8 +191,7 @@ export default function CreatorShortlistPage() {
             // matches" is the one that describes this screen, so it lends its navy
             <div style={{ position: "relative", padding: "2rem", "--page-accent": "#1e3a8a", "--page-accent-ink": "#ffffff" }}>
                 <ExitButton />
-                {/* same right margin as the real page so the heading can't slide under the x */}
-                <h1 style={{ marginRight: "3.5rem" }}>Creator <RainbowWord word="Shortlist" /></h1>
+                <h1 className="page-heading">Creator <RainbowWord word="Shortlist" /></h1>
                 <p>Select a campaign before viewing its shortlist.</p>
             </div>
         );
@@ -223,8 +222,7 @@ export default function CreatorShortlistPage() {
 
         <div style={{ position: "relative", padding: "2rem", "--page-accent": "#1e3a8a", "--page-accent-ink": "#ffffff" }}>
             <ExitButton />
-            {/* right margin so a long campaign name can't run the heading under the x */}
-            <h1 style={{ marginRight: "3.5rem" }}>Creator <RainbowWord word="Shortlist" /></h1>
+            <h1 className="page-heading">Creator <RainbowWord word="Shortlist" /></h1>
 
             {/* filters lead the page - who's in the running decides what everything below means */}
             <Container>
