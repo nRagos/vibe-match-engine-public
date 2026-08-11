@@ -3,6 +3,8 @@
 // "how we got there" view in raw 8-axis Plutchik space, not the 12-axis UI vocabulary
 // EmotionGrid shows elsewhere on this page.
 
+import { useState } from "react";
+
 const GEMINI_COLOUR = "#c2410c";
 const IMENTIV_COLOUR = "#0f766e";
 const AGGREGATED_COLOUR = "#534AB7";
@@ -32,6 +34,8 @@ export default function MultimodalAnalysisPanel({
     aggregatedScores,
     signalWeights,
 }) {
+    const [viewMode, setViewMode] = useState("blended"); // "blended" or "unblended"
+
     if (stage === "idle") {
         return null;
     }
@@ -48,7 +52,7 @@ export default function MultimodalAnalysisPanel({
             `}</style>
 
             <p className="form-label" style={{ fontSize: "12px" }}>MULTIMODAL ANALYSIS</p>
-            <h2>Two models, one profile</h2>
+            <h2>Two AI models, one content reading</h2>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "12px" }}>
                 <ModelCard
@@ -77,12 +81,14 @@ export default function MultimodalAnalysisPanel({
 
             <BarChart
                 stage={stage}
+                viewMode={viewMode}
+                setViewMode={setViewMode}
                 geminiScores={geminiScores}
                 imentivScores={imentivScores}
                 aggregatedScores={aggregatedScores}
             />
 
-            {stage === "aggregated" && (
+            {stage === "aggregated" && viewMode === "blended" && (
                 <p className="analysis-footnote">
                     Trust and Anticipation carried by visual signal only (not measurable from audio prosody).
                 </p>
@@ -147,12 +153,18 @@ function ModelCard({
     );
 }
 
-function BarChart({ stage, geminiScores, imentivScores, aggregatedScores }) {
+function BarChart({ stage, viewMode, setViewMode, geminiScores, imentivScores, aggregatedScores }) {
+    const isAggregated = stage === "aggregated";
+    const unblended = isAggregated && viewMode === "unblended";
+    // in the aggregated stage, the unblended view reuses the both-done dual-bar layout
+    const effectiveStage = unblended ? "both-done" : stage;
+
     const heading =
         stage === "processing" ? "Emotion profile (waiting for signals)"
         : stage === "gemini-done" ? "Emotion profile (visual signal)"
         : stage === "both-done" ? "Emotion profile (visual and audio)"
-        : "Emotion profile (aggregated)";
+        : viewMode === "blended" ? "CONTENT EMOTION SIGNALS (BLENDED)"
+        : "CONTENT EMOTION SIGNALS (PER AI MODEL)";
 
     return (
         <div style={{ marginTop: "18px" }}>
@@ -162,14 +174,60 @@ function BarChart({ stage, geminiScores, imentivScores, aggregatedScores }) {
                     <EmotionRow
                         key={emotion}
                         emotion={emotion}
-                        stage={stage}
+                        stage={effectiveStage}
                         geminiValue={geminiScores ? geminiScores[emotion] : null}
                         imentivValue={imentivScores ? imentivScores[emotion] : null}
                         aggregatedValue={aggregatedScores ? aggregatedScores[emotion] : null}
                     />
                 ))}
             </div>
-            <Legend stage={stage} />
+            {isAggregated ? (
+                <>
+                    <ViewToggle viewMode={viewMode} setViewMode={setViewMode} />
+                    <Legend stage={effectiveStage} />
+                </>
+            ) : (
+                <Legend stage={stage} />
+            )}
+        </div>
+    );
+}
+
+function ViewToggle({ viewMode, setViewMode }) {
+    return (
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "12px" }}>
+            <button
+                onClick={() => setViewMode("blended")}
+                style={{
+                    fontFamily: "var(--custom-badge)",
+                    fontSize: "11px",
+                    fontWeight: 500,
+                    padding: "4px 12px",
+                    borderRadius: "4px",
+                    border: "0.5px solid var(--border)",
+                    cursor: "pointer",
+                    background: viewMode === "blended" ? AGGREGATED_COLOUR : "transparent",
+                    color: viewMode === "blended" ? "#fff" : "var(--text)",
+                }}
+            >
+                Blended
+            </button>
+            <button
+                onClick={() => setViewMode("unblended")}
+                style={{
+                    fontFamily: "var(--custom-badge)",
+                    fontSize: "11px",
+                    fontWeight: 500,
+                    padding: "4px 12px",
+                    borderRadius: "4px",
+                    border: "0.5px solid var(--border)",
+                    cursor: "pointer",
+                    background: viewMode === "unblended" ? "var(--text-h)" : "transparent",
+                    color: viewMode === "unblended" ? "#fff" : "var(--text)",
+                }}
+            >
+                Unblended
+            </button>
         </div>
     );
 }
@@ -300,7 +358,7 @@ function BarFill({ value, colour }) {
 }
 
 function ValueLabel({ value }) {
-    return <span style={valueLabelStyle}>{value != null ? value.toFixed(2) : "-"}</span>;
+    return <span style={valueLabelStyle}>{value != null ? `${Math.round(value * 100)}%` : "-"}</span>;
 }
 
 function ColourDot({ colour }) {
