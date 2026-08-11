@@ -1,6 +1,7 @@
 import { ExitButton } from "../components/screen elements/Exit";
 import { CampaignCard } from "../components/screen elements/Card";
 import Modal from "../components/screen elements/Modal";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -112,10 +113,13 @@ export default function ViewCampaignsPage() {
     const lastOnPage = Math.min(firstOnPage + campaigns.length - 1, totalElements);
 
     return (
-        <div style={{ position: "relative" }}>
+        // no primary button lives on this page today, but --page-accent is set anyway
+        // so the destructive Delete button below has an explicit ink to defend against
+        // (see its own comment) and so anything added later is automatically right
+        <div style={{ position: "relative", "--page-accent": "#1e3a8a", "--page-accent-ink": "#ffffff" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1 className="page-heading"> View Campaigns </h1>
+            <h1 className="page-heading"> View <RainbowWord word="Campaigns" /> </h1>
             {error && <p className="error-text">{error}</p>}
 
             {/* own row, outside the totalElements gate below - a zero-result search
@@ -195,7 +199,9 @@ export default function ViewCampaignsPage() {
                     <button className="btn-secondary" type="button" onClick={() => setConfirmTarget(null)}>
                         Cancel
                     </button>
-                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)" }} onClick={confirmDelete}>
+                    {/* destructive, so it keeps the error red no matter what accent the page is
+                        wearing - explicit color here means it can't inherit --page-accent-ink */}
+                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "#ffffff" }} onClick={confirmDelete}>
                         Delete
                     </button>
                 </div>

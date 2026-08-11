@@ -1,5 +1,6 @@
 package com.vibematch.service.youtube;
 
+import com.vibematch.dto.ContentEmotionOutput;
 import com.vibematch.dto.gemini.PlutchikScores;
 import com.vibematch.dto.gemini.YoutubeVideoEmotionAnalysisResult;
 import com.vibematch.dto.youtube.YoutubeAnalysisResponse;
@@ -12,6 +13,7 @@ import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
 import com.vibematch.service.EmotionalProfileHandler;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -146,7 +148,8 @@ public class YoutubeAnalysisPersistenceService {
     }
 
     /**
-     * Persists a successful provider result and updates the creator profile atomically.
+     * Persists a successful Gemini-only provider result and updates the creator profile
+     * atomically.
      *
      * @param candidateId claimed candidate being completed
      * @param analysisResult validated Gemini analysis output
@@ -158,6 +161,29 @@ public class YoutubeAnalysisPersistenceService {
     public YoutubeAnalysisResponse complete(
             UUID candidateId,
             YoutubeVideoEmotionAnalysisResult analysisResult) {
+        return complete(candidateId, analysisResult, null);
+    }
+
+    /**
+     * Persists a successful provider result and updates the creator profile atomically.
+     * <p>
+     * When {@code audioOutput} is supplied, it is folded into the same content item as
+     * the Gemini result via {@link EmotionalProfileHandler#handleMultimodalYoutubeVideoAnalysis};
+     * a {@code null} {@code audioOutput} falls back to the Gemini-only update.
+     * </p>
+     *
+     * @param candidateId claimed candidate being completed
+     * @param analysisResult validated Gemini analysis output
+     * @param audioOutput Imentiv audio-analysis signal for the same content item, or {@code null}
+     * @return stored candidate result and refreshed creator profile
+     * @throws YoutubeConflictException if the candidate is not claimed or would
+     *         violate mixed-source chronological history
+     */
+    @Transactional
+    public YoutubeAnalysisResponse complete(
+            UUID candidateId,
+            YoutubeVideoEmotionAnalysisResult analysisResult,
+            @Nullable ContentEmotionOutput audioOutput) {
         UUID creatorId = candidateRepository.findCreatorIdByCandidateId(candidateId)
                 .orElseThrow(() -> new YoutubeCandidateNotFoundException(
                         "YouTube Short candidate not found: " + candidateId));
@@ -189,10 +215,18 @@ public class YoutubeAnalysisPersistenceService {
         candidate.getAnalysisWarnings().addAll(analysisResult.warnings());
         candidate.setFailureDetails(null);
 
-        emotionalProfileHandler.handleGeminiYoutubeVideoAnalysis(
-                creator,
-                analysisResult,
-                candidate.getPublishedAt());
+        if (audioOutput != null) {
+            emotionalProfileHandler.handleMultimodalYoutubeVideoAnalysis(
+                    creator,
+                    analysisResult,
+                    audioOutput,
+                    candidate.getPublishedAt());
+        } else {
+            emotionalProfileHandler.handleGeminiYoutubeVideoAnalysis(
+                    creator,
+                    analysisResult,
+                    candidate.getPublishedAt());
+        }
 
         candidate.setAnalysisState(YoutubeAnalysisState.ANALYSED);
         candidate.setAnalysedAt(Instant.now(clock));

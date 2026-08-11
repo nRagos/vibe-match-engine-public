@@ -39,3 +39,9 @@ hume:
   job-timeout-seconds: 300 # 5 minutes max wait when polling
   initial-poll-interval-ms: 2000 # 2s initial, doubles up to 30s cap
   callback-url: null # optional: our public webhook endpoint
+
+imentiv:
+  api-key: ${IMENTIV_API_KEY:}
+  base-url: https://api.imentiv.ai
+  poll-interval-ms: 3000
+  poll-timeout-seconds: 300

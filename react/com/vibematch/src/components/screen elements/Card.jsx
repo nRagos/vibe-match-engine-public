@@ -102,8 +102,9 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, on
 }
 
 // campaignEmotions + threshold are optional - the card works without a campaign in hand.
-// showScore defaults true so every existing caller (the shortlist) renders byte-identically
-export function CreatorCard({ creator, onClick, campaignEmotions, threshold, showScore = true }) {
+// showScore defaults true so every existing caller (the shortlist) renders byte-identically.
+// onDelete/deleting are optional too - only View Creators passes them
+export function CreatorCard({ creator, onClick, campaignEmotions, threshold, showScore = true, onDelete, deleting = false }) {
     // top 2 emotions by score
     const topVibes = Object.entries(creator.emotionalProfile ?? {})
         .filter(([, v]) => v > 0)
@@ -117,6 +118,23 @@ export function CreatorCard({ creator, onClick, campaignEmotions, threshold, sho
 
     return (
         <div className="campaign-card" onClick={onClick}>
+
+            {/* onDelete is optional - the shortlist and campaign-flow usages of this card
+                render exactly as before without it */}
+            {onDelete && (
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                        className="icon-btn"
+                        type="button"
+                        aria-label="Delete creator"
+                        disabled={deleting}
+                        // card itself navigates on click - don't let this bubble into that
+                        onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                    >
+                        <Trash2 size={16} />
+                    </button>
+                </div>
+            )}
 
             {/* the match score, with the threshold under it so you see WHY they qualified.
                 no campaign in this context = no score to show */}

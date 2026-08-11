@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ExitButton } from "../components/screen elements/Exit";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import {
+    analyseWithStream,
     analyseYoutubeCandidates,
     apiErrorMessage,
     fetchCreators,
@@ -10,6 +12,7 @@ import {
     EMOTION_KEYS,
     plutchikToVibeScores,
 } from "../components/screen elements/emotionHeatmapConfig";
+import MultimodalAnalysisPanel from "../components/MultimodalAnalysisPanel";
 
 const INITIAL_STATUS = "READY";
 
@@ -35,6 +38,20 @@ export default function AnalyseCreatorPage() {
     const [candidate, setCandidate] = useState(null);
     const [analysis, setAnalysis] = useState(null);
     const [error, setError] = useState("");
+
+    // real time multimodal progress for the latest candidate, driven by the SSE stream
+    const [multimodalStage, setMultimodalStage] = useState("idle");
+    const [geminiScores, setGeminiScores] = useState(null);
+    const [geminiElapsedMs, setGeminiElapsedMs] = useState(null);
+    const [imentivScores, setImentivScores] = useState(null);
+    const [imentivElapsedMs, setImentivElapsedMs] = useState(null);
+    const [imentivSkipped, setImentivSkipped] = useState(false);
+    const [imentivSkipReason, setImentivSkipReason] = useState(null);
+    const [aggregatedScores, setAggregatedScores] = useState(null);
+    const [signalWeights, setSignalWeights] = useState(null);
+    // tracks the open stream so a resubmission closes any previous one instead of
+    // leaving it running in the background
+    const eventSourceRef = useRef(null);
 
     const selectedCreator = useMemo(
         () => creators.find((creator) => creator.id === selectedCreatorId) ?? null,
@@ -94,6 +111,72 @@ export default function AnalyseCreatorPage() {
         setCandidate(null);
         setAnalysis(null);
         setError("");
+        resetMultimodalState();
+    }
+
+    function resetMultimodalState() {
+        eventSourceRef.current?.close();
+        eventSourceRef.current = null;
+        setMultimodalStage("idle");
+        setGeminiScores(null);
+        setGeminiElapsedMs(null);
+        setImentivScores(null);
+        setImentivElapsedMs(null);
+        setImentivSkipped(false);
+        setImentivSkipReason(null);
+        setAggregatedScores(null);
+        setSignalWeights(null);
+    }
+
+    // opens the real time multimodal stream for one candidate, closing any previous
+    // stream first so a resubmission never leaves an old connection running
+    function openMultimodalStream(candidateId) {
+        eventSourceRef.current?.close();
+        setMultimodalStage("processing");
+        setGeminiScores(null);
+        setGeminiElapsedMs(null);
+        setImentivScores(null);
+        setImentivElapsedMs(null);
+        setImentivSkipped(false);
+        setImentivSkipReason(null);
+        setAggregatedScores(null);
+        setSignalWeights(null);
+
+        eventSourceRef.current = analyseWithStream(candidateId, {
+            onStarted: () => setMultimodalStage("processing"),
+            onGeminiComplete: (data) => {
+                setGeminiScores(data.scores);
+                setGeminiElapsedMs(data.elapsedMs);
+                setMultimodalStage("gemini-done");
+            },
+            onImentivComplete: (data) => {
+                setImentivScores(data.scores);
+                setImentivElapsedMs(data.elapsedMs);
+                setMultimodalStage("both-done");
+            },
+            onImentivSkipped: (data) => {
+                setImentivSkipped(true);
+                setImentivSkipReason(data.reason);
+                setMultimodalStage("both-done");
+            },
+            onAggregationComplete: (data) => {
+                setAggregatedScores(data.emotionVector);
+                setSignalWeights(data.signalWeights);
+                setMultimodalStage("aggregated");
+                // the stream closes itself on analysis-failed, but aggregation-complete
+                // is a terminal success event too, so it must close the connection itself
+                eventSourceRef.current?.close();
+            },
+            onFailed: (data) => {
+                // the custom "analysis-failed" SSE event carries the real reason under
+                // "error" (see YoutubeStreamingAnalysisService); "message" only shows up on
+                // the connection-level onerror fallback in youtubeController.js. Checking
+                // both means whichever path fired, the actual reason reaches the user
+                // instead of this generic fallback.
+                setError(data.error || data.message || "Analysis stream failed.");
+                setMultimodalStage("idle");
+            },
+        });
     }
 
     async function startAnalysis(event) {
@@ -143,6 +226,11 @@ export default function AnalyseCreatorPage() {
             setCandidates(discoveredCandidates);
             setCandidate(latestCandidate);
             setStatus("ANALYSING");
+
+            // the SSE stream gives a real time view of the latest Short's own analysis
+            // while the batch call below does the actual chronological work and profile
+            // update; the two are independent requests against the same candidate set.
+            openMultimodalStream(latestCandidate.id);
             // analyse the full chronological set so newer Shorts receive their
             // intended extra influence when the creator profile is rebuilt.
             const batchResult = await analyseYoutubeCandidates(
@@ -183,20 +271,22 @@ export default function AnalyseCreatorPage() {
     }
 
     return (
-        <div className="analyse-creator-page emotion-colours" style={{ position: "relative" }}>
-                        <header className="analyse-creator-header">
+        // --page-accent wears the same green as this page's "Analyse a creator" card
+        <div className="analyse-creator-page emotion-colours" style={{ position: "relative", "--page-accent": "#065f46", "--page-accent-ink": "#ffffff" }}>
+            <header className="analyse-creator-header">
+                {/* the × sits in the heading row so the intro copy gets full width on phones */}
                 <div className="page-header-row">
-                    <h1>Analyse a Creator</h1>
+                    <h1>Analyse a <RainbowWord word="Creator" /></h1>
                     <ExitButton />
                 </div>
-                <p>Find a creator's recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
+                <p>Find a creator’s recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
             </header>
 
             {/* numbered chips dropped - still an ol so the order is there for screen readers */}
             <ol className="analysis-workflow" aria-label="Analysis workflow">
-                <li><span>1</span>Find recent Shorts</li>
-                <li><span>2</span>Analyse oldest to newest</li>
-                <li><span>3</span>Update weighted profile</li>
+                <li>Find recent Shorts</li>
+                <li>Analyse oldest to newest</li>
+                <li>Update weighted profile</li>
             </ol>
 
             <form className="form-container analyse-creator-form" onSubmit={startAnalysis}>
@@ -327,13 +417,36 @@ export default function AnalyseCreatorPage() {
                     analysis={analysis}
                     status={status}
                     batchSize={candidates.length}
+                    multimodalStage={multimodalStage}
+                    geminiScores={geminiScores}
+                    geminiElapsedMs={geminiElapsedMs}
+                    imentivScores={imentivScores}
+                    imentivElapsedMs={imentivElapsedMs}
+                    imentivSkipped={imentivSkipped}
+                    imentivSkipReason={imentivSkipReason}
+                    aggregatedScores={aggregatedScores}
+                    signalWeights={signalWeights}
                 />
             )}
         </div>
     );
 }
 
-function CandidateResult({ candidate, analysis, status, batchSize }) {
+function CandidateResult({
+    candidate,
+    analysis,
+    status,
+    batchSize,
+    multimodalStage,
+    geminiScores,
+    geminiElapsedMs,
+    imentivScores,
+    imentivElapsedMs,
+    imentivSkipped,
+    imentivSkipReason,
+    aggregatedScores,
+    signalWeights,
+}) {
     // scores describe the latest Short; creatorEmotionalProfile is the weighted
     // cross-content aggregate. both are projected onto the same twelve UI axes.
     const scores = plutchikToVibeScores(analysis?.scores);
@@ -355,6 +468,20 @@ function CandidateResult({ candidate, analysis, status, batchSize }) {
                 </div>
             </article>
 
+            {multimodalStage !== "idle" && (
+                <MultimodalAnalysisPanel
+                    stage={multimodalStage}
+                    geminiScores={geminiScores}
+                    geminiElapsedMs={geminiElapsedMs}
+                    imentivScores={imentivScores}
+                    imentivElapsedMs={imentivElapsedMs}
+                    imentivSkipped={imentivSkipped}
+                    imentivSkipReason={imentivSkipReason}
+                    aggregatedScores={aggregatedScores}
+                    signalWeights={signalWeights}
+                />
+            )}
+
             {analysis && (
                 <>
                     {batchSize > 1 && (
@@ -368,8 +495,8 @@ function CandidateResult({ candidate, analysis, status, batchSize }) {
                     <article className="analysis-panel">
                         <div className="analysis-heading-row">
                             <div>
-                                <p className="form-label">LATEST SHORT EMOTIONS</p>
-                                <h2>Latest Gemini analysis</h2>
+                                <p className="form-label">MULTIMODAL EMOTION ANALYSIS</p>
+                                <h2>Latest content analysis</h2>
                             </div>
                             {/* confidence badge benched - a model grading its own homework isn't something to put in front of a brand */}
                         </div>

@@ -395,9 +395,11 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                     margin: 0,
                   }}
                 >
-                  Extracted from the creator's content by multimodal affective
-                  computing models (Imentiv AI for video, Gemini for images).
-                  Aggregated with recency weighting.
+                  Emotional signals are measured by two complementary models: Gemini analyses the
+                  full video holistically, while Imentiv AI independently measures vocal
+                  emotion from speech prosody (pitch, tone, rhythm) through audio analysis. Both
+                  signals are aggregated into a single emotional profile,
+                  weighted more heavily toward recent content.
                 </p>
               </div>
             </div>

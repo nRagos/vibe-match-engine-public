@@ -112,7 +112,35 @@ OpenAI is used within the FastAPI layer to analyse creator engagement data, spec
 
 ---
 
-## 5. Amazon S3 and Elasticsearch
+## 5. Imentiv Audio Integration
+
+This section describes an integration that is already implemented, unlike most of section 4 above, which describes the tentative FastAPI pipeline. For the specific case of analysing a YouTube Short, the Spring Boot application calls two external providers directly from the service layer, Gemini and Imentiv, rather than routing through FastAPI. This is a deliberate exception to the general "Spring Boot does not perform emotion extraction itself" rule stated in section 4: for this one content type, the emotion extraction call is simple enough (a single HTTP request per provider, given a public video URL) that a dedicated FastAPI round trip was not judged necessary.
+
+### What Imentiv Audio does
+
+Imentiv is a speech emotion recognition provider. Given a public video URL, it analyses the vocal track alone: pitch, tone, rhythm, and vocal energy, and returns eight emotion scores plus a valence and arousal reading. `ImentivAudioEmotionService` (`src/main/java/com/vibematch/service/ImentivAudioEmotionService.java`) submits the same YouTube watch URL that Gemini receives to `POST {imentiv.base-url}/v2/audios`, then polls `GET {imentiv.base-url}/v2/audios/{audioId}` at a configurable interval until the analysis reaches a terminal state or a timeout is reached. All four of these settings, the API key, base URL, poll interval, and poll timeout, are configured under the `imentiv` prefix in `application.yml` and can be overridden per environment.
+
+Imentiv is optional. If `imentiv.api-key` is blank, the service logs a warning at startup rather than failing to start, and reports itself as disabled via `isEnabled()`. Callers check this flag before attempting an Imentiv call, and a failed or disabled Imentiv call never fails the overall analysis, Gemini's result alone remains a valid outcome. This matters because not every developer or environment will have an Imentiv key configured.
+
+### Emotion mapping
+
+Imentiv's eight emotions do not line up one to one with the Plutchik model used everywhere else in this codebase, so `ImentivAudioEmotionMapper` (`src/main/java/com/vibematch/service/mapper/ImentivAudioEmotionMapper.java`) translates between the two. Six of Imentiv's emotions map directly onto a Plutchik axis: happiness to Joy, anger to Anger, sadness to Sadness, fear to Fear, surprise to Surprise, and disgust to Disgust. The remaining two require judgement calls:
+
+- **Boredom becomes Anticipation, inverted.** Plutchik's model has no axis for boredom, but boredom is reasonably understood as the functional opposite of anticipation: a bored listener is one who expects nothing interesting to happen. Rather than discard this signal, the mapper inverts it: `anticipation = 1.0 - boredom`. A highly bored reading therefore produces a low anticipation score, and vice versa.
+- **Neutral is discarded entirely.** Neutral represents the absence of emotional signal in the audio, not a positive reading on any particular axis. Mapping it anywhere, even as a small contribution spread across all axes, would manufacture a signal that was never actually present. It is simply dropped.
+- **Trust has no audio correlate and is always set to 0.0.** Trust is a relational emotion, it describes a stance toward someone or something, and prosody alone cannot reliably measure it. The Trust dimension of a creator's profile is instead carried entirely by Gemini's visual analysis signal, which can observe facial expression, framing, and content context that audio alone cannot.
+
+### Aggregating two signal types
+
+Once both Gemini's visual analysis and Imentiv's audio analysis have completed for the same content item, `EmotionalProfileHandler.handleMultimodalYoutubeVideoAnalysis()` (`src/main/java/com/vibematch/service/EmotionalProfileHandler.java`) packages both results as separate `ContentEmotionOutput` objects sharing the same content identifier, one tagged `VISUAL_ANALYSIS`, the other `AUDIO_ANALYSIS`. `CreatorEmotionalProfileBuilder` groups outputs by content identifier and combines same-item signals into one `EmotionVector`, using each `ContentSignalType`'s base weight to compute a per-axis weighted average rather than a simple sum.
+
+The base weights, defined in `ContentSignalType` (`src/main/java/com/vibematch/model/enums/ContentSignalType.java`), currently are `VISUAL_ANALYSIS = 0.60` and `AUDIO_ANALYSIS = 0.40` (`CAPTION_TEXT` and `TRANSCRIPT_TEXT`, not yet active, are both `0.20`). Visual analysis carries the larger share because Gemini analyses the full video holistically, covering visual content, facial expressions, body language, scene composition, and audible delivery together, giving it the broadest view of the content. Audio analysis carries a real but smaller share: it is a narrower signal, limited to the vocal dimension, but a more scientifically grounded one, coming from a model dedicated specifically to speech emotion recognition rather than a general-purpose multimodal model. These are initial calibration values and are expected to be revised once there is enough real creator content to test them against.
+
+If Imentiv did not run for a given content item, whether because it is disabled, not configured, or the call failed, the pipeline falls back to `handleGeminiYoutubeVideoAnalysis()`, which builds the creator's profile from Gemini's visual signal alone, exactly as it did before Imentiv was introduced.
+
+---
+
+## 6. Amazon S3 and Elasticsearch
 
 ### Amazon S3
 
@@ -126,7 +154,7 @@ Spring Boot's role is to index relevant data into Elasticsearch when creator pro
 
 ---
 
-## 6. Database Management
+## 7. Database Management
 
 The database is PostgreSQL 16, running locally via Docker Compose on port 5432. The database name is `vibematch`. Connection details, including the URL, username, and password, are loaded from environment variables defined in a `.env` file at the project root. The `.env` file must never be committed to version control. The `.env.example` file in the repository provides a template showing which variables are required.
 
@@ -154,7 +182,7 @@ Flyway is now the agreed migration tool for the project. It is the single source
 
 ---
 
-## 7. Running the Application
+## 8. Running the Application
 
 This project uses the Maven Wrapper, which means you do not need Maven installed globally. All Maven commands are run through `.\mvnw.cmd` in PowerShell instead of `mvn`.
 
@@ -169,7 +197,7 @@ Before running the application, ensure that your `.env` file exists at the proje
 
 ---
 
-## 8. Security
+## 9. Security
 
 Spring Security is included in the project and will be configured to enforce JWT-based authentication. All configuration for this will live in the `config/` package.
 
@@ -181,7 +209,7 @@ The `/actuator/health` endpoint is not a business endpoint. It exists to confirm
 
 ---
 
-## 9. Testing
+## 10. Testing
 
 The test code lives under `src/test/java/com/vibematch/` and is organised into two directories mirroring the main source structure.
 
@@ -201,7 +229,7 @@ Repository tests use `@DataJpaTest`, which loads only the JPA slice of the appli
 
 ---
 
-## 10. Tentative First Areas of Work
+## 11. Tentative First Areas of Work
 
 The following describes, at a conceptual level, the areas the team will need to address first. None of this has been implemented yet. Class names, method signatures, and endpoint paths will be determined during implementation.
 

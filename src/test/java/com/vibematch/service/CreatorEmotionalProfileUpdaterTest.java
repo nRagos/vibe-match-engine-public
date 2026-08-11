@@ -185,6 +185,69 @@ class CreatorEmotionalProfileUpdaterTest {
     }
 
     @Test
+    void rebuildBuildsOneArcSegmentPerAnalysedItemNotJustTheLast() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        Creator creator = Creator.builder().name("Creator").build();
+        List<ContentEmotionOutput> chronologicalHistory = List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "post-1", ContentSignalType.VISUAL_ANALYSIS, NOW.minusSeconds(180), scores(1, 0, 0, 0, 0)),
+                ContentEmotionOutput.defaultImportance(
+                        "post-2", ContentSignalType.VISUAL_ANALYSIS, NOW.minusSeconds(120), scores(0, 1, 0, 0, 0)),
+                ContentEmotionOutput.defaultImportance(
+                        "post-3", ContentSignalType.VISUAL_ANALYSIS, NOW.minusSeconds(60), scores(0, 0, 0, 0, 1)));
+
+        EmotionalProfile rebuilt = updater.rebuildCreatorEmotionalProfile(creator, chronologicalHistory);
+
+        // this is the regression case: before the fix, rebuild only ever kept the last item's
+        // single-segment arc, so the timeline always read as "one post" no matter how many were
+        // actually analysed
+        List<EmotionalArcSegment> segments = rebuilt.getShift().getSegments();
+        assertEquals(3, segments.size(), "rebuild must produce one arc segment per analysed item, not just the last");
+        assertEquals(ProfileEmotions.JOY, segments.get(0).getDominantEmotion());
+        assertEquals(ProfileEmotions.TRUST, segments.get(1).getDominantEmotion());
+        assertEquals(ProfileEmotions.ANGER, segments.get(2).getDominantEmotion());
+        assertEquals(0.0, segments.get(0).getStartPosition(), 0.0001);
+        assertEquals(1.0, segments.get(2).getEndPosition(), 0.0001);
+        assertEquals(3, creator.getAnalysedContentCount());
+    }
+
+    @Test
+    void rebuildReplacesAnExistingMultiSegmentArcInPlaceWithoutAccumulating() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        Creator creator = Creator.builder().name("Creator").build();
+
+        // build up a real 2-segment arc the normal per-analysis way first
+        updater.updateCreatorEmotionalProfile(creator, List.of(ContentEmotionOutput.defaultImportance(
+                "post-1", ContentSignalType.AUDIO_ANALYSIS, NOW.minusSeconds(120), scores(0, 1, 0, 0, 0))));
+        EmotionalProfile afterTwo = updater.updateCreatorEmotionalProfile(creator, List.of(ContentEmotionOutput.defaultImportance(
+                "post-2", ContentSignalType.AUDIO_ANALYSIS, NOW.minusSeconds(60), scores(0, 0, 0, 0, 1))));
+        EmotionalArc existingArc = afterTwo.getShift();
+        assertEquals(2, existingArc.getSegments().size());
+
+        // rebuild from a 3-item chronological history, as a real batch-failure or backfill
+        // rebuild would replay
+        List<ContentEmotionOutput> chronologicalHistory = List.of(
+                ContentEmotionOutput.defaultImportance(
+                        "post-1", ContentSignalType.AUDIO_ANALYSIS, NOW.minusSeconds(120), scores(0, 1, 0, 0, 0)),
+                ContentEmotionOutput.defaultImportance(
+                        "post-2", ContentSignalType.AUDIO_ANALYSIS, NOW.minusSeconds(60), scores(0, 0, 0, 0, 1)),
+                ContentEmotionOutput.defaultImportance(
+                        "post-3", ContentSignalType.AUDIO_ANALYSIS, NOW, scores(1, 0, 0, 0, 0)));
+
+        EmotionalProfile rebuilt = updater.rebuildCreatorEmotionalProfile(creator, chronologicalHistory);
+
+        assertSame(existingArc, rebuilt.getShift(),
+                "rebuild should reuse the existing arc's identity so the FK to it never churns");
+        assertEquals(3, rebuilt.getShift().getSegments().size(),
+                "rebuild should replace segments wholesale, not accumulate on top of the old ones");
+        assertEquals(3, creator.getAnalysedContentCount());
+    }
+
+    @Test
     void updateCreatorEmotionalProfileAppendsArcSegmentsAcrossRepeatedAnalyses() {
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
                 new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))

@@ -1,9 +1,11 @@
 import { ExitButton } from "../components/screen elements/Exit";
 import { CreatorCard } from "../components/screen elements/Card";
+import Modal from "../components/screen elements/Modal";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { fetchCreatorsPage } from "../controllers/creatorController";
+import { fetchCreatorsPage, deleteCreator } from "../controllers/creatorController";
 import LoadingPage from "./LoadingPage";
 
 // what the "per page" picker offers. all multiples of 3 so the 3-across grid
@@ -21,6 +23,13 @@ export default function ViewCreatorsPage() {
     // which page+size the creators in state actually belong to. null = nothing loaded yet
     const [loadedKey, setLoadedKey] = useState(null);
     const [error, setError] = useState("");
+    // bumping this forces a refetch of the SAME page+size after a delete - folded into
+    // requestKey below so it goes through the one effect instead of a second code path
+    const [reloadToken, setReloadToken] = useState(0);
+    // the creator waiting on a confirm click, or null when the modal's closed
+    const [confirmTarget, setConfirmTarget] = useState(null);
+    // id of whichever creator's delete request is actually in flight right now
+    const [deletingId, setDeletingId] = useState(null);
     // what's actually in the search box, updates on every keystroke
     const [searchInput, setSearchInput] = useState("");
     // the debounced version - this is what the fetch effect keys off, so we're not
@@ -39,7 +48,7 @@ export default function ViewCreatorsPage() {
 
     // derived, not state - "the data on screen isn't the page you asked for" IS the
     // loading condition, and deriving it keeps setState out of the effect body
-    const requestKey = `${page}:${pageSize}:${query}`;
+    const requestKey = `${page}:${pageSize}:${reloadToken}:${query}`;
     const fetching = loadedKey !== requestKey;
 
     useEffect(() => {
@@ -75,6 +84,27 @@ export default function ViewCreatorsPage() {
         setPage(0);
     }
 
+    function openDeleteConfirm(creator) {
+        setConfirmTarget(creator);
+    }
+
+    async function confirmDelete() {
+        const target = confirmTarget;
+        if (!target) return;
+        setConfirmTarget(null);
+        setDeletingId(target.id);
+        try {
+            await deleteCreator(target.id);
+            setError("");
+            // same page+size, fresh data
+            setReloadToken(t => t + 1);
+        } catch {
+            setError("Could not delete that creator.");
+        } finally {
+            setDeletingId(null);
+        }
+    }
+
     if (loadedKey === null) return <LoadingPage />;
 
     // read the range off the page we've actually GOT, not the one we've asked for.
@@ -84,10 +114,13 @@ export default function ViewCreatorsPage() {
     const lastOnPage = Math.min(firstOnPage + creators.length - 1, totalElements);
 
     return (
-        <div style={{ position: "relative" }}>
+        // no primary button lives on this page today, but --page-accent is set anyway
+        // for correctness and so anything added later is automatically right. literal
+        // hex, not var(--error), so this can't drift if --error is ever retuned
+        <div style={{ position: "relative", "--page-accent": "#ba1a1a", "--page-accent-ink": "#ffffff" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1 className="page-heading"> View Creators </h1>
+            <h1 className="page-heading"> View <RainbowWord word="Creators" /> </h1>
             {error && <p className="error-text">{error}</p>}
 
             {/* own row, outside the totalElements gate below - a zero-result search
@@ -132,6 +165,8 @@ export default function ViewCreatorsPage() {
                         // no campaign in state - that's what tells the profile page
                         // there's nothing to match against, so it hides the score
                         onClick={() => navigate('/creatorprofile', { state: { creator } })}
+                        onDelete={() => openDeleteConfirm(creator)}
+                        deleting={deletingId === creator.id}
                     />
                 ))}
             </div>
@@ -156,6 +191,27 @@ export default function ViewCreatorsPage() {
                     </button>
                 </div>
             )}
+
+            <Modal
+                open={confirmTarget !== null}
+                onClose={() => setConfirmTarget(null)}
+                title="Delete this creator?"
+                subtitle={confirmTarget
+                    ? `"${confirmTarget.name}" and their analysed content history, emotional profile, and shortlist scores across every campaign are gone for good — this can't be undone.`
+                    : ""}
+                maxWidth="480px"
+            >
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem" }}>
+                    <button className="btn-secondary" type="button" onClick={() => setConfirmTarget(null)}>
+                        Cancel
+                    </button>
+                    {/* destructive, so it keeps the error red no matter what accent the page is
+                        wearing - explicit color here means it can't inherit --page-accent-ink */}
+                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "#ffffff" }} onClick={confirmDelete}>
+                        Delete
+                    </button>
+                </div>
+            </Modal>
         </div>
     );
 }

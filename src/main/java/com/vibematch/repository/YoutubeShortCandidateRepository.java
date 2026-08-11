@@ -197,4 +197,28 @@ public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeSh
             @Param("analysing") YoutubeAnalysisState analysing,
             @Param("eligibleStates") Collection<YoutubeAnalysisState> eligibleStates,
             @Param("startedAt") Instant startedAt);
+
+    /**
+     * Loads every candidate belonging to a creator so they can be deleted before the
+     * creator itself is removed.
+     * <p>
+     * {@code youtube_short_candidates} has a NOT NULL FK to {@code social_media_accounts}
+     * with no cascade, and {@code YoutubeAccount} has no mapped collection of its
+     * candidates, so a cascaded creator delete would otherwise fail against this FK.
+     * </p>
+     * <p>
+     * Deliberately a find-then-{@code deleteAll(Iterable)} pair rather than one bulk
+     * {@code DELETE} query: each candidate's three {@code @ElementCollection} side
+     * tables (tags, evidence, warnings) have a plain FK to this table with no
+     * {@code ON DELETE CASCADE} at the database level (see
+     * {@code V9__create_youtube_short_candidates.sql}). A bulk JPQL delete bypasses
+     * Hibernate's entity-level cascade for those collections and would fail with a
+     * foreign key violation on any analysed candidate; {@code deleteAll} removes each
+     * entity individually, which correctly cascades the owned collections first.
+     * </p>
+     *
+     * @param creatorId owning creator identifier
+     * @return the creator's candidates, in no particular order
+     */
+    List<YoutubeShortCandidate> findAllByYoutubeAccount_Creator_Id(UUID creatorId);
 }
