@@ -9,7 +9,9 @@ import com.vibematch.service.CreatorEmotionHeatmapService;
 import com.vibematch.service.CreatorQueryService;
 import com.vibematch.service.youtube.YoutubeCandidateQueryService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,6 +31,7 @@ import java.util.UUID;
  *   <li>{@code GET /api/v1/creators/browse} — full card shape, for the View Creators grid</li>
  *   <li>{@code GET /api/v1/creators/{id}/emotion-heatmap} — emotions per arc segment</li>
  *   <li>{@code GET /api/v1/creators/{id}/content} — analysed shorts for the profile page</li>
+ *   <li>{@code DELETE /api/v1/creators/{id}} — removes a creator and everything that hangs off them</li>
  * </ul>
  */
 @RestController
@@ -101,6 +104,21 @@ public class CreatorController {
             @PathVariable String id,
             @RequestParam(defaultValue = "12") int limit) {
         return candidateQueryService.listForCreator(parseCreatorId(id), limit);
+    }
+
+    /**
+     * Deletes a creator and everything that hangs off them: scores, YouTube Shorts
+     * candidates, social accounts, and emotional profile.
+     *
+     * @param id the creator identifier
+     * @return 204 No Content on success
+     * @throws ResponseStatusException 404 if the creator does not exist
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteCreator(@PathVariable String id) {
+        UUID creatorId = parseCreatorId(id);
+        creatorQueryService.deleteCreator(creatorId);
+        return ResponseEntity.noContent().build();
     }
 
     private UUID parseCreatorId(String id) {
