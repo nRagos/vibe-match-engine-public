@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/stats")
-@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
 public class StatsController {
 
     private final StatsService statsService;

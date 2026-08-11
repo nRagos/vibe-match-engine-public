@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ExitButton } from "../components/screen elements/Exit";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import {
     analyseWithStream,
     analyseYoutubeCandidates,
@@ -264,22 +266,19 @@ export default function AnalyseCreatorPage() {
     }
 
     return (
-        <main className="analyse-creator-page emotion-colours">
+        // --page-accent wears the same green as this page's "Analyse a creator" card
+        <div className="analyse-creator-page emotion-colours" style={{ position: "relative", "--page-accent": "#065f46", "--page-accent-ink": "#ffffff" }}>
+            <ExitButton />
             <header className="analyse-creator-header">
-                {/* kicker pill benched - the h1 already says this, just bigger */}
-                {/* <div className="page-kicker">
-                    <span className="page-kicker-dot" />
-                    Creator intelligence
-                </div> */}
-                <h1>Analyse a Creator</h1>
+                <h1>Analyse a <RainbowWord word="Creator" /></h1>
                 <p>Find a creator’s recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
             </header>
 
             {/* numbered chips dropped - still an ol so the order is there for screen readers */}
             <ol className="analysis-workflow" aria-label="Analysis workflow">
-                <li><span>1</span>Find recent Shorts</li>
-                <li><span>2</span>Analyse oldest to newest</li>
-                <li><span>3</span>Update weighted profile</li>
+                <li>Find recent Shorts</li>
+                <li>Analyse oldest to newest</li>
+                <li>Update weighted profile</li>
             </ol>
 
             <form className="form-container analyse-creator-form" onSubmit={startAnalysis}>
@@ -362,7 +361,7 @@ export default function AnalyseCreatorPage() {
                             disabled={handleLocked}
                         />
                         {handleLocked && (
-                            <small>This creator’s linked YouTube channel is used automatically.</small>
+                            <small>This creator's linked YouTube channel is used automatically.</small>
                         )}
                     </label>
                     <label className="analyse-limit-field">
@@ -421,7 +420,7 @@ export default function AnalyseCreatorPage() {
                     signalWeights={signalWeights}
                 />
             )}
-        </main>
+        </div>
     );
 }
 
@@ -491,11 +490,7 @@ function CandidateResult({
                                 <p className="form-label">MULTIMODAL EMOTION ANALYSIS</p>
                                 <h2>Latest content analysis</h2>
                             </div>
-                            {/* confidence badge benched - a model grading its own homework
-                                isn't something to put in front of a brand
-                            <span className="analysis-confidence">
-                                {Math.round((analysis.confidence ?? 0) * 100)}% confidence
-                            </span> */}
+                            {/* confidence badge benched - a model grading its own homework isn't something to put in front of a brand */}
                         </div>
                         <EmotionGrid values={scores} />
                         {analysis.evidence?.length > 0 && (

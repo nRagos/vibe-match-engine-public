@@ -1,9 +1,11 @@
 import { ExitButton } from "../components/screen elements/Exit";
 import { CampaignCard } from "../components/screen elements/Card";
+import Modal from "../components/screen elements/Modal";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { fetchCampaigns } from "../controllers/campaignController";
+import { fetchCampaigns, deleteCampaign } from "../controllers/campaignController";
 import LoadingPage from "./LoadingPage";
 
 // what the "per page" picker offers. 20 first because that's the default
@@ -20,16 +22,38 @@ export default function ViewCampaignsPage() {
     // which page+size the campaigns in state actually belong to. null = nothing loaded yet
     const [loadedKey, setLoadedKey] = useState(null);
     const [error, setError] = useState("");
+    // bumping this forces a refetch of the SAME page+size after a delete - folded into
+    // requestKey below so it goes through the one effect instead of a second code path
+    const [reloadToken, setReloadToken] = useState(0);
+    // the campaign waiting on a confirm click, or null when the modal's closed
+    const [confirmTarget, setConfirmTarget] = useState(null);
+    // id of whichever campaign's delete request is actually in flight right now
+    const [deletingId, setDeletingId] = useState(null);
+    // what's actually in the search box, updates on every keystroke
+    const [searchInput, setSearchInput] = useState("");
+    // the debounced version - this is what the fetch effect keys off, so we're not
+    // firing a request per character typed
+    const [query, setQuery] = useState("");
+
+    // debounce searchInput into query, same 250ms interval AnalyseCreatorPage already uses
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            setQuery(searchInput);
+            // page 3 of "everything" isn't page 3 of "everything called nike" - start over
+            setPage(0);
+        }, 250);
+        return () => window.clearTimeout(timer);
+    }, [searchInput]);
 
     // derived, not state - "the data on screen isn't the page you asked for" IS the
     // loading condition, and deriving it keeps setState out of the effect body
-    const requestKey = `${page}:${pageSize}`;
+    const requestKey = `${page}:${pageSize}:${reloadToken}:${query}`;
     const fetching = loadedKey !== requestKey;
 
     useEffect(() => {
         let cancelled = false;
 
-        fetchCampaigns(page, pageSize)
+        fetchCampaigns(page, pageSize, query)
             .then((result) => {
                 if (cancelled) return;
                 // asked past the end (someone deleted campaigns?) - walk back and refetch
@@ -51,12 +75,33 @@ export default function ViewCampaignsPage() {
             });
 
         return () => { cancelled = true; };
-    }, [page, pageSize, requestKey]);
+    }, [page, pageSize, query, requestKey]);
 
     function changePageSize(next) {
         setPageSize(next);
         // page 3 of 10-per-page isn't page 3 of 100-per-page, so start over
         setPage(0);
+    }
+
+    function openDeleteConfirm(campaign) {
+        setConfirmTarget(campaign);
+    }
+
+    async function confirmDelete() {
+        const target = confirmTarget;
+        if (!target) return;
+        setConfirmTarget(null);
+        setDeletingId(target.id);
+        try {
+            await deleteCampaign(target.id);
+            setError("");
+            // same page+size, fresh data
+            setReloadToken(t => t + 1);
+        } catch {
+            setError("Could not delete that campaign.");
+        } finally {
+            setDeletingId(null);
+        }
     }
 
     if (loadedKey === null) return <LoadingPage />;
@@ -68,11 +113,27 @@ export default function ViewCampaignsPage() {
     const lastOnPage = Math.min(firstOnPage + campaigns.length - 1, totalElements);
 
     return (
-        <div style={{ position: "relative" }}>
+        // no primary button lives on this page today, but --page-accent is set anyway
+        // so the destructive Delete button below has an explicit ink to defend against
+        // (see its own comment) and so anything added later is automatically right
+        <div style={{ position: "relative", "--page-accent": "#1e3a8a", "--page-accent-ink": "#ffffff" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1> View Campaigns </h1>
+            <h1> View <RainbowWord word="Campaigns" /> </h1>
             {error && <p className="error-text">{error}</p>}
+
+            {/* own row, outside the totalElements gate below - a zero-result search
+                must never hide the box that got it there */}
+            <div className="campaign-search-row">
+                <input
+                    className="form-input"
+                    type="search"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="Search by campaign name"
+                    aria-label="Search campaigns by name"
+                />
+            </div>
 
             {totalElements > 0 && (
                 <div className="campaign-toolbar">
@@ -96,12 +157,22 @@ export default function ViewCampaignsPage() {
                 the pager underneath doesn't jump around while a page loads */}
             <div className="campaign-grid" style={{ opacity: fetching ? 0.5 : 1 }}>
                 {campaigns.map((campaign) => (
-                    <CampaignCard key={campaign.id} {...campaign} onClick={() => navigate('/creatorshortlist', { state: { campaign } })} />
+                    <CampaignCard
+                        key={campaign.id}
+                        {...campaign}
+                        onClick={() => navigate('/creatorshortlist', { state: { campaign } })}
+                        onDelete={() => openDeleteConfirm(campaign)}
+                        deleting={deletingId === campaign.id}
+                    />
                 ))}
             </div>
 
             {!fetching && campaigns.length === 0 && !error && (
-                <p className="vibe-tally-empty">No campaigns yet — make one and it'll show up here.</p>
+                <p className="vibe-tally-empty">
+                    {query
+                        ? `Nothing matching "${query}". Try a different name.`
+                        : "No campaigns yet — make one and it'll show up here."}
+                </p>
             )}
 
             {/* only bother with pager controls when there's more than one page */}
@@ -116,6 +187,25 @@ export default function ViewCampaignsPage() {
                     </button>
                 </div>
             )}
+
+            <Modal
+                open={confirmTarget !== null}
+                onClose={() => setConfirmTarget(null)}
+                title="Delete this campaign?"
+                subtitle={confirmTarget ? `"${confirmTarget.campaignName}" and its shortlist scores are gone for good — this can't be undone.` : ""}
+                maxWidth="480px"
+            >
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem" }}>
+                    <button className="btn-secondary" type="button" onClick={() => setConfirmTarget(null)}>
+                        Cancel
+                    </button>
+                    {/* destructive, so it keeps the error red no matter what accent the page is
+                        wearing - explicit color here means it can't inherit --page-accent-ink */}
+                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "#ffffff" }} onClick={confirmDelete}>
+                        Delete
+                    </button>
+                </div>
+            </Modal>
         </div>
     );
 }

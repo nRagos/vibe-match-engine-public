@@ -2,6 +2,7 @@ package com.vibematch.controller;
 
 import com.vibematch.dto.CreatorPickerResponse;
 import com.vibematch.dto.CreatorEmotionHeatmapDTO;
+import com.vibematch.dto.CreatorProfileDTO;
 import com.vibematch.dto.youtube.PagedResponse;
 import com.vibematch.dto.youtube.YoutubeShortCandidateResponse;
 import com.vibematch.service.CreatorEmotionHeatmapService;
@@ -21,16 +22,17 @@ import java.util.UUID;
 /**
  * REST controller exposing creator-centric views to the React UI.
  * <p>
- * Currently serves the emotion heatmap consumed by
- * {@code react/com/vibematch/src/controllers/creatorController.js}:
+ * Currently serves:
  * </p>
  * <ul>
+ *   <li>{@code GET /api/v1/creators} — thin picker shape, for the analyse page's dropdown</li>
+ *   <li>{@code GET /api/v1/creators/browse} — full card shape, for the View Creators grid</li>
  *   <li>{@code GET /api/v1/creators/{id}/emotion-heatmap} — emotions per arc segment</li>
+ *   <li>{@code GET /api/v1/creators/{id}/content} — analysed shorts for the profile page</li>
  * </ul>
  */
 @RestController
 @RequestMapping("/api/v1/creators")
-@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
 public class CreatorController {
 
     private final CreatorQueryService creatorQueryService;
@@ -52,6 +54,23 @@ public class CreatorController {
             @RequestParam(defaultValue = "0") int page,
              @RequestParam(defaultValue = "20") int size) {
         return creatorQueryService.list(query, page, size);
+    }
+
+    /**
+     * Page of every creator in the database, for the View Creators grid.
+     * <p>
+     * Separate from {@code GET /api/v1/creators} on purpose: that one returns the
+     * thin picker shape the analyse page's dropdown needs, this one returns the full
+     * card/profile shape. Same rows, different amount of detail. {@code query}
+     * filters by name, case-insensitively.
+     * </p>
+     */
+    @GetMapping("/browse")
+    public PagedResponse<CreatorProfileDTO> browseCreators(
+            @RequestParam(defaultValue = "") String query,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return creatorQueryService.browse(query, page, size);
     }
 
     /**

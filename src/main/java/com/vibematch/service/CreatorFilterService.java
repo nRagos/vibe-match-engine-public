@@ -9,6 +9,7 @@ import com.vibematch.repository.CampaignRepository;
 import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.specifications.CreatorFilterSpecifications;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.jpa.domain.Specification;
@@ -110,5 +111,14 @@ public class CreatorFilterService {
     @Cacheable(value = "campaign-candidates", key = "#campaignId")
     public List<UUID> getCachedCandidates(UUID campaignId) {
         return null;
+    }
+
+    /**
+     * Drops a campaign's cached candidate list. Called when the campaign is deleted so a
+     * stale entry can't outlive it.
+     */
+    @CacheEvict(value = "campaign-candidates", key = "#campaignId")
+    public void evictCachedCandidates(UUID campaignId) {
+        // annotation does the work
     }
 }

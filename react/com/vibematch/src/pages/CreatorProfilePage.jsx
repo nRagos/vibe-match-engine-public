@@ -133,17 +133,22 @@ export default function CreatorProfilePage() {
                     </h1>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                    {/* RIP the giant yellow pill - now a big number with a tiny label */}
-                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "0.4rem" }}>
-                        <span className="match-score" style={{ fontSize: "2rem" }}>
-                            {formatScore(creator.vibeMatchScore)}
-                        </span>
-                        <span className="form-label" style={{ marginBottom: 0 }}>match</span>
-                    </div>
+                    {/* no campaign = no score to show. browsing creators straight from
+                        View Creators has nothing to match against, and "0.00% match"
+                        reads like a real bad grade */}
                     {campaign && (
-                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginTop: "0.5rem" }}>
-                            with {campaign.campaignName}
-                        </p>
+                        <>
+                            {/* RIP the giant yellow pill - now a big number with a tiny label */}
+                            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "0.4rem" }}>
+                                <span className="match-score" style={{ fontSize: "2rem" }}>
+                                    {formatScore(creator.vibeMatchScore)}
+                                </span>
+                                <span className="form-label" style={{ marginBottom: 0 }}>match</span>
+                            </div>
+                            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginTop: "0.5rem" }}>
+                                with {campaign.campaignName}
+                            </p>
+                        </>
                     )}
                 </div>
             </div>

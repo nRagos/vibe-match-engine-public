@@ -133,6 +133,18 @@ public interface CampaignRepository extends JpaRepository<Campaign, UUID> {
     Page<Campaign> findAllBy(Pageable pageable);
 
     /**
+     * Same page as {@link #findAllBy}, narrowed to campaigns whose name contains the
+     * given text, case-insensitively.
+     * <p>
+     * The {@code @EntityGraph} is repeated here on purpose - it does not carry over
+     * from {@code findAllBy}, and without it the search path quietly falls back to a
+     * lookup per campaign, which is the exact N+1 the list path was fixed to avoid.
+     * </p>
+     */
+    @EntityGraph(attributePaths = { "brand", "targetEmotionalProfile", "targetEmotionalProfile.emotions" })
+    Page<Campaign> findByNameContainingIgnoreCase(String name, Pageable pageable);
+
+    /**
      * Counts campaigns whose status is NOT any of the given values.
      * <p>
      * Used by the dashboard stats endpoint with {@code FINALISED, ARCHIVED} to

@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
 import CreatorAvatar from "./CreatorAvatar";
 import VibeRadar from "./VibeRadar";
@@ -38,7 +39,7 @@ export function GeneralCard({ title, content, icon: Icon, accent, ink }) {
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
-export function CampaignCard({ campaignName, brand = "", launchDate, onClick, status = "NEW", creatorCount = null, emotionalProfile = {}, keywords = [], vibeThreshold = 70 }) {
+export function CampaignCard({ campaignName, brand = "", launchDate, onClick, onDelete, deleting = false, status = "NEW", creatorCount = null, emotionalProfile = {}, keywords = [], vibeThreshold = 70 }) {
     // top 2 emotions as vibe pills. keys stay lowercase for the colour lookup, uppercased at render
     const topVibes = EMOTION_KEYS
         .filter(k => emotionalProfile[k] > 0)
@@ -48,9 +49,24 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, st
     return (
         <div className="campaign-card" onClick={onClick}>
             {/* transform, not marginTop - the row keeps its spot so nothing below shifts */}
-            <div style={{ display: "flex", justifyContent: "space-between", transform: "translateY(-8px)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", transform: "translateY(-8px)" }}>
                 <span className="pill">{status}</span>
-                <span className="form-label">{launchDate}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                    <span className="form-label">{launchDate}</span>
+                    {/* onDelete is optional - other CampaignCard usages render exactly as before without it */}
+                    {onDelete && (
+                        <button
+                            className="icon-btn"
+                            type="button"
+                            aria-label="Delete campaign"
+                            disabled={deleting}
+                            // card itself navigates on click - don't let this bubble into that
+                            onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                        >
+                            <Trash2 size={16} />
+                        </button>
+                    )}
+                </div>
             </div>
             <h2>{campaignName}</h2>
             {/* brand goes null if a campaign lost its brand row - no fallback = dead page */}
@@ -85,8 +101,9 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, st
     );
 }
 
-// campaignEmotions + threshold are optional - the card works without a campaign in hand
-export function CreatorCard({ creator, onClick, campaignEmotions, threshold }) {
+// campaignEmotions + threshold are optional - the card works without a campaign in hand.
+// showScore defaults true so every existing caller (the shortlist) renders byte-identically
+export function CreatorCard({ creator, onClick, campaignEmotions, threshold, showScore = true }) {
     // top 2 emotions by score
     const topVibes = Object.entries(creator.emotionalProfile ?? {})
         .filter(([, v]) => v > 0)
@@ -96,20 +113,36 @@ export function CreatorCard({ creator, onClick, campaignEmotions, threshold }) {
 
     // matching is emotion-only, so this one fill IS the match score, not a slice of it
     const emo = creator.emotionalAlignmentScore;
-    const hasSignal = emo != null;
+    const hasSignal = showScore && emo != null;
 
     return (
         <div className="campaign-card" onClick={onClick}>
 
-            {/* the match score, with the threshold under it so you see WHY they qualified */}
-            <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "baseline", gap: "0.4rem" }}>
-                <span className="match-score">{Math.round(creator.vibeMatchScore)}</span>
-                <span className="form-label" style={{ marginBottom: 0 }}>match</span>
-            </div>
-            {threshold != null && (
-                <p className="form-label" style={{ textAlign: "right", margin: "-0.25rem 0 0", opacity: 0.75 }}>
-                    NEEDED ≥{threshold}%
-                </p>
+            {/* the match score, with the threshold under it so you see WHY they qualified.
+                no campaign in this context = no score to show */}
+            {showScore && (
+                <>
+                    <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "baseline", gap: "0.4rem" }}>
+                        <span className="match-score">{Math.round(creator.vibeMatchScore)}</span>
+                        <span className="form-label" style={{ marginBottom: 0 }}>match</span>
+                    </div>
+                    {threshold != null && (
+                        <p className="form-label" style={{ textAlign: "right", margin: "-0.25rem 0 0", opacity: 0.75 }}>
+                            NEEDED ≥{threshold}%
+                        </p>
+                    )}
+                </>
+            )}
+
+            {/* no profile = no vibe pills below, so say why instead of leaving a bare
+                card. they'll never match a campaign until the analyse page has had a
+                go at them */}
+            {!creator.hasEmotionalProfile && (
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <span className="pill" style={{ backgroundColor: "var(--warning-container)", color: "#0b1c30" }}>
+                        NOT YET ANALYSED
+                    </span>
+                </div>
             )}
 
             {/* face to the name */}

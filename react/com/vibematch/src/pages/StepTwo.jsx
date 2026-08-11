@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import Container from "../components/screen elements/Container";
 import Slider from "../components/screen elements/Slider";
 import PlutchikWheel from "../components/screen elements/PlutchikWheel";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 import { suggestVibeWeights } from "../controllers/campaignController";
 import { validateStepTwo } from "../utils/validators";
@@ -147,7 +148,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     return (
         <div className="emotion-colours">
             {/* <p className="form-label">STEP 2 OF 2 — VIBE</p> */}
-            <h1>Dial in the feeling.</h1>
+            <h1>Dial in the <RainbowWord word="feeling" />.</h1>
 
             <Container>
                 {/* TODO: word this so it's clear you can describe the vibe AND adjust it after */}

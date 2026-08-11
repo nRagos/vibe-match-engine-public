@@ -54,14 +54,25 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /**
-     * CORS policy allowing the local React dev servers (Vite on 5173, CRA on 3000)
-     * to call the API.
+        /**
+     * CORS policy: local dev servers, the hosted Vercel frontend, and the
+     * Capacitor mobile app's WebView origins.
+     * <p>
+     * This bean is the single source of truth for CORS. Controllers must not
+     * declare their own {@code @CrossOrigin} annotations, or the two lists drift.
+     * </p>
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:5173", "http://localhost:3000", "http://localhost:4173"));
+        config.setAllowedOrigins(List.of(
+                "http://localhost:5173",              // vite dev server
+                "http://localhost:3000",
+                "http://localhost:4173",              // vite preview
+                "https://vibematch-rosy.vercel.app",  // hosted frontend
+                "https://localhost",                  // capacitor android webview
+                "capacitor://localhost"               // capacitor ios webview
+        ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
 
