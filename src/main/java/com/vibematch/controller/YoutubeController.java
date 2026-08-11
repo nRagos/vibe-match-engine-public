@@ -11,6 +11,7 @@ import com.vibematch.model.enums.YoutubeShortConfidence;
 import com.vibematch.service.youtube.YoutubeCandidateBatchAnalysisService;
 import com.vibematch.service.youtube.YoutubeCandidateQueryService;
 import com.vibematch.service.youtube.YoutubeChannelSyncService;
+import com.vibematch.service.youtube.YoutubeStreamingAnalysisService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -20,9 +21,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * REST boundary for YouTube channel discovery, Short-candidate queries, and emotion analysis.
@@ -42,9 +46,13 @@ import java.util.UUID;
 @CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
 public class YoutubeController {
 
+    /** {@link SseEmitter} timeout: 10 minutes, generous enough for Imentiv's polling queue. */
+    private static final long STREAM_TIMEOUT_MS = 600_000L;
+
     private final YoutubeChannelSyncService channelSyncService;
     private final YoutubeCandidateQueryService candidateQueryService;
     private final YoutubeCandidateBatchAnalysisService candidateBatchAnalysisService;
+    private final YoutubeStreamingAnalysisService streamingAnalysisService;
 
     /**
      * Creates the YouTube API boundary with its discovery, query, and analysis workflows.
@@ -52,14 +60,17 @@ public class YoutubeController {
      * @param channelSyncService service that discovers and persists channel uploads
      * @param candidateQueryService service that reads persisted Short candidates
      * @param candidateBatchAnalysisService coordinator for ordered Gemini analysis
+     * @param streamingAnalysisService coordinator for progress-streamed Gemini/Imentiv analysis
      */
     public YoutubeController(
             YoutubeChannelSyncService channelSyncService,
             YoutubeCandidateQueryService candidateQueryService,
-            YoutubeCandidateBatchAnalysisService candidateBatchAnalysisService) {
+            YoutubeCandidateBatchAnalysisService candidateBatchAnalysisService,
+            YoutubeStreamingAnalysisService streamingAnalysisService) {
         this.channelSyncService = channelSyncService;
         this.candidateQueryService = candidateQueryService;
         this.candidateBatchAnalysisService = candidateBatchAnalysisService;
+        this.streamingAnalysisService = streamingAnalysisService;
     }
 
     /**
@@ -132,5 +143,42 @@ public class YoutubeController {
     public YoutubeBatchAnalysisResponse analyseCandidates(
             @Valid @RequestBody YoutubeBatchAnalysisRequest request) {
         return candidateBatchAnalysisService.analyse(request.candidateIds());
+    }
+
+    /**
+     * Analyses one candidate the same way as {@link #analyseCandidate}, but streams progress
+     * as server-sent events instead of returning a single response once everything completes.
+     * <p>
+     * This is in addition to, not a replacement for, the synchronous POST endpoint above;
+     * both trigger the same concurrent Gemini/Imentiv analysis and persist the same result.
+     * Events: {@code analysis-started}, {@code gemini-complete}, {@code imentiv-complete} or
+     * {@code imentiv-skipped}, then {@code aggregation-complete}, or {@code analysis-failed}
+     * in place of whichever events had not yet been sent when a fatal error occurred.
+     * </p>
+     *
+     * @param candidateId candidate to analyse
+     * @return an open event stream; the connection closes once analysis completes or fails
+     */
+    @GetMapping("/short-candidates/{candidateId}/analyse-stream")
+    public SseEmitter analyseStream(@PathVariable UUID candidateId) {
+        SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                emitter.send(SseEmitter.event()
+                        .name("analysis-started")
+                        .data(Map.of(
+                                "candidateId", candidateId.toString(),
+                                "models", List.of("gemini", "imentiv"))));
+
+                streamingAnalysisService.analyseWithProgress(candidateId, emitter);
+
+                emitter.complete();
+            } catch (Exception ex) {
+                emitter.completeWithError(ex);
+            }
+        });
+
+        return emitter;
     }
 }

@@ -48,6 +48,46 @@ export async function analyseYoutubeCandidates(candidateIds) {
     return response.data;
 }
 
+// GET /api/v1/youtube/short-candidates/{id}/analyse-stream: real time progress for the
+// same concurrent Gemini/Imentiv analysis the endpoints above trigger synchronously.
+// Returns the open EventSource so the caller can close it once it is no longer needed.
+export function analyseWithStream(candidateId, callbacks) {
+    const url = `${API_BASE}/youtube/short-candidates/${candidateId}/analyse-stream`;
+    const eventSource = new EventSource(url);
+
+    eventSource.addEventListener("analysis-started", (e) => {
+        callbacks.onStarted?.(JSON.parse(e.data));
+    });
+
+    eventSource.addEventListener("gemini-complete", (e) => {
+        callbacks.onGeminiComplete?.(JSON.parse(e.data));
+    });
+
+    eventSource.addEventListener("imentiv-complete", (e) => {
+        callbacks.onImentivComplete?.(JSON.parse(e.data));
+    });
+
+    eventSource.addEventListener("imentiv-skipped", (e) => {
+        callbacks.onImentivSkipped?.(JSON.parse(e.data));
+    });
+
+    eventSource.addEventListener("aggregation-complete", (e) => {
+        callbacks.onAggregationComplete?.(JSON.parse(e.data));
+    });
+
+    eventSource.addEventListener("analysis-failed", (e) => {
+        callbacks.onFailed?.(JSON.parse(e.data));
+        eventSource.close();
+    });
+
+    eventSource.onerror = () => {
+        callbacks.onFailed?.({ message: "Connection to analysis stream lost." });
+        eventSource.close();
+    };
+
+    return eventSource;
+}
+
 // prefer the backend's actionable detail, then its general message, before the
 // caller's context-specific fallback
 export function apiErrorMessage(error, fallback) {

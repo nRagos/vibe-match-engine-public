@@ -8,6 +8,7 @@ import com.vibematch.service.mapper.GeminiEmotionAnalysisMapper;
 import com.vibematch.model.Creator;
 import com.vibematch.model.EmotionalProfile;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -32,32 +33,56 @@ public class EmotionalProfileHandler {
 
     private final CreatorEmotionalProfileUpdater updater;
     private final GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper;
+    private final ImentivAudioEmotionService imentivAudioEmotionService;
 
     /**
-     * Creates the application facade with its profile updater and Gemini mapper.
+     * Creates the application facade with its profile updater, Gemini mapper, and the
+     * optional Imentiv audio analysis service.
+     * <p>
+     * {@code imentivAudioEmotionService} is optional: a {@code null} value, or one whose
+     * {@link ImentivAudioEmotionService#isEnabled()} is {@code false}, causes
+     * {@link #handleMultimodalYoutubeVideoAnalysis} to fall back to the Gemini-only path
+     * instead of failing.
+     * </p>
+     *
+     * @param updater service that merges analysed content into a creator profile
+     * @param geminiEmotionAnalysisMapper mapper for Gemini result contracts
+     * @param imentivAudioEmotionService optional Imentiv audio analysis service, or {@code null} when disabled
+     * @throws NullPointerException if {@code updater} or {@code geminiEmotionAnalysisMapper} is {@code null}
+     */
+    @Autowired
+    public EmotionalProfileHandler(
+            CreatorEmotionalProfileUpdater updater,
+            GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper,
+            @Nullable ImentivAudioEmotionService imentivAudioEmotionService) {
+        this.updater = Objects.requireNonNull(updater, "updater must not be null");
+        this.geminiEmotionAnalysisMapper = Objects.requireNonNull(
+                geminiEmotionAnalysisMapper,
+                "geminiEmotionAnalysisMapper must not be null");
+        this.imentivAudioEmotionService = imentivAudioEmotionService;
+    }
+
+    /**
+     * Creates the facade without Imentiv audio analysis.
      *
      * @param updater service that merges analysed content into a creator profile
      * @param geminiEmotionAnalysisMapper mapper for Gemini result contracts
      * @throws NullPointerException if either dependency is {@code null}
      */
-    @Autowired
     public EmotionalProfileHandler(
             CreatorEmotionalProfileUpdater updater,
             GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper) {
-        this.updater = Objects.requireNonNull(updater, "updater must not be null");
-        this.geminiEmotionAnalysisMapper = Objects.requireNonNull(
-                geminiEmotionAnalysisMapper,
-                "geminiEmotionAnalysisMapper must not be null");
+        this(updater, geminiEmotionAnalysisMapper, null);
     }
 
     /**
-     * Creates the facade with a default stateless Gemini mapper.
+     * Creates the facade with a default stateless Gemini mapper and no Imentiv audio analysis.
      *
      * @param updater service that merges analysed content into a creator profile
      * @throws NullPointerException if {@code updater} is {@code null}
      */
     public EmotionalProfileHandler(CreatorEmotionalProfileUpdater updater) {
-        this(updater, new GeminiEmotionAnalysisMapper());
+        this(updater, new GeminiEmotionAnalysisMapper(), null);
     }
 
     /**
@@ -168,5 +193,38 @@ public class EmotionalProfileHandler {
         ContentEmotionOutput visualOutput =
                 geminiEmotionAnalysisMapper.toVisualAnalysisOutput(analysisResult, postedAt);
         return handleCreatorContentAnalysis(creator, List.of(visualOutput));
+    }
+
+    /**
+     * Maps and applies a Gemini YouTube result together with an Imentiv audio signal for
+     * the same content item.
+     * <p>
+     * Both signals share the content item's identifier, so
+     * {@code CreatorEmotionalProfileBuilder}'s content grouping aggregates them together
+     * using their respective {@code ContentSignalType} base weights rather than treating
+     * them as two separate content items. When {@code audioOutput} is {@code null}, or the
+     * Imentiv service was not supplied or is disabled, this falls back to the same
+     * Gemini-only behaviour as {@link #handleGeminiYoutubeVideoAnalysis}.
+     * </p>
+     *
+     * @param creator creator whose emotional profile is being updated
+     * @param geminiResult Gemini analysis of a public YouTube video
+     * @param audioOutput Imentiv audio-analysis signal for the same content item, or {@code null}
+     * @param postedAt original YouTube publication time, or {@code null} when unavailable
+     * @return updated emotional profile assigned to the creator
+     * @throws NullPointerException if the creator, result, or content identifier is {@code null}
+     */
+    public EmotionalProfile handleMultimodalYoutubeVideoAnalysis(
+            Creator creator,
+            YoutubeVideoEmotionAnalysisResult geminiResult,
+            @Nullable ContentEmotionOutput audioOutput,
+            Instant postedAt) {
+        if (audioOutput == null || imentivAudioEmotionService == null || !imentivAudioEmotionService.isEnabled()) {
+            return handleGeminiYoutubeVideoAnalysis(creator, geminiResult, postedAt);
+        }
+
+        ContentEmotionOutput visualOutput =
+                geminiEmotionAnalysisMapper.toVisualAnalysisOutput(geminiResult, postedAt);
+        return handleCreatorContentAnalysis(creator, List.of(visualOutput, audioOutput));
     }
 }

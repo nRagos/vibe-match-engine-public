@@ -69,6 +69,14 @@ public class CreatorEmotionalProfileBuilder {
 
     /**
      * Aggregates all analysis outputs for one content item into independent intensities.
+     * <p>
+     * Outputs are allowed to carry a partial {@code emotionScores} map: a signal type
+     * that cannot measure a given {@link ProfileEmotions} axis (e.g. audio prosody has
+     * no correlate for Trust or Anticipation) simply omits that key rather than reporting
+     * a {@code 0.0} reading for it. Each axis is aggregated independently from only the
+     * outputs that actually contain it, so an output's silence on one axis never dilutes
+     * another output's real measurement of that same axis.
+     * </p>
      *
      * @param emotionOutputs analysed emotion outputs to combine
      * @return an EmotionVector whose axes retain their independent intensity scale
@@ -78,38 +86,49 @@ public class CreatorEmotionalProfileBuilder {
     }
 
     private AggregationResult aggregateOutputs(Collection<ContentEmotionOutput> emotionOutputs) {
-        EnumMap<ProfileEmotions, Double> weightedScores = EmotionScoreNormalizer.zeroScores();
-        double totalWeight = 0.0;
         List<ContentEmotionOutput> outputs = new ArrayList<>(safeOutputs(emotionOutputs));
 
+        // Tracks overall content-item weight for arc-segment filtering; independent of
+        // the per-emotion weighting below, which only counts outputs that measured a
+        // given axis.
+        double totalWeight = 0.0;
         for (ContentEmotionOutput output : outputs) {
-            EnumMap<ProfileEmotions, Double> intensityOutput =
-                    EmotionScoreNormalizer.clampIntensities(output.emotionScores());
-            if (!hasEmotionSignal(intensityOutput)) {
+            if (!hasEmotionSignal(output.emotionScores())) {
                 continue;
             }
-
             double effectiveWeight = output.signalType().getBaseWeight()
                     * output.contentImportanceWeight();
-
             if (effectiveWeight <= 0.0) {
                 continue;
             }
-
-            for (ProfileEmotions emotion : ProfileEmotions.values()) {
-                weightedScores.merge(emotion, intensityOutput.get(emotion) * effectiveWeight, Double::sum);
-            }
-
             totalWeight += effectiveWeight;
         }
 
-        if (totalWeight > 0.0) {
-            for (ProfileEmotions emotion : ProfileEmotions.values()) {
-                weightedScores.put(emotion, weightedScores.get(emotion) / totalWeight);
+        EnumMap<ProfileEmotions, Double> aggregatedScores = new EnumMap<>(ProfileEmotions.class);
+        for (ProfileEmotions emotion : ProfileEmotions.values()) {
+            double weightedSum = 0.0;
+            double emotionWeight = 0.0;
+
+            for (ContentEmotionOutput output : outputs) {
+                Double score = output.emotionScores().get(emotion);
+                if (score == null) {
+                    continue;
+                }
+
+                double effectiveWeight = output.signalType().getBaseWeight()
+                        * output.contentImportanceWeight();
+                if (effectiveWeight <= 0.0) {
+                    continue;
+                }
+
+                weightedSum += score * effectiveWeight;
+                emotionWeight += effectiveWeight;
             }
+
+            aggregatedScores.put(emotion, emotionWeight > 0.0 ? weightedSum / emotionWeight : 0.0);
         }
 
-        EmotionVector emotionVector = EmotionScoreNormalizer.toIntensityEmotionVector(weightedScores);
+        EmotionVector emotionVector = EmotionScoreNormalizer.toIntensityEmotionVector(aggregatedScores);
 
         return new AggregationResult(
                 emotionVector,
