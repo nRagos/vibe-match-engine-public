@@ -168,7 +168,12 @@ export default function AnalyseCreatorPage() {
                 eventSourceRef.current?.close();
             },
             onFailed: (data) => {
-                setError(data.message || "Analysis stream failed.");
+                // the custom "analysis-failed" SSE event carries the real reason under
+                // "error" (see YoutubeStreamingAnalysisService); "message" only shows up on
+                // the connection-level onerror fallback in youtubeController.js. Checking
+                // both means whichever path fired, the actual reason reaches the user
+                // instead of this generic fallback.
+                setError(data.error || data.message || "Analysis stream failed.");
                 setMultimodalStage("idle");
             },
         });

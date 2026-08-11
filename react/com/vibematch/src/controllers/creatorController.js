@@ -28,3 +28,8 @@ export async function fetchCreatorsPage(page = 0, size = 20, query = "") {
         totalPages: body.totalPages ?? 0,
     };
 }
+
+// DELETE /api/v1/creators/{id} — removes the creator and everything hanging off them
+export async function deleteCreator(creatorId) {
+    await axios.delete(`${API_BASE}/creators/${creatorId}`);
+}

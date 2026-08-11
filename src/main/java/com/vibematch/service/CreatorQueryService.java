@@ -9,7 +9,10 @@ import com.vibematch.model.Creator;
 import com.vibematch.model.EmotionalProfile;
 import com.vibematch.model.SocialMediaAccount;
 import com.vibematch.model.YoutubeAccount;
+import com.vibematch.model.YoutubeShortCandidate;
 import com.vibematch.repository.CreatorRepository;
+import com.vibematch.repository.VibeMatchScoreRepository;
+import com.vibematch.repository.YoutubeShortCandidateRepository;
 import com.vibematch.service.support.EmotionTheoryMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,14 +25,25 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 public class CreatorQueryService {
 
     private final CreatorRepository creatorRepository;
+    private final VibeMatchScoreRepository vibeMatchScoreRepository;
+    private final YoutubeShortCandidateRepository candidateRepository;
+    private final CreatorFilterService creatorFilterService;
 
-    public CreatorQueryService(CreatorRepository creatorRepository) {
+    public CreatorQueryService(
+            CreatorRepository creatorRepository,
+            VibeMatchScoreRepository vibeMatchScoreRepository,
+            YoutubeShortCandidateRepository candidateRepository,
+            CreatorFilterService creatorFilterService) {
         this.creatorRepository = creatorRepository;
+        this.vibeMatchScoreRepository = vibeMatchScoreRepository;
+        this.candidateRepository = candidateRepository;
+        this.creatorFilterService = creatorFilterService;
     }
 
     @Transactional(readOnly = true)
@@ -83,6 +97,45 @@ public class CreatorQueryService {
                 : creatorRepository.findAllBy(pageRequest);
 
         return PagedResponse.from(creators.map(this::toBrowseResponse));
+    }
+
+    /**
+     * Deletes a creator and everything that hangs off them.
+     * <p>
+     * Mirrors {@code CampaignService.deleteCampaign} - see its ordering comment for the
+     * general shape. Creators have one more wrinkle than campaigns: their YouTube Shorts
+     * candidates also carry a NOT NULL FK with no cascade and no mapped collection, so they
+     * need explicit cleanup too, and before the creator delete rather than after (the FK
+     * would otherwise block the cascaded social-account delete).
+     * </p>
+     *
+     * @param id the creator to delete
+     * @throws IllegalArgumentException if no creator exists with that id
+     */
+    @Transactional
+    public void deleteCreator(UUID id) {
+        if (!creatorRepository.existsById(id)) {
+            throw new IllegalArgumentException("Creator not found: " + id);
+        }
+
+        // scores first - vibe_match_scores has a NOT NULL fk to creators with no cascade,
+        // and Creator has no collection mapping them, the same trap deleteCampaign
+        // documents for campaigns
+        vibeMatchScoreRepository.deleteByCreatorId(id);
+
+        // candidates next, loaded and removed one at a time rather than a bulk delete - see
+        // YoutubeShortCandidateRepository.findAllByYoutubeAccount_Creator_Id for why a bulk
+        // DELETE would fail against the candidates' own @ElementCollection side tables
+        List<YoutubeShortCandidate> candidates = candidateRepository.findAllByYoutubeAccount_Creator_Id(id);
+        candidateRepository.deleteAll(candidates);
+
+        // the rest (social accounts, emotional profile, emotion vector, arc, segments,
+        // element collections) cascade off the entity mappings
+        creatorRepository.deleteById(id);
+
+        // a deleted creator could be sitting in any campaign's cached filter candidates,
+        // not just one - full evict, not a per-campaign one
+        creatorFilterService.evictAllCachedCandidates();
     }
 
     // no campaign in this context, so no score to compute - vibeMatchScore stays at
