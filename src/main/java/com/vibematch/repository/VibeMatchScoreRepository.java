@@ -19,7 +19,7 @@ import java.util.UUID;
  * views ordered by strongest overall match.
  * </p>
  *
- * @author Karabo Motsileng
+ * @author Kendall Sables
  * @version 1.0
  * @since 2026-05-18
  */
