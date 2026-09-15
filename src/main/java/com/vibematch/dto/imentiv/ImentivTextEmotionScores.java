@@ -3,16 +3,11 @@ package com.vibematch.dto.imentiv;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
- * The 28 emotion scores returned by Imentiv's Text Emotion API.
- * <p>
- * These field names are provisional and must be verified against a real API
- * response before the service is considered production-ready. Add
- * {@link com.fasterxml.jackson.annotation.JsonProperty} annotations if the
- * API uses different casing.
- * </p>
+ * The 28 text emotions Imentiv returns per sentence.
+ * All fields are primitives ({@code double}), defaulting to 0.0 if absent.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record ImentivTextEmotions(
+public record ImentivTextEmotionScores(
         double admiration,
         double amusement,
         double anger,
