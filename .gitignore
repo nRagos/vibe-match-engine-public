@@ -8,6 +8,7 @@ sampleData/
 .claude/
 fastapi-service/venv/
 fastapi-service/temp_output/
+fastapi-service/transcripts/
 fastapi-service/__pycache__/
 fastapi-service/app/__pycache__/
 fastapi-service/app/services/__pycache__/
