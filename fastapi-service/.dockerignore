@@ -1,0 +1,18 @@
+# The venv alone is 1.2 GB and would be uploaded as build context on every build.
+venv/
+.venv/
+
+# Generated at runtime, never part of the image.
+temp_output/
+transcripts/
+
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+.env
+.git/
+.gitignore
+README.md
