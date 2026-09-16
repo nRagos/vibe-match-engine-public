@@ -154,7 +154,7 @@ public class ImentivTextEmotionService {
                 .retrieve()
                 .body(String.class);
 
-        log.info("Imentiv submit raw response: {}", rawSubmitResponse);
+        log.debug("Imentiv submit raw response: {}", rawSubmitResponse);
 
         ImentivTextResponse response = objectMapper.readValue(rawSubmitResponse, ImentivTextResponse.class);
         if (response == null || !StringUtils.hasText(response.textId())) {
@@ -185,7 +185,7 @@ public class ImentivTextEmotionService {
                         .retrieve()
                         .body(String.class);
 
-                log.info("Imentiv raw response: {}", rawResponse);
+                log.debug("Imentiv raw response: {}", rawResponse);
 
                 ImentivTextResponse response = objectMapper.readValue(rawResponse, ImentivTextResponse.class);
                 if (response == null || response.status() == null) {

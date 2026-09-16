@@ -1,12 +1,13 @@
-// Shows the two AI models (Gemini and Imentiv) processing a Short concurrently, their
-// individual Plutchik results as each arrives, then the aggregated profile. This is the
-// "how we got there" view in raw 8-axis Plutchik space, not the 12-axis UI vocabulary
-// EmotionGrid shows elsewhere on this page.
+// Shows three AI models (Gemini visual, Imentiv audio, Imentiv text) processing a Short
+// concurrently, their individual Plutchik results as each arrives, then the aggregated
+// profile. This is the "how we got there" view in raw 8-axis Plutchik space, not the
+// 12-axis UI vocabulary EmotionGrid shows elsewhere on this page.
 
 import { useState } from "react";
 
 const GEMINI_COLOUR = "#c2410c";
 const IMENTIV_COLOUR = "#0f766e";
+const TEXT_COLOUR = "#7c3aed";
 const AGGREGATED_COLOUR = "#534AB7";
 
 const PLUTCHIK_ORDER = [
@@ -21,7 +22,7 @@ const PLUTCHIK_ORDER = [
 ];
 
 // audio prosody has no correlate for these two axes, so Imentiv never reports them
-const NOT_MEASURABLE_BY_AUDIO = new Set(["trust", "anticipation"]);
+const AUDIO_UNMEASURABLE = new Set(["trust", "anticipation"]);
 
 export default function MultimodalAnalysisPanel({
     stage,
@@ -31,6 +32,10 @@ export default function MultimodalAnalysisPanel({
     imentivElapsedMs,
     imentivSkipped,
     imentivSkipReason,
+    textScores,
+    textElapsedMs,
+    textSkipped,
+    textSkipReason,
     aggregatedScores,
     signalWeights,
 }) {
@@ -40,7 +45,9 @@ export default function MultimodalAnalysisPanel({
         return null;
     }
 
-    const imentivResolved = stage === "both-done" || stage === "aggregated";
+    const audioResolved = imentivScores != null || imentivSkipped;
+    const textResolved = textScores != null || textSkipped;
+    const allModelsResolved = stage === "all-models-done" || stage === "aggregated";
     const compact = stage === "aggregated";
 
     return (
@@ -52,9 +59,9 @@ export default function MultimodalAnalysisPanel({
             `}</style>
 
             <p className="form-label" style={{ fontSize: "12px" }}>MULTIMODAL ANALYSIS</p>
-            <h2>Two AI models, one content reading</h2>
+            <h2>Three AI models, one content reading</h2>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginTop: "12px" }}>
                 <ModelCard
                     colour={GEMINI_COLOUR}
                     name="Gemini"
@@ -70,12 +77,24 @@ export default function MultimodalAnalysisPanel({
                     name="Imentiv"
                     modality="audio"
                     processingLabel="Measuring prosody..."
-                    complete={imentivResolved}
+                    complete={audioResolved}
                     skipped={imentivSkipped}
                     skipReason={imentivSkipReason}
                     elapsedMs={imentivElapsedMs}
                     compact={compact}
                     weight={signalWeights?.audio}
+                />
+                <ModelCard
+                    colour={TEXT_COLOUR}
+                    name="Imentiv"
+                    modality="text"
+                    processingLabel="Analysing language..."
+                    complete={textResolved}
+                    skipped={textSkipped}
+                    skipReason={textSkipReason}
+                    elapsedMs={textElapsedMs}
+                    compact={compact}
+                    weight={signalWeights?.text}
                 />
             </div>
 
@@ -85,12 +104,13 @@ export default function MultimodalAnalysisPanel({
                 setViewMode={setViewMode}
                 geminiScores={geminiScores}
                 imentivScores={imentivScores}
+                textScores={textScores}
                 aggregatedScores={aggregatedScores}
             />
 
             {stage === "aggregated" && viewMode === "blended" && (
                 <p className="analysis-footnote">
-                    Trust and Anticipation carried by visual signal only (not measurable from audio prosody).
+                    Trust and Anticipation carried by visual and text signals (not measurable from audio prosody).
                 </p>
             )}
         </article>
@@ -153,16 +173,15 @@ function ModelCard({
     );
 }
 
-function BarChart({ stage, viewMode, setViewMode, geminiScores, imentivScores, aggregatedScores }) {
+function BarChart({ stage, viewMode, setViewMode, geminiScores, imentivScores, textScores, aggregatedScores }) {
     const isAggregated = stage === "aggregated";
     const unblended = isAggregated && viewMode === "unblended";
-    // in the aggregated stage, the unblended view reuses the both-done dual-bar layout
-    const effectiveStage = unblended ? "both-done" : stage;
+    const effectiveStage = unblended ? "all-models-done" : stage;
 
     const heading =
         stage === "processing" ? "Emotion profile (waiting for signals)"
         : stage === "gemini-done" ? "Emotion profile (visual signal)"
-        : stage === "both-done" ? "Emotion profile (visual and audio)"
+        : stage === "all-models-done" ? "Emotion profile (visual, audio, and text)"
         : viewMode === "blended" ? "CONTENT EMOTION SIGNALS (BLENDED)"
         : "CONTENT EMOTION SIGNALS (PER AI MODEL)";
 
@@ -177,6 +196,7 @@ function BarChart({ stage, viewMode, setViewMode, geminiScores, imentivScores, a
                         stage={effectiveStage}
                         geminiValue={geminiScores ? geminiScores[emotion] : null}
                         imentivValue={imentivScores ? imentivScores[emotion] : null}
+                        textValue={textScores ? textScores[emotion] : null}
                         aggregatedValue={aggregatedScores ? aggregatedScores[emotion] : null}
                     />
                 ))}
@@ -232,8 +252,8 @@ function ViewToggle({ viewMode, setViewMode }) {
     );
 }
 
-function EmotionRow({ emotion, stage, geminiValue, imentivValue, aggregatedValue }) {
-    const notMeasuredByAudio = NOT_MEASURABLE_BY_AUDIO.has(emotion);
+function EmotionRow({ emotion, stage, geminiValue, imentivValue, textValue, aggregatedValue }) {
+    const notMeasuredByAudio = AUDIO_UNMEASURABLE.has(emotion);
 
     return (
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -252,13 +272,16 @@ function EmotionRow({ emotion, stage, geminiValue, imentivValue, aggregatedValue
                     </BarTrack>
                 )}
 
-                {stage === "both-done" && (
+                {stage === "all-models-done" && (
                     <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                        <BarTrack height={8}>
+                        <BarTrack height={6}>
                             <BarFill value={geminiValue} colour={GEMINI_COLOUR} />
                         </BarTrack>
-                        <BarTrack height={8} faded={notMeasuredByAudio}>
+                        <BarTrack height={6} faded={notMeasuredByAudio}>
                             {!notMeasuredByAudio && <BarFill value={imentivValue} colour={IMENTIV_COLOUR} />}
+                        </BarTrack>
+                        <BarTrack height={6}>
+                            <BarFill value={textValue} colour={TEXT_COLOUR} />
                         </BarTrack>
                     </div>
                 )}
@@ -275,7 +298,7 @@ function EmotionRow({ emotion, stage, geminiValue, imentivValue, aggregatedValue
 
                 {stage === "gemini-done" && <ValueLabel value={geminiValue} />}
 
-                {stage === "both-done" && (
+                {stage === "all-models-done" && (
                     <>
                         <ValueLabel value={geminiValue} />
                         {notMeasuredByAudio ? (
@@ -283,6 +306,7 @@ function EmotionRow({ emotion, stage, geminiValue, imentivValue, aggregatedValue
                         ) : (
                             <ValueLabel value={imentivValue} />
                         )}
+                        <ValueLabel value={textValue} />
                     </>
                 )}
 
@@ -303,11 +327,12 @@ function Legend({ stage }) {
             </div>
         );
     }
-    if (stage === "both-done") {
+    if (stage === "all-models-done") {
         return (
             <div style={legendRowStyle}>
                 <LegendSwatch colour={GEMINI_COLOUR} label="visual" />
                 <LegendSwatch colour={IMENTIV_COLOUR} label="audio" />
+                <LegendSwatch colour={TEXT_COLOUR} label="text" />
             </div>
         );
     }

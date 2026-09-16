@@ -8,6 +8,7 @@ import com.vibematch.model.enums.ContentSignalType;
 import com.vibematch.model.enums.ProfileEmotions;
 import com.vibematch.service.GeminiYoutubeVideoAnalysisService;
 import com.vibematch.service.ImentivAudioEmotionService;
+import com.vibematch.service.ImentivTextEmotionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.lang.Nullable;
@@ -47,6 +48,7 @@ public class YoutubeStreamingAnalysisService {
     private final GeminiYoutubeVideoAnalysisService geminiAnalysisService;
     private final YoutubeCreatorAnalysisLockRegistry lockRegistry;
     private final ImentivAudioEmotionService imentivAudioService;
+    private final ImentivTextEmotionService imentivTextService;
 
     /**
      * Creates the streaming analysis coordinator.
@@ -55,16 +57,19 @@ public class YoutubeStreamingAnalysisService {
      * @param geminiAnalysisService provider client for public YouTube URL visual analysis
      * @param lockRegistry shared per-creator lock registry, same one used by the synchronous endpoint
      * @param imentivAudioService optional Imentiv audio analysis service, or {@code null} when disabled
+     * @param imentivTextService optional Imentiv text analysis service, or {@code null} when disabled
      */
     public YoutubeStreamingAnalysisService(
             YoutubeAnalysisPersistenceService persistenceService,
             GeminiYoutubeVideoAnalysisService geminiAnalysisService,
             YoutubeCreatorAnalysisLockRegistry lockRegistry,
-            @Nullable ImentivAudioEmotionService imentivAudioService) {
+            @Nullable ImentivAudioEmotionService imentivAudioService,
+            @Nullable ImentivTextEmotionService imentivTextService) {
         this.persistenceService = persistenceService;
         this.geminiAnalysisService = geminiAnalysisService;
         this.lockRegistry = lockRegistry;
         this.imentivAudioService = imentivAudioService;
+        this.imentivTextService = imentivTextService;
     }
 
     /**
@@ -95,7 +100,7 @@ public class YoutubeStreamingAnalysisService {
             YoutubeAnalysisResponse stored = persistenceService.getCompletedResult(candidateId);
             sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
                     "emotionVector", stored.creatorEmotionalProfile(),
-                    "signalWeights", signalWeights(false)));
+                    "signalWeights", signalWeights(false, false)));
             return;
         }
 
@@ -137,11 +142,44 @@ public class YoutubeStreamingAnalysisService {
                     "reason", "Imentiv audio analysis is not enabled."));
         }
 
+        CompletableFuture<ContentEmotionOutput> textFuture;
+        if (isImentivTextEnabled()) {
+            textFuture = geminiFuture.thenApplyAsync(geminiResult -> {
+                String summary = geminiResult.contentSummary();
+                if (summary == null || summary.isBlank()) {
+                    sendEvent(emitter, candidateId, "text-skipped", Map.of(
+                            "reason", "No content summary from Gemini."));
+                    return null;
+                }
+                ContentEmotionOutput textOutput = imentivTextService.analyseText(
+                        candidateId, summary, claim.publishedAt());
+                sendEvent(emitter, candidateId, "text-complete", Map.of(
+                        "scores", contentEmotionOutputToMap(textOutput),
+                        "elapsedMs", System.currentTimeMillis() - startedAt));
+                return textOutput;
+            }).exceptionally(ex -> {
+                Throwable cause = ex instanceof CompletionException ? ex.getCause() : ex;
+                log.warn("Imentiv text analysis failed for candidate {}: {}",
+                        candidateId, cause.getMessage());
+                sendEvent(emitter, candidateId, "text-skipped", Map.of(
+                        "reason", cause.getMessage() != null
+                                ? cause.getMessage()
+                                : cause.getClass().getSimpleName()));
+                return null;
+            });
+        } else {
+            textFuture = CompletableFuture.completedFuture(null);
+            sendEvent(emitter, candidateId, "text-skipped", Map.of(
+                    "reason", "Imentiv text analysis is not enabled."));
+        }
+
         YoutubeVideoEmotionAnalysisResult geminiResult;
         ContentEmotionOutput audioOutput;
+        ContentEmotionOutput textOutput;
         try {
             geminiResult = geminiFuture.join();
             audioOutput = imentivFuture.join();
+            textOutput = textFuture.join();
         } catch (RuntimeException failure) {
             RuntimeException cause = unwrapCompletionException(failure);
             sendEvent(emitter, candidateId, "analysis-failed", Map.of(
@@ -156,7 +194,7 @@ public class YoutubeStreamingAnalysisService {
 
         YoutubeAnalysisResponse response;
         try {
-            response = persistenceService.complete(candidateId, geminiResult, audioOutput);
+            response = persistenceService.complete(candidateId, geminiResult, audioOutput, textOutput);
         } catch (RuntimeException failure) {
             sendEvent(emitter, candidateId, "analysis-failed", Map.of(
                     "error", failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage()));
@@ -170,7 +208,7 @@ public class YoutubeStreamingAnalysisService {
 
         sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
                 "emotionVector", response.creatorEmotionalProfile(),
-                "signalWeights", signalWeights(audioOutput != null)));
+                "signalWeights", signalWeights(audioOutput != null, textOutput != null)));
     }
 
     /** Reports whether an enabled Imentiv audio service is available to call. */
@@ -178,12 +216,20 @@ public class YoutubeStreamingAnalysisService {
         return imentivAudioService != null && imentivAudioService.isEnabled();
     }
 
+    /** Reports whether an enabled Imentiv text service is available to call. */
+    private boolean isImentivTextEnabled() {
+        return imentivTextService != null && imentivTextService.isEnabled();
+    }
+
     /** The {@link ContentSignalType} base weights actually used to build this profile update. */
-    private Map<String, Double> signalWeights(boolean audioIncluded) {
+    private Map<String, Double> signalWeights(boolean audioIncluded, boolean textIncluded) {
         Map<String, Double> weights = new LinkedHashMap<>();
         weights.put("visual", ContentSignalType.VISUAL_ANALYSIS.getBaseWeight());
         if (audioIncluded) {
             weights.put("audio", ContentSignalType.AUDIO_ANALYSIS.getBaseWeight());
+        }
+        if (textIncluded) {
+            weights.put("text", ContentSignalType.CAPTION_TEXT.getBaseWeight());
         }
         return weights;
     }
