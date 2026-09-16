@@ -47,6 +47,10 @@ export default function AnalyseCreatorPage() {
     const [imentivElapsedMs, setImentivElapsedMs] = useState(null);
     const [imentivSkipped, setImentivSkipped] = useState(false);
     const [imentivSkipReason, setImentivSkipReason] = useState(null);
+    const [textScores, setTextScores] = useState(null);
+    const [textElapsedMs, setTextElapsedMs] = useState(null);
+    const [textSkipped, setTextSkipped] = useState(false);
+    const [textSkipReason, setTextSkipReason] = useState(null);
     const [aggregatedScores, setAggregatedScores] = useState(null);
     const [signalWeights, setSignalWeights] = useState(null);
     // tracks the open stream so a resubmission closes any previous one instead of
@@ -124,6 +128,10 @@ export default function AnalyseCreatorPage() {
         setImentivElapsedMs(null);
         setImentivSkipped(false);
         setImentivSkipReason(null);
+        setTextScores(null);
+        setTextElapsedMs(null);
+        setTextSkipped(false);
+        setTextSkipReason(null);
         setAggregatedScores(null);
         setSignalWeights(null);
     }
@@ -139,6 +147,10 @@ export default function AnalyseCreatorPage() {
         setImentivElapsedMs(null);
         setImentivSkipped(false);
         setImentivSkipReason(null);
+        setTextScores(null);
+        setTextElapsedMs(null);
+        setTextSkipped(false);
+        setTextSkipReason(null);
         setAggregatedScores(null);
         setSignalWeights(null);
 
@@ -152,32 +164,44 @@ export default function AnalyseCreatorPage() {
             onImentivComplete: (data) => {
                 setImentivScores(data.scores);
                 setImentivElapsedMs(data.elapsedMs);
-                setMultimodalStage("both-done");
             },
             onImentivSkipped: (data) => {
                 setImentivSkipped(true);
                 setImentivSkipReason(data.reason);
-                setMultimodalStage("both-done");
+            },
+            onTextComplete: (data) => {
+                setTextScores(data.scores);
+                setTextElapsedMs(data.elapsedMs);
+            },
+            onTextSkipped: (data) => {
+                setTextSkipped(true);
+                setTextSkipReason(data.reason);
             },
             onAggregationComplete: (data) => {
                 setAggregatedScores(data.emotionVector);
                 setSignalWeights(data.signalWeights);
                 setMultimodalStage("aggregated");
-                // the stream closes itself on analysis-failed, but aggregation-complete
-                // is a terminal success event too, so it must close the connection itself
                 eventSourceRef.current?.close();
             },
             onFailed: (data) => {
-                // the custom "analysis-failed" SSE event carries the real reason under
-                // "error" (see YoutubeStreamingAnalysisService); "message" only shows up on
-                // the connection-level onerror fallback in youtubeController.js. Checking
-                // both means whichever path fired, the actual reason reaches the user
-                // instead of this generic fallback.
                 setError(data.error || data.message || "Analysis stream failed.");
                 setMultimodalStage("idle");
             },
         });
     }
+
+    // derive "all-models-done" from individual model states rather than from any
+    // single SSE event, so Audio and Text can complete in any order
+    useEffect(() => {
+        if (
+            geminiScores &&
+            (imentivScores || imentivSkipped) &&
+            (textScores || textSkipped) &&
+            !aggregatedScores
+        ) {
+            setMultimodalStage("all-models-done");
+        }
+    }, [geminiScores, imentivScores, imentivSkipped, textScores, textSkipped, aggregatedScores]);
 
     async function startAnalysis(event) {
         event.preventDefault();
@@ -424,6 +448,10 @@ export default function AnalyseCreatorPage() {
                     imentivElapsedMs={imentivElapsedMs}
                     imentivSkipped={imentivSkipped}
                     imentivSkipReason={imentivSkipReason}
+                    textScores={textScores}
+                    textElapsedMs={textElapsedMs}
+                    textSkipped={textSkipped}
+                    textSkipReason={textSkipReason}
                     aggregatedScores={aggregatedScores}
                     signalWeights={signalWeights}
                 />
@@ -444,6 +472,10 @@ function CandidateResult({
     imentivElapsedMs,
     imentivSkipped,
     imentivSkipReason,
+    textScores,
+    textElapsedMs,
+    textSkipped,
+    textSkipReason,
     aggregatedScores,
     signalWeights,
 }) {
@@ -477,6 +509,10 @@ function CandidateResult({
                     imentivElapsedMs={imentivElapsedMs}
                     imentivSkipped={imentivSkipped}
                     imentivSkipReason={imentivSkipReason}
+                    textScores={textScores}
+                    textElapsedMs={textElapsedMs}
+                    textSkipped={textSkipped}
+                    textSkipReason={textSkipReason}
                     aggregatedScores={aggregatedScores}
                     signalWeights={signalWeights}
                 />

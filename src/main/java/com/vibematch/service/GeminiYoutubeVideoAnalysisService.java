@@ -129,6 +129,8 @@ public class GeminiYoutubeVideoAnalysisService {
                     .retrieve()
                     .body(String.class);
 
+            log.debug("Gemini full raw response: {}", rawResponse);
+
             GeminiGenerateContentResponse envelope =
                     objectMapper.readValue(rawResponse, GeminiGenerateContentResponse.class);
             String json = GeminiGenerateContentResponseParser.extractText(envelope);
@@ -139,6 +141,10 @@ public class GeminiYoutubeVideoAnalysisService {
                     ? new PlutchikScores(0, 0, 0, 0, 0, 0, 0, 0)
                     : response.scores().clamp();
 
+            String contentSummary = (response.analysis() != null)
+                    ? response.analysis().summary()
+                    : null;
+
             return new YoutubeVideoEmotionAnalysisResult(
                     candidateId,
                     model,
@@ -147,7 +153,8 @@ public class GeminiYoutubeVideoAnalysisService {
                     response.dominantEmotion(),
                     EmotionScoreNormalizer.clamp01(response.confidence()),
                     response.evidence() == null ? List.of() : List.copyOf(response.evidence()),
-                    response.warnings() == null ? List.of() : List.copyOf(response.warnings()));
+                    response.warnings() == null ? List.of() : List.copyOf(response.warnings()),
+                    contentSummary);
         } catch (EmotionAnalysisException ex) {
             throw ex;
         } catch (RestClientResponseException ex) {

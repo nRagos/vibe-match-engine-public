@@ -71,6 +71,14 @@ export function analyseWithStream(candidateId, callbacks) {
         callbacks.onImentivSkipped?.(JSON.parse(e.data));
     });
 
+    eventSource.addEventListener("text-complete", (e) => {
+        callbacks.onTextComplete?.(JSON.parse(e.data));
+    });
+
+    eventSource.addEventListener("text-skipped", (e) => {
+        callbacks.onTextSkipped?.(JSON.parse(e.data));
+    });
+
     eventSource.addEventListener("aggregation-complete", (e) => {
         callbacks.onAggregationComplete?.(JSON.parse(e.data));
     });
