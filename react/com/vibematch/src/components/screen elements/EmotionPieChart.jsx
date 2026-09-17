@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { EMOTION_COLOURS, EMOTION_KEYS } from "./emotionHeatmapConfig";
+import RainbowWord from "./RainbowWord";
 
 // chart geometry - one set of numbers, everything else derives from these
 const SIZE = 320;
@@ -52,7 +53,7 @@ export default function EmotionPieChart({ emotions }) {
     if (slices.length === 0) {
         return (
             <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)" }}>
-                No vibe set for this campaign yet.
+                No <RainbowWord word="vibe" /> set for this campaign yet.
             </p>
         );
     }
@@ -95,7 +96,7 @@ export default function EmotionPieChart({ emotions }) {
                                     x={labelX}
                                     y={labelY}
                                     textAnchor="middle"
-                                    style={{ fontFamily: "var(--custom-badge)", fontSize: "9px", fill: "#0b1c30", pointerEvents: "none" }}
+                                    style={{ fontFamily: "var(--custom-badge)", fontSize: "9px", fill: "var(--ink-on-accent)", pointerEvents: "none" }}
                                 >
                                     <tspan x={labelX}>{slice.key.toUpperCase()}</tspan>
                                 </text>
@@ -111,7 +112,7 @@ export default function EmotionPieChart({ emotions }) {
             <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: hoveredSlice ? "var(--text-h)" : "var(--text)", textAlign: "center", marginTop: "0.75rem" }}>
                 {hoveredSlice
                     ? hoveredSlice.key.toUpperCase()
-                    : "slice size = share of the campaign's total vibe mix"}
+                    : <>slice size = share of the campaign's total <RainbowWord word="vibe" /> mix</>}
             </p>
         </div>
     );

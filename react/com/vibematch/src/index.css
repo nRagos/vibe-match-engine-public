@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=IBM+Plex+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap');
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -43,10 +43,28 @@
   --input-bg: #f8f9ff;
   --container-bg: #ffffff;
 
+  /* frosted nav fill - its own token cause rgba(white) looks like a dirty
+     smudge the second the page behind it isn't white anymore */
+  --topnav-bg: rgba(248, 249, 255, 0.85);
+
+  /* dark text for sitting on top of a FIXED bright colour (emotion pills, platform
+     pills, home cards) that doesn't change with the theme - so this doesn't either */
+  --ink-on-accent: #0b1c30;
+
+  /* the two ends of the heatmap's colour ramp - paper is the "nothing happened"
+     end, ink is "maximum happened". themed so a dark bg doesn't blend everything
+     toward invisible white */
+  --heatmap-paper: #ffffff;
+  --heatmap-ink: #0b1c30;
+
 /* custom fonts that I got for the stuff (TEST */
 --custom-heading: "Bricolage Grotesque", sans-serif;
 --custom-body: "DM Sans", sans-serif;
 --custom-badge: "IBM Plex Mono", monospace;
+/* the mono badge font was reading as a mess of walls-o'-text in the "how does this
+   work" popups, so long-form explainer copy gets this instead - badges/pills/labels
+   keep the mono look, this is JUST for paragraphs explaining how something works */
+--custom-explainer: "Inter", sans-serif;
 
   font: 18px/145% var(--sans);
   letter-spacing: 0.18px;
@@ -62,6 +80,108 @@
     font-size: 16px;
   }
 }
+
+/* ===== themes - same tokens, different values. picked in Settings, applied via
+   data-theme on <html> (see src/utils/theme.js). fonts and radii stay put, this
+   is colours only ===== */
+
+:root[data-theme="dark"] {
+  --bg: #0d1117;
+  --container-bg: #161b22;
+  --input-bg: #0d1117;
+  --surface-container-low: #1c2128;
+  --surface-container: #21262d;
+  --surface-container-high: #2d333b;
+  --surface-container-highest: #373e47;
+  --border: #30363d;
+  --text: #9198a1;
+  --text-h: #e6edf3;
+  --primary: #e6edf3;
+  --on-primary: #0d1117;
+  --secondary: #58a6ff;
+  --secondary-container: #1f6feb;
+  --error: #f85149;
+  --error-container: #2d1618;
+  --success: #3fb950;
+  --success-container: #12261a;
+  --warning-container: #2b2113;
+  --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.4);
+  --shadow-float: 0 10px 15px rgba(0, 0, 0, 0.5);
+  --topnav-bg: rgba(13, 17, 23, 0.85);
+  --heatmap-paper: #161b22;
+  --heatmap-ink: #e6edf3;
+  color-scheme: dark;
+}
+
+/* cyber - 2077. near-black with neon yellow doing the "black button" job classic
+   gives --primary, cyan picking up the accent work */
+:root[data-theme="cyber"] {
+  --bg: #0a0e14;
+  --container-bg: #10151f;
+  --input-bg: #0a0e14;
+  --surface-container-low: #141b26;
+  --surface-container: #1a2230;
+  --surface-container-high: #222c3d;
+  --surface-container-highest: #2b374b;
+  --border: #2a3f52;
+  --text: #8ba3b8;
+  --text-h: #eaf6ff;
+  --primary: #fcee0a;
+  --on-primary: #0a0e14;
+  --secondary: #00e5ff;
+  --secondary-container: #00b8d4;
+  --error: #ff2e63;
+  --error-container: #2b0f1a;
+  --success: #00ffa3;
+  --success-container: #062b20;
+  --warning-container: #2b2609;
+  --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.5);
+  --shadow-float: 0 10px 20px rgba(0, 229, 255, 0.12);
+  --topnav-bg: rgba(10, 14, 20, 0.85);
+  --heatmap-paper: #10151f;
+  --heatmap-ink: #eaf6ff;
+  color-scheme: dark;
+}
+
+/* vibey - making VibeMatch even vibey-er. stays LIGHT on purpose so it doesn't
+   just read as "the dark theme but purple" - violet + pink, leaning all the way
+   into the rainbow brand instead of dimming it */
+:root[data-theme="vibey"] {
+  --bg: #fdf4ff;
+  --container-bg: #ffffff;
+  --input-bg: #fdf4ff;
+  --surface-container-low: #faf0ff;
+  --surface-container: #f3e4ff;
+  --surface-container-high: #ebd6ff;
+  --surface-container-highest: #e0c4ff;
+  --border: #d8b4fe;
+  --text: #5b4666;
+  --text-h: #2e1065;
+  --primary: #7c3aed;
+  --on-primary: #ffffff;
+  --secondary: #db2777;
+  --secondary-container: #f9a8d4;
+  --error: #e11d48;
+  --error-container: #fff1f2;
+  --success: #059669;
+  --success-container: #ecfdf5;
+  --warning-container: #fffaeb;
+  --shadow-card: 0 4px 6px rgba(88, 28, 135, 0.08);
+  --shadow-float: 0 10px 15px rgba(88, 28, 135, 0.15);
+  --topnav-bg: rgba(253, 244, 255, 0.85);
+  --heatmap-paper: #ffffff;
+  --heatmap-ink: #2e1065;
+  color-scheme: light;
+}
+
+/* native date pickers/scrollbars/autofill follow color-scheme on <html>, but
+   .form-input pins its own color-scheme below - flip it back to dark for the
+   two dark themes or every input goes back to looking like classic */
+:root[data-theme="dark"] .form-input,
+:root[data-theme="cyber"] .form-input {
+  color-scheme: dark;
+}
+
 /* I am creating a custom exit button style here wish me luck (TEST) */
 /* I ended up having claude finish this but i got close fr */
 /* update: no longer a chunky circle, now a polite little square like the mockups */
@@ -184,7 +304,7 @@ a {
     display: flex;
     align-items: center;
     gap: 1.5rem;
-    background-color: rgba(248, 249, 255, 0.85);
+    background-color: var(--topnav-bg);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--border);
     z-index: 40;
@@ -364,7 +484,7 @@ a {
     color: var(--text-h);
     font-weight: 700;
     border-right: 4px solid var(--primary);
-    background-color: rgba(19, 27, 46, 0.06);
+    background-color: var(--surface-container-high);
 }
 
 .sidebar-footer {
@@ -384,7 +504,7 @@ a {
     justify-content: flex-end;
     gap: 4px;
     padding: 0 24px;
-    background-color: rgba(248, 249, 255, 0.8);
+    background-color: var(--topnav-bg);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--border);
     z-index: 30;
@@ -1409,11 +1529,28 @@ a {
     pointer-events: none;
 }
 
+/* the → between the panels in the "how does this work?" diagrams. once the panels
+   stack on a narrow screen it's pointing at nothing, so it gets out of the way */
+.diagram-arrow {
+    align-self: center;
+    flex: 0 0 auto;
+    font-family: var(--custom-badge);
+    font-size: 13px;
+    color: var(--text);
+    opacity: 0.35;
+}
+
+@media (max-width: 660px) {
+    .diagram-arrow { display: none; }
+}
+
 .capability-chip {
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    background-color: rgba(255, 255, 255, 0.2);
+    /* same colour as the card itself now - no chip-shaped patch at all, the icon
+       just sits directly on the card */
+    background-color: var(--card-accent);
     color: var(--card-ink);
     display: flex;
     align-items: center;

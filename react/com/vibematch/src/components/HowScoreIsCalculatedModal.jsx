@@ -1,10 +1,12 @@
 import Modal from "./screen elements/Modal";
+import RainbowWord from "./screen elements/RainbowWord";
 
 // t warm (brand-crafted), c cool (AI-measured). these two belong to the t/c comparison and nothing else
 const T_COLOUR = "#c2410c";
 const C_COLOUR = "#0f766e";
 
-// the one accent for "vibe" and "authenticity gap" - everything else earns attention via font-weight
+// the one accent left for "authenticity gap" - "vibe" itself went multicolour, so it
+// gets RainbowWord instead of this now
 const VIBE_ACCENT = "#be185d";
 
 // illustrative only, NOT real weights - just shows "same 8 axes, different values"
@@ -17,7 +19,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={onClose}
-      title="How the vibe match score is calculated"
+      title={<>How the <RainbowWord word="vibe" /> match score is calculated</>}
       subtitle="A quick tour of the pipeline behind every score."
     >
       {/* body */}
@@ -59,7 +61,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
             </div>
             <p
               style={{
-                fontFamily: "var(--custom-badge)",
+                fontFamily: "var(--custom-explainer)",
                 fontSize: "14px",
                 color: "var(--text)",
                 lineHeight: 1.6,
@@ -75,7 +77,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                 relevance
               </span>
               , not{" "}
-              <span style={{ color: VIBE_ACCENT, fontWeight: 500 }}>vibe</span>.
+              <span style={{ fontWeight: 500 }}><RainbowWord word="vibe" /></span>.
             </p>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <span
@@ -231,7 +233,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                 </div>
                 <p
                   style={{
-                    fontFamily: "var(--custom-badge)",
+                    fontFamily: "var(--custom-explainer)",
                     fontSize: "12.5px",
                     color: "var(--text)",
                     lineHeight: 1.55,
@@ -315,7 +317,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                 </p>
                 <p
                   style={{
-                    fontFamily: "var(--custom-badge)",
+                    fontFamily: "var(--custom-explainer)",
                     fontSize: "12.5px",
                     color: "var(--text)",
                     lineHeight: 1.55,
@@ -361,7 +363,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                       color: "var(--text-h)",
                     }}
                   >
-                    Creator's measured vibe (
+                    Creator's measured <RainbowWord word="vibe" /> (
                     <span style={{ color: C_COLOUR }}>c</span>)
                   </span>
                 </div>
@@ -388,7 +390,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                 </div>
                 <p
                   style={{
-                    fontFamily: "var(--custom-badge)",
+                    fontFamily: "var(--custom-explainer)",
                     fontSize: "12.5px",
                     color: "var(--text)",
                     lineHeight: 1.55,
@@ -417,7 +419,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
           >
             <p
               style={{
-                fontFamily: "var(--custom-badge)",
+                fontFamily: "var(--custom-explainer)",
                 fontSize: "14px",
                 color: "var(--text-h)",
                 margin: 0,
@@ -440,7 +442,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
           >
             <p
               style={{
-                fontFamily: "var(--custom-badge)",
+                fontFamily: "var(--custom-explainer)",
                 fontSize: "14px",
                 color: "var(--text-h)",
                 textAlign: "center",
@@ -448,7 +450,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                 lineHeight: 1.6,
               }}
             >
-              This is how vibe matching closes the{" "}
+              This is how <RainbowWord word="vibe" /> matching closes the{" "}
               <span
                 style={{
                   color: VIBE_ACCENT,
