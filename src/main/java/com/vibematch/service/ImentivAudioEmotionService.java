@@ -86,7 +86,7 @@ public class ImentivAudioEmotionService {
             this.apiKey = apiKey.trim();
             this.enabled = true;
         } else {
-            log.warn("imentiv.api-key is not configured through IMENTIV_API_KEY - "
+            log.warn("imentiv.api-key is not configured - "
                     + "audio emotion analysis via Imentiv is disabled.");
             this.apiKey = null;
             this.enabled = false;
