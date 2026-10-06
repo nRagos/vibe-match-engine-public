@@ -1,5 +1,7 @@
 package com.vibematch.dto.gemini;
 
+import org.springframework.lang.Nullable;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +20,7 @@ import java.util.UUID;
  * @param confidence confidence value clamped to the range 0.0 to 1.0
  * @param evidence short observations supporting the scores
  * @param warnings non-fatal provider, availability, or quality warnings
+ * @param contentSummary Gemini's textual summary of the video content, or {@code null}
  * @author Gabriel Chetty
  * @version 2.0
  * @since 2026-08-09
@@ -30,6 +33,7 @@ public record YoutubeVideoEmotionAnalysisResult(
         String dominantEmotion,
         double confidence,
         List<String> evidence,
-        List<String> warnings
+        List<String> warnings,
+        @Nullable String contentSummary
 ) {
 }

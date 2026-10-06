@@ -8,10 +8,21 @@ sampleData/
 .claude/
 fastapi-service/venv/
 fastapi-service/temp_output/
+fastapi-service/transcripts/
 fastapi-service/__pycache__/
 fastapi-service/app/__pycache__/
 fastapi-service/app/services/__pycache__/
 fastapi-service/app/routers/__pycache__/
+
+# FastAPI service temp/generated output
+fastapi-service/transcripts/
+fastapi-service/*.log
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+.venv/
 __pycache__/
 *.pyc
 

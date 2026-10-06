@@ -1,11 +1,13 @@
 package com.vibematch.service.youtube;
 
+import com.vibematch.dto.ContentEmotionOutput;
 import com.vibematch.dto.gemini.PlutchikScores;
 import com.vibematch.dto.gemini.YoutubeVideoEmotionAnalysisResult;
 import com.vibematch.dto.youtube.YoutubeAnalysisResponse;
 import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.service.GeminiYoutubeVideoAnalysisService;
 import org.junit.jupiter.api.Test;
+import org.springframework.lang.Nullable;
 import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -75,7 +77,7 @@ class YoutubeCandidateAnalysisServiceTest {
         private Throwable markedFailure;
 
         RecordingPersistence(YoutubeAnalysisClaim claim, YoutubeAnalysisResponse stored) {
-            super(null, null, null, java.time.Clock.systemUTC());
+            super(null, null, null, null, java.time.Clock.systemUTC());
             this.claim = claim;
             this.stored = stored;
         }
@@ -98,7 +100,9 @@ class YoutubeCandidateAnalysisServiceTest {
         @Override
         public YoutubeAnalysisResponse complete(
                 UUID candidateId,
-                YoutubeVideoEmotionAnalysisResult analysisResult) {
+                YoutubeVideoEmotionAnalysisResult analysisResult,
+                @Nullable ContentEmotionOutput audioOutput,
+                @Nullable ContentEmotionOutput textOutput) {
             return stored;
         }
 
@@ -130,7 +134,8 @@ class YoutubeCandidateAnalysisServiceTest {
                     "joy",
                     1,
                     List.of(),
-                    List.of());
+                    List.of(),
+                    null);
         }
     }
 }

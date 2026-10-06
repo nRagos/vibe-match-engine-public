@@ -67,15 +67,18 @@ Then open `.env` and fill in any API keys your feature needs. The database defau
 DB_URL=jdbc:postgresql://localhost:5432/vibematch
 DB_USER=postgres
 DB_PASS=postgres
+# Hume AI (legacy -- only needed for the file-upload emotion pipeline)
 HUME_API_KEY=your_hume_api_key_here
 GEMINI_API_KEY=your_gemini_api_key_here
 YOUTUBE_API_KEY=your_youtube_data_api_key_here
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
+# Imentiv AI (optional -- audio and text analysis disabled when blank)
+IMENTIV_API_KEY=your_imentiv_api_key_here
 ```
 
 Keep API keys in `.env`; never hardcode or commit them. Gemini-backed analysis
-requires `GEMINI_API_KEY`, while YouTube discovery additionally requires
-`YOUTUBE_API_KEY`.
+requires `GEMINI_API_KEY`, YouTube discovery requires `YOUTUBE_API_KEY`, and
+Imentiv audio and text analysis requires `IMENTIV_API_KEY` (optional).
 
 ## YouTube Shorts URL Analysis
 
@@ -83,12 +86,21 @@ Creator videos are discovered through YouTube Data API v3 and analysed by Gemini
 from their public YouTube watch URLs. The application does not download, proxy, or
 store YouTube video files.
 
-Configure both Google API keys in `.env`:
+Each candidate Short is analysed by up to three concurrent signals. Gemini
+provides the visual analysis from the public watch URL. When `IMENTIV_API_KEY`
+is configured, Imentiv runs audio prosody analysis concurrently with Gemini
+and text emotion analysis on Gemini's content summary once Gemini completes.
+Both Imentiv signals degrade gracefully: if the key is blank or analysis
+fails, the pipeline continues with whichever signals succeeded.
+
+Configure the API keys in `.env`:
 
 ```env
 YOUTUBE_API_KEY=your_youtube_data_api_key
 GEMINI_API_KEY=your_gemini_api_key
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
+# Optional -- audio and text analysis disabled when blank
+IMENTIV_API_KEY=your_imentiv_api_key_here
 ```
 
 Open `http://localhost:5173/analysecreator` to choose an existing creator or
@@ -145,6 +157,20 @@ parallel.
 
 The analysis endpoint is idempotent: an already analysed candidate returns its
 stored result and does not update the creator profile twice.
+
+### Real-time streaming analysis
+
+The same analysis is available as a server-sent event stream for real-time
+progress in the frontend:
+
+```bash
+curl -N "http://localhost:8080/api/v1/youtube/short-candidates/{candidateId}/analyse-stream"
+```
+
+Events arrive in this order: `analysis-started`, `gemini-complete`, then
+`imentiv-complete` or `imentiv-skipped` and `text-complete` or `text-skipped`
+(in whichever order they finish), and finally `aggregation-complete`. If a
+fatal error occurs, `analysis-failed` replaces the remaining events.
 
 The creator picker uses:
 

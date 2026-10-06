@@ -34,8 +34,13 @@ public record ContentEmotionOutput(
         // Content emotions are independent intensities, not shares of a fixed
         // composition. Preserve each axis so strong co-occurring emotions do not
         // suppress one another before the creator profile is built.
+        //
+        // A missing axis is preserved as missing, not defaulted to 0.0: some signal
+        // types (e.g. audio prosody) cannot measure every dimension, and a real
+        // measurement of "no signal" is not the same thing as "this signal has no
+        // opinion on this dimension." Aggregation treats the two differently.
         emotionScores = Collections.unmodifiableMap(
-                EmotionScoreNormalizer.clampIntensities(emotionScores));
+                EmotionScoreNormalizer.clampPresentIntensities(emotionScores));
     }
 
     public static ContentEmotionOutput fromVector(

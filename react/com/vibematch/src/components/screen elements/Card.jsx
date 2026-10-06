@@ -7,7 +7,7 @@ import VibeRadar from "./VibeRadar";
 export function GeneralCard({ title, content, icon: Icon, accent, ink }) {
     // only set these when there's an accent, otherwise var() fallbacks handle it
     const accentVars = accent
-        ? { "--card-accent": accent, "--card-ink": ink ?? "#ffffff" }
+        ? { "--card-accent": accent, "--card-ink": ink ?? "var(--ink-on-accent)" }
         : undefined;
 
     return (
@@ -85,7 +85,7 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, on
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                     {/* each vibe pill wears its own emotion colour now */}
                     {topVibes.map(v => (
-                        <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "#0b1c30" }}>
+                        <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "var(--ink-on-accent)" }}>
                             {v.toUpperCase()}
                         </span>
                     ))}
@@ -102,8 +102,9 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, on
 }
 
 // campaignEmotions + threshold are optional - the card works without a campaign in hand.
-// showScore defaults true so every existing caller (the shortlist) renders byte-identically
-export function CreatorCard({ creator, onClick, campaignEmotions, threshold, showScore = true }) {
+// showScore defaults true so every existing caller (the shortlist) renders byte-identically.
+// onDelete/deleting are optional too - only View Creators passes them
+export function CreatorCard({ creator, onClick, campaignEmotions, threshold, showScore = true, onDelete, deleting = false }) {
     // top 2 emotions by score
     const topVibes = Object.entries(creator.emotionalProfile ?? {})
         .filter(([, v]) => v > 0)
@@ -117,6 +118,23 @@ export function CreatorCard({ creator, onClick, campaignEmotions, threshold, sho
 
     return (
         <div className="campaign-card" onClick={onClick}>
+
+            {/* onDelete is optional - the shortlist and campaign-flow usages of this card
+                render exactly as before without it */}
+            {onDelete && (
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                        className="icon-btn"
+                        type="button"
+                        aria-label="Delete creator"
+                        disabled={deleting}
+                        // card itself navigates on click - don't let this bubble into that
+                        onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                    >
+                        <Trash2 size={16} />
+                    </button>
+                </div>
+            )}
 
             {/* the match score, with the threshold under it so you see WHY they qualified.
                 no campaign in this context = no score to show */}
@@ -139,7 +157,7 @@ export function CreatorCard({ creator, onClick, campaignEmotions, threshold, sho
                 go at them */}
             {!creator.hasEmotionalProfile && (
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <span className="pill" style={{ backgroundColor: "var(--warning-container)", color: "#0b1c30" }}>
+                    <span className="pill" style={{ backgroundColor: "var(--warning-container)", color: "var(--text-h)" }}>
                         NOT YET ANALYSED
                     </span>
                 </div>

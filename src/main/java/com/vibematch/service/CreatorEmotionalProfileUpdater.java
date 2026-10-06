@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
@@ -140,16 +141,25 @@ public class CreatorEmotionalProfileUpdater {
             previousContentCount++;
         }
 
+        // the vector above is deliberately built one item at a time so each arriving item gets
+        // its recency weighting - but the arc needs a segment per analysed item, not just the
+        // last one, so it's built in a single pass over the whole chronological set instead
+        List<EmotionalArcSegment> rebuiltSegments = builder
+                .buildCreatorEmotionalProfile(chronologicalContentOutputs)
+                .getShift()
+                .getSegments();
+
         EmotionalProfile profile = creator.getEmotionalProfile();
         Instant now = Instant.now();
         if (profile == null) {
             profile = latestContentProfile;
             profile.setEmotions(rebuiltVector);
+            replaceArcSegments(profile, rebuiltSegments);
             creator.setEmotionalProfile(profile);
         } else {
             profile.setEmotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION);
             copyEmotionWeights(profile, rebuiltVector);
-            profile.setShift(latestContentProfile.getShift());
+            replaceArcSegments(profile, rebuiltSegments);
             profile.setUpdatedAt(now);
             if (profile.getCreatedAt() == null) {
                 profile.setCreatedAt(now);
@@ -159,6 +169,38 @@ public class CreatorEmotionalProfileUpdater {
         creator.setAnalysedContentCount(chronologicalContentOutputs.size());
         creator.setUpdatedAt(now);
         return profile;
+    }
+
+    /**
+     * Replaces a profile's arc segments in place with a freshly rebuilt set.
+     * <p>
+     * Reuses the existing arc's row identity when one already exists instead of swapping in a
+     * new {@link EmotionalArc}, so {@code emotional_profiles.emotional_arc_id} never churns.
+     * {@code EmotionalArcSegment.arc} is mapped {@code orphanRemoval = true} on the arc side, so
+     * clearing and re-adding correctly deletes the segments this rebuild is replacing instead of
+     * accumulating duplicates alongside them.
+     * </p>
+     *
+     * @param profile     the profile whose arc is being rebuilt, mutated in place
+     * @param newSegments the freshly built segments, still pointing at a throwaway arc instance
+     *                    from {@link CreatorEmotionalProfileBuilder#buildCreatorEmotionalProfile}
+     *                    that is discarded and never persisted
+     */
+    private void replaceArcSegments(EmotionalProfile profile, List<EmotionalArcSegment> newSegments) {
+        if (profile.getShift() == null) {
+            profile.setShift(EmotionalArc.builder().segments(new ArrayList<>()).build());
+        }
+        EmotionalArc arc = profile.getShift();
+
+        arc.getSegments().clear();
+        newSegments.forEach(segment -> segment.setArc(arc));
+        arc.getSegments().addAll(newSegments);
+
+        arc.setArcShape(builder.classifyArcShape(newSegments));
+        arc.setPeakEmotion(builder.calculatePeakEmotion(newSegments));
+        arc.setPeakIntensity(builder.calculatePeakIntensity(newSegments));
+        arc.setAverageIntensity(builder.calculateAverageIntensity(newSegments));
+        arc.setVolatilityScore(builder.calculateVolatilityScore(newSegments));
     }
 
     /**

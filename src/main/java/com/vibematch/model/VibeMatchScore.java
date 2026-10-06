@@ -18,7 +18,6 @@ import java.util.UUID;
  * </p>
  *
  * @author Kendall Sables
- * @author Karabo Motsileng
  * @version 1.0
  * @since 2026-05-18
  */

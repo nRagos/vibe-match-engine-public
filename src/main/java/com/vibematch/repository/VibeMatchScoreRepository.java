@@ -19,7 +19,7 @@ import java.util.UUID;
  * views ordered by strongest overall match.
  * </p>
  *
- * @author Karabo Motsileng
+ * @author Kendall Sables
  * @version 1.0
  * @since 2026-05-18
  */
@@ -82,6 +82,18 @@ public interface VibeMatchScoreRepository extends JpaRepository<VibeMatchScore, 
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM VibeMatchScore s WHERE s.campaign.id = :campaignId")
     void deleteByCampaignId(@Param("campaignId") UUID campaignId);
+
+    /**
+     * Removes every score belonging to a creator before that creator is deleted.
+     * <p>
+     * {@code vibe_match_scores} has a NOT NULL FK to {@code creators} with no cascade,
+     * and {@code Creator} has no mapped collection of its scores, so Hibernate won't
+     * clean these up on its own — same situation as {@link #deleteByCampaignId}.
+     * </p>
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM VibeMatchScore s WHERE s.creator.id = :creatorId")
+    void deleteByCreatorId(@Param("creatorId") UUID creatorId);
 
     /**
      * Returns only scores that beat the campaign threshold, strongest match first.

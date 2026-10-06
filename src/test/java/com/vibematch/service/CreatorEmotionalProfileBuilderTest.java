@@ -61,7 +61,11 @@ class CreatorEmotionalProfileBuilderTest {
 
         EmotionVector vector = builder.aggregateEmotionOutputs(outputs);
 
-        assertEquals(vector.getWeight(ProfileEmotions.JOY), vector.getWeight(ProfileEmotions.TRUST), 0.0001);
+        // CAPTION_TEXT (0.20) and AUDIO_ANALYSIS (0.40) no longer carry equal base
+        // weight, so each signal's share of the combined vector is proportional to its
+        // own weight rather than equal: 0.20/0.60 and 0.40/0.60 respectively.
+        assertEquals(0.20 / 0.60, vector.getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(0.40 / 0.60, vector.getWeight(ProfileEmotions.TRUST), 0.0001);
         assertEquals(1.0, totalWeight(vector), 0.0001);
     }
 
@@ -107,10 +111,12 @@ class CreatorEmotionalProfileBuilderTest {
         assertNotNull(profile.getEmotions());
         assertNotNull(profile.getShift());
         assertEquals(1, profile.getShift().getSegments().size());
-        assertEquals(0.7, profile.getEmotions().getWeight(ProfileEmotions.JOY), 0.0001);
-        assertEquals(0.8, profile.getEmotions().getWeight(ProfileEmotions.TRUST), 0.0001);
-        assertEquals(0.25, profile.getEmotions().getWeight(ProfileEmotions.ANTICIPATION), 0.0001);
-        assertEquals(1.75, totalWeight(profile.getEmotions()), 0.0001);
+        // TRANSCRIPT_TEXT (0.20) and VISUAL_ANALYSIS (0.60) combine as a weighted
+        // average per axis, e.g. JOY = (0.8*0.20 + 0.6*0.60) / (0.20+0.60) = 0.65.
+        assertEquals(0.65, profile.getEmotions().getWeight(ProfileEmotions.JOY), 0.0001);
+        assertEquals(0.85, profile.getEmotions().getWeight(ProfileEmotions.TRUST), 0.0001);
+        assertEquals(0.375, profile.getEmotions().getWeight(ProfileEmotions.ANTICIPATION), 0.0001);
+        assertEquals(1.875, totalWeight(profile.getEmotions()), 0.0001);
         assertEquals(NOW, profile.getCreatedAt());
         assertEquals(NOW, profile.getUpdatedAt());
     }

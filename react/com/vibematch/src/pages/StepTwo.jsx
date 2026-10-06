@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import Container from "../components/screen elements/Container";
 import Slider from "../components/screen elements/Slider";
 import PlutchikWheel from "../components/screen elements/PlutchikWheel";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 import { suggestVibeWeights } from "../controllers/campaignController";
 import { validateStepTwo } from "../utils/validators";
@@ -147,12 +148,15 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     return (
         <div className="emotion-colours">
             {/* <p className="form-label">STEP 2 OF 2 — VIBE</p> */}
-            <h1>Dial in the feeling.</h1>
+            {/* page-heading reserves the top-right corner for NewCampaignPage's exit
+                button - StepOne's h1 already had this, this one was missing it and
+                the × was landing right on top of the text */}
+            <h1 className="page-heading">Dial in the <RainbowWord word="feeling" />.</h1>
 
             <Container>
                 {/* TODO: word this so it's clear you can describe the vibe AND adjust it after */}
                 <div style={{ marginBottom: "1.5rem" }}>
-                    <p className="form-label">DESCRIBE THE VIBE — WE'LL PLACE THE SLIDERS FOR YOU</p>
+                    <p className="form-label">DESCRIBE THE <RainbowWord word="VIBE" /> — WE'LL PLACE THE SLIDERS FOR YOU</p>
                     <textarea
                         className="form-input"
                         value={brief}
@@ -196,7 +200,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
 
                 {/* live tally - reads straight off formData, so it moves as the wheel does */}
                 <div className="vibe-tally">
-                    <p className="form-label">THIS CAMPAIGN'S VIBE</p>
+                    <p className="form-label">THIS CAMPAIGN'S <RainbowWord word="VIBE" /></p>
                     {dialledUp.length === 0 ? (
                         <p className="vibe-tally-empty">nothing set yet — click a spoke to start</p>
                     ) : (

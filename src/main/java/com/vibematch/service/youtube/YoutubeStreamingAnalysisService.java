@@ -1,0 +1,282 @@
+package com.vibematch.service.youtube;
+
+import com.vibematch.dto.ContentEmotionOutput;
+import com.vibematch.dto.gemini.PlutchikScores;
+import com.vibematch.dto.gemini.YoutubeVideoEmotionAnalysisResult;
+import com.vibematch.dto.youtube.YoutubeAnalysisResponse;
+import com.vibematch.model.enums.ContentSignalType;
+import com.vibematch.model.enums.ProfileEmotions;
+import com.vibematch.service.GeminiYoutubeVideoAnalysisService;
+import com.vibematch.service.ImentivAudioEmotionService;
+import com.vibematch.service.ImentivTextEmotionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.lang.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+/**
+ * Runs the same concurrent Gemini/Imentiv analysis as {@link YoutubeCandidateAnalysisService},
+ * but streams progress to the caller as server-sent events instead of returning a single
+ * response once everything has finished.
+ * <p>
+ * Events emitted, in order: {@code gemini-complete} and either {@code imentiv-complete} or
+ * {@code imentiv-skipped} (order between these two depends on which provider finishes first),
+ * then {@code aggregation-complete}, or {@code analysis-failed} in place of the remaining
+ * events if a fatal error occurs. The initial {@code analysis-started} event is sent by the
+ * controller before this service is invoked, since it does not depend on any provider call
+ * completing.
+ * </p>
+ *
+ * @author Karabo Motsileng
+ * @version 1.0
+ * @since 2026-08-11
+ */
+@Service
+public class YoutubeStreamingAnalysisService {
+
+    private static final Logger log = LoggerFactory.getLogger(YoutubeStreamingAnalysisService.class);
+
+    private final YoutubeAnalysisPersistenceService persistenceService;
+    private final GeminiYoutubeVideoAnalysisService geminiAnalysisService;
+    private final YoutubeCreatorAnalysisLockRegistry lockRegistry;
+    private final ImentivAudioEmotionService imentivAudioService;
+    private final ImentivTextEmotionService imentivTextService;
+
+    /**
+     * Creates the streaming analysis coordinator.
+     *
+     * @param persistenceService candidate state and profile persistence boundary
+     * @param geminiAnalysisService provider client for public YouTube URL visual analysis
+     * @param lockRegistry shared per-creator lock registry, same one used by the synchronous endpoint
+     * @param imentivAudioService optional Imentiv audio analysis service, or {@code null} when disabled
+     * @param imentivTextService optional Imentiv text analysis service, or {@code null} when disabled
+     */
+    public YoutubeStreamingAnalysisService(
+            YoutubeAnalysisPersistenceService persistenceService,
+            GeminiYoutubeVideoAnalysisService geminiAnalysisService,
+            YoutubeCreatorAnalysisLockRegistry lockRegistry,
+            @Nullable ImentivAudioEmotionService imentivAudioService,
+            @Nullable ImentivTextEmotionService imentivTextService) {
+        this.persistenceService = persistenceService;
+        this.geminiAnalysisService = geminiAnalysisService;
+        this.lockRegistry = lockRegistry;
+        this.imentivAudioService = imentivAudioService;
+        this.imentivTextService = imentivTextService;
+    }
+
+    /**
+     * Analyses one candidate, sending progress events to {@code emitter} as each stage
+     * completes, and persists the result exactly as {@link YoutubeCandidateAnalysisService}
+     * would.
+     * <p>
+     * Runs under the same per-creator lock as the synchronous endpoint, so a streaming and a
+     * synchronous request for the same creator still cannot interleave their profile updates.
+     * </p>
+     *
+     * @param candidateId candidate to analyse
+     * @param emitter open SSE connection to stream progress events to
+     * @throws com.vibematch.service.youtube.YoutubeCandidateNotFoundException if the candidate does not exist
+     * @throws com.vibematch.service.youtube.YoutubeConflictException if its state cannot be claimed for analysis
+     */
+    public void analyseWithProgress(UUID candidateId, SseEmitter emitter) {
+        UUID creatorId = persistenceService.getCreatorId(candidateId);
+        lockRegistry.withCreatorLock(creatorId, () -> {
+            runAnalysis(candidateId, emitter);
+            return null;
+        });
+    }
+
+    private void runAnalysis(UUID candidateId, SseEmitter emitter) {
+        YoutubeAnalysisClaim claim = persistenceService.claim(candidateId);
+        if (claim.alreadyAnalysed()) {
+            YoutubeAnalysisResponse stored = persistenceService.getCompletedResult(candidateId);
+            sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
+                    "emotionVector", stored.creatorEmotionalProfile(),
+                    "signalWeights", signalWeights(false, false)));
+            return;
+        }
+
+        long startedAt = System.currentTimeMillis();
+
+        CompletableFuture<YoutubeVideoEmotionAnalysisResult> geminiFuture =
+                CompletableFuture.supplyAsync(() ->
+                                geminiAnalysisService.analyse(candidateId, claim.watchUrl()))
+                        .thenApply(result -> {
+                            sendEvent(emitter, candidateId, "gemini-complete", Map.of(
+                                    "scores", plutchikScoresToMap(result.aggregateScores()),
+                                    "elapsedMs", System.currentTimeMillis() - startedAt));
+                            return result;
+                        });
+
+        CompletableFuture<ContentEmotionOutput> imentivFuture;
+        if (isImentivEnabled()) {
+            imentivFuture = CompletableFuture.supplyAsync(() ->
+                            imentivAudioService.analyseAudio(candidateId, claim.watchUrl(), claim.publishedAt()))
+                    .thenApply(output -> {
+                        sendEvent(emitter, candidateId, "imentiv-complete", Map.of(
+                                "scores", contentEmotionOutputToMap(output),
+                                "elapsedMs", System.currentTimeMillis() - startedAt));
+                        return output;
+                    })
+                    .exceptionally(ex -> {
+                        Throwable cause = ex instanceof CompletionException ? ex.getCause() : ex;
+                        log.warn("Imentiv audio analysis failed for candidate {} (proceeding with Gemini only): {}",
+                                candidateId, cause.getMessage());
+                        sendEvent(emitter, candidateId, "imentiv-skipped", Map.of(
+                                "reason", cause.getMessage() == null
+                                        ? cause.getClass().getSimpleName()
+                                        : cause.getMessage()));
+                        return null;
+                    });
+        } else {
+            imentivFuture = CompletableFuture.completedFuture(null);
+            sendEvent(emitter, candidateId, "imentiv-skipped", Map.of(
+                    "reason", "Imentiv audio analysis is not enabled."));
+        }
+
+        CompletableFuture<ContentEmotionOutput> textFuture;
+        if (isImentivTextEnabled()) {
+            textFuture = geminiFuture.thenApplyAsync(geminiResult -> {
+                String summary = geminiResult.contentSummary();
+                if (summary == null || summary.isBlank()) {
+                    sendEvent(emitter, candidateId, "text-skipped", Map.of(
+                            "reason", "No content summary from Gemini."));
+                    return null;
+                }
+                ContentEmotionOutput textOutput = imentivTextService.analyseText(
+                        candidateId, summary, claim.publishedAt());
+                sendEvent(emitter, candidateId, "text-complete", Map.of(
+                        "scores", contentEmotionOutputToMap(textOutput),
+                        "elapsedMs", System.currentTimeMillis() - startedAt));
+                return textOutput;
+            }).exceptionally(ex -> {
+                Throwable cause = ex instanceof CompletionException ? ex.getCause() : ex;
+                log.warn("Imentiv text analysis failed for candidate {}: {}",
+                        candidateId, cause.getMessage());
+                sendEvent(emitter, candidateId, "text-skipped", Map.of(
+                        "reason", cause.getMessage() != null
+                                ? cause.getMessage()
+                                : cause.getClass().getSimpleName()));
+                return null;
+            });
+        } else {
+            textFuture = CompletableFuture.completedFuture(null);
+            sendEvent(emitter, candidateId, "text-skipped", Map.of(
+                    "reason", "Imentiv text analysis is not enabled."));
+        }
+
+        YoutubeVideoEmotionAnalysisResult geminiResult;
+        ContentEmotionOutput audioOutput;
+        ContentEmotionOutput textOutput;
+        try {
+            geminiResult = geminiFuture.join();
+            audioOutput = imentivFuture.join();
+            textOutput = textFuture.join();
+        } catch (RuntimeException failure) {
+            RuntimeException cause = unwrapCompletionException(failure);
+            sendEvent(emitter, candidateId, "analysis-failed", Map.of(
+                    "error", cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage()));
+            try {
+                persistenceService.markFailed(candidateId, cause);
+            } catch (RuntimeException persistenceFailure) {
+                cause.addSuppressed(persistenceFailure);
+            }
+            throw cause;
+        }
+
+        YoutubeAnalysisResponse response;
+        try {
+            response = persistenceService.complete(candidateId, geminiResult, audioOutput, textOutput);
+        } catch (RuntimeException failure) {
+            sendEvent(emitter, candidateId, "analysis-failed", Map.of(
+                    "error", failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage()));
+            try {
+                persistenceService.markFailed(candidateId, failure);
+            } catch (RuntimeException persistenceFailure) {
+                failure.addSuppressed(persistenceFailure);
+            }
+            throw failure;
+        }
+
+        sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
+                "emotionVector", response.creatorEmotionalProfile(),
+                "signalWeights", signalWeights(audioOutput != null, textOutput != null)));
+    }
+
+    /** Reports whether an enabled Imentiv audio service is available to call. */
+    private boolean isImentivEnabled() {
+        return imentivAudioService != null && imentivAudioService.isEnabled();
+    }
+
+    /** Reports whether an enabled Imentiv text service is available to call. */
+    private boolean isImentivTextEnabled() {
+        return imentivTextService != null && imentivTextService.isEnabled();
+    }
+
+    /** The {@link ContentSignalType} base weights actually used to build this profile update. */
+    private Map<String, Double> signalWeights(boolean audioIncluded, boolean textIncluded) {
+        Map<String, Double> weights = new LinkedHashMap<>();
+        weights.put("visual", ContentSignalType.VISUAL_ANALYSIS.getBaseWeight());
+        if (audioIncluded) {
+            weights.put("audio", ContentSignalType.AUDIO_ANALYSIS.getBaseWeight());
+        }
+        if (textIncluded) {
+            weights.put("text", ContentSignalType.CAPTION_TEXT.getBaseWeight());
+        }
+        return weights;
+    }
+
+    /** Converts Gemini's raw Plutchik scores into a lower-case-keyed map for the SSE payload. */
+    private Map<String, Double> plutchikScoresToMap(PlutchikScores scores) {
+        Map<String, Double> map = new LinkedHashMap<>();
+        map.put("joy", scores.joy());
+        map.put("trust", scores.trust());
+        map.put("fear", scores.fear());
+        map.put("surprise", scores.surprise());
+        map.put("sadness", scores.sadness());
+        map.put("disgust", scores.disgust());
+        map.put("anger", scores.anger());
+        map.put("anticipation", scores.anticipation());
+        return map;
+    }
+
+    /**
+     * Converts Imentiv's mapped output into a complete, lower-case-keyed map covering all
+     * eight Plutchik axes, with {@code null} for Trust and Anticipation, which
+     * {@link com.vibematch.service.mapper.ImentivAudioEmotionMapper} deliberately omits rather
+     * than measures. Sending explicit {@code null}s keeps the payload shape predictable for
+     * the frontend instead of silently dropping keys.
+     */
+    private Map<String, Double> contentEmotionOutputToMap(ContentEmotionOutput output) {
+        Map<String, Double> map = new LinkedHashMap<>();
+        for (ProfileEmotions emotion : ProfileEmotions.values()) {
+            map.put(emotion.name().toLowerCase(), output.emotionScores().get(emotion));
+        }
+        return map;
+    }
+
+    /** Sends an SSE event, logging (rather than failing the analysis) if the client has gone away. */
+    private void sendEvent(SseEmitter emitter, UUID candidateId, String eventName, Object data) {
+        try {
+            emitter.send(SseEmitter.event().name(eventName).data(data));
+        } catch (IOException ex) {
+            log.warn("Failed to send SSE event '{}' for candidate {}: {}", eventName, candidateId, ex.getMessage());
+        }
+    }
+
+    /** Unwraps a {@link CompletionException} to the original {@link RuntimeException} cause. */
+    private static RuntimeException unwrapCompletionException(RuntimeException failure) {
+        if (failure instanceof CompletionException && failure.getCause() instanceof RuntimeException cause) {
+            return cause;
+        }
+        return failure;
+    }
+}

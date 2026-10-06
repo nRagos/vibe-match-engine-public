@@ -5,6 +5,7 @@ import Container from "../components/screen elements/Container";
 import { CreatorCard } from "../components/screen elements/Card";
 import PillButton from "../components/screen elements/PillButton";
 import EmotionPieChart from "../components/screen elements/EmotionPieChart";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import { exportAsTxt, exportAsCsv, exportAsXlsx, exportAsPdf } from "../utils/exportCreators";
 import { useState, useEffect, useRef } from "react";
 import LoadingPage from "./LoadingPage";
@@ -186,9 +187,11 @@ export default function CreatorShortlistPage() {
     if (loading) return <LoadingPage />;
     if (!campaign) {
         return (
-            <div style={{ position: "relative", padding: "2rem" }}>
+            // no card on the home page is literally "Creator Shortlist", but "Review your
+            // matches" is the one that describes this screen, so it lends its cyan
+            <div style={{ position: "relative", padding: "2rem", "--page-accent": "#42dfed", "--page-accent-ink": "var(--ink-on-accent)" }}>
                 <ExitButton />
-                    <h1 className="page-heading">Creator Shortlist</h1>
+                <h1 className="page-heading">Creator <RainbowWord word="Shortlist" /></h1>
                 <p>Select a campaign before viewing its shortlist.</p>
             </div>
         );
@@ -215,11 +218,11 @@ export default function CreatorShortlistPage() {
         return "No shortlist yet — hit SHOW CREATORS for stored results, or RUN MATCHING to score the candidates.";
     }
 
-    return (             
-        
-        <div style={{ position: "relative", padding: "2rem" }}>
+    return (
+
+        <div style={{ position: "relative", padding: "2rem", "--page-accent": "#42dfed", "--page-accent-ink": "var(--ink-on-accent)" }}>
             <ExitButton />
-                <h1 className="page-heading">Creator Shortlist</h1>
+            <h1 className="page-heading">Creator <RainbowWord word="Shortlist" /></h1>
 
             {/* filters lead the page - who's in the running decides what everything below means */}
             <Container>
@@ -383,7 +386,7 @@ export default function CreatorShortlistPage() {
                             </>
                         )}
 
-                        <p className="form-label" style={{ marginTop: "1rem", marginBottom: "0.35rem" }}>TARGET VIBE</p>
+                        <p className="form-label" style={{ marginTop: "1rem", marginBottom: "0.35rem" }}>TARGET <RainbowWord word="VIBE" /></p>
                         <EmotionPieChart emotions={ep} />
                     </Container>
                 </aside>

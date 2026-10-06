@@ -3,6 +3,7 @@ import Container from "../components/screen elements/Container";
 import TextBox from "../components/screen elements/TextBox";
 import PillButton from "../components/screen elements/PillButton";
 import Slider from "../components/screen elements/Slider";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import { useNavigate } from "react-router-dom";
 import {
     validateCampaignName,
@@ -148,7 +149,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
     return (
         <div>
-            <h1 className="page-heading">What are the campaign details?</h1>
+            <h1 className="page-heading">What are the <RainbowWord word="campaign" /> details?</h1>
             <Container>
 
                 {/* campaign name + brand side by side */}
@@ -182,7 +183,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                                     key={p}
                                     active={selected}
                                     style={selected
-                                        ? { backgroundColor: PLATFORM_COLOURS[p], borderColor: PLATFORM_COLOURS[p], color: "#0b1c30" }
+                                        ? { backgroundColor: PLATFORM_COLOURS[p], borderColor: PLATFORM_COLOURS[p], color: "var(--ink-on-accent)" }
                                         : undefined}
                                     onClick={() => togglePlatform(p)}
                                 >
@@ -226,7 +227,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 {/* cancel goes back, next moves to step 2 */}
                 <div className="form-actions">
                     <button className="btn-secondary" onClick={() => navigate("/")}>← CANCEL</button>
-                    <button className="btn-primary" onClick={handleNext}>NEXT: DIAL IN THE VIBE →</button>
+                    <button className="btn-primary" onClick={handleNext}>NEXT: DIAL IN THE <RainbowWord word="VIBE" /> →</button>
                 </div>
 
             </Container>

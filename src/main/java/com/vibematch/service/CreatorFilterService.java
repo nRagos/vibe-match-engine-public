@@ -121,4 +121,14 @@ public class CreatorFilterService {
     public void evictCachedCandidates(UUID campaignId) {
         // annotation does the work
     }
+
+    /**
+     * Drops every campaign's cached candidate list. Called when a creator is deleted - unlike
+     * a campaign delete, a deleted creator's id can be sitting in any campaign's cached
+     * candidate list, not just one, so there is no single {@code campaignId} to evict.
+     */
+    @CacheEvict(value = "campaign-candidates", allEntries = true)
+    public void evictAllCachedCandidates() {
+        // annotation does the work
+    }
 }

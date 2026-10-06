@@ -85,6 +85,38 @@ public class EmotionScoreNormalizer {
     }
 
     /**
+     * Clamps only the emotions actually present in the input, leaving every other
+     * {@link ProfileEmotions} axis absent from the returned map rather than defaulting
+     * it to {@code 0.0}.
+     * <p>
+     * Unlike {@link #clampIntensities(Map)}, an absent key here means "this signal made
+     * no measurement for this dimension" rather than "this signal measured zero for this
+     * dimension" - the two are not interchangeable. A signal that can only measure some
+     * axes (e.g. audio prosody cannot measure Trust or Anticipation) should omit the axes
+     * it cannot measure so aggregation does not treat that omission as a real zero
+     * reading and dilute other signals that do measure those axes.
+     * </p>
+     *
+     * @param scores raw, possibly sparse emotion intensity map
+     * @return map containing only the supplied axes, each clamped independently
+     */
+    public static Map<ProfileEmotions, Double> clampPresentIntensities(
+            Map<ProfileEmotions, Double> scores) {
+        if (scores == null || scores.isEmpty()) {
+            return Map.of();
+        }
+
+        EnumMap<ProfileEmotions, Double> clampedScores = new EnumMap<>(ProfileEmotions.class);
+        for (Map.Entry<ProfileEmotions, Double> entry : scores.entrySet()) {
+            double score = Optional.ofNullable(entry.getValue()).orElse(0.0);
+            validateEmotionScore(entry.getKey(), score);
+            clampedScores.put(entry.getKey(), clamp01(score));
+        }
+
+        return clampedScores;
+    }
+
+    /**
      * Clamps a numeric score into the inclusive range 0.0 to 1.0.
      */
     public static double clamp01(double value) {
