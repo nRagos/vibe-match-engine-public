@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 
 const STORAGE_KEY = "vibematch-theme";
 const DEFAULT_THEME = "classic";
@@ -12,6 +13,10 @@ export function getTheme() {
     }
 }
 
+// applyTheme only flips an attribute, which CSS notices instantly and React
+// completely does not. anything mixing colours in JS needs its own nudge
+const THEME_EVENT = "vibematch-themechange";
+
 export function applyTheme(id) {
     const theme = id || DEFAULT_THEME;
     document.documentElement.dataset.theme = theme;
@@ -20,5 +25,17 @@ export function applyTheme(id) {
     } catch {
         // couldn't remember it - the theme still applies for this visit, just not the next one
     }
+    window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: theme }));
+    return theme;
+}
+
+// for components that can't just use a var() and need the actual current theme id
+export function useTheme() {
+    const [theme, setTheme] = useState(getTheme);
+    useEffect(() => {
+        const onChange = (e) => setTheme(e.detail);
+        window.addEventListener(THEME_EVENT, onChange);
+        return () => window.removeEventListener(THEME_EVENT, onChange);
+    }, []);
     return theme;
 }

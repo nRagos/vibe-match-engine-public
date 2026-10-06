@@ -75,6 +75,7 @@ class YoutubeAnalysisPersistenceServiceTest {
                 candidateRepository,
                 creatorRepository,
                 profileHandler,
+                null,
                 Clock.fixed(Instant.parse("2026-01-10T00:00:00Z"), ZoneOffset.UTC));
 
         assertThrows(
@@ -118,6 +119,7 @@ class YoutubeAnalysisPersistenceServiceTest {
                 "joy",
                 1.0,
                 List.of(),
-                List.of());
+                List.of(),
+                null);
     }
 }

@@ -1,7 +1,9 @@
+import RainbowWord from "./RainbowWord";
+
 // four steps, two pages - wizard owns 1 and 2, shortlist owns 3 and 4. verbs on purpose
 const STEPS = [
     { n: 1, label: "Campaign details" },
-    { n: 2, label: "Dial in the vibe" },
+    { n: 2, label: <>Dial in the <RainbowWord word="vibe" /></> },
     { n: 3, label: "Filter creators" },
     { n: 4, label: "Match & shortlist" },
 ];

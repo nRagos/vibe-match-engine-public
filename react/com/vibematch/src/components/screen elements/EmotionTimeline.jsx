@@ -145,7 +145,7 @@ export default function EmotionTimeline({ heatmap, window: postWindow }) {
                         type="button"
                         className={visible.has(key) ? "pill-active" : "pill"}
                         style={visible.has(key)
-                            ? { backgroundColor: EMOTION_COLOURS[key], borderColor: EMOTION_COLOURS[key], color: "#0b1c30" }
+                            ? { backgroundColor: EMOTION_COLOURS[key], borderColor: EMOTION_COLOURS[key], color: "var(--ink-on-accent)" }
                             : {}}
                         onClick={() => toggle(key)}
                     >

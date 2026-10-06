@@ -24,7 +24,7 @@ export default function HomePage() {
                     <h1>
                         Match creators on <RainbowWord word="vibes" />, not just metrics.
                     </h1>
-                    <p>Describe the vibe your campaign needs. We score every creator against it.</p>
+                    <p>Describe the <RainbowWord word="vibe" /> your campaign needs. We score every creator against it.</p>
                 </div>
 
                 <section className="signal-grid signal-grid--compact" aria-label="Dashboard statistics">
@@ -64,7 +64,7 @@ export default function HomePage() {
                         ties the section to the palette the rest of the app scores on, but
                         muted so it doesn't fight the vivid pills elsewhere on the page */}
                     <div className="home-about-point" style={{ "--point": "#c17d54" }}>
-                        <h3>Describe the vibe</h3>
+                        <h3>Describe the <RainbowWord word="vibe" /></h3>
                         <p>Set the 12 emotion dials yourself, or describe the brief and let AI place them.</p>
                     </div>
                     <div className="home-about-point" style={{ "--point": "#7fa88a" }}>

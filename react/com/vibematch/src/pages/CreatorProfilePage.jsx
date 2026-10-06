@@ -6,6 +6,7 @@ import Container from "../components/screen elements/Container";
 import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
 import { EMOTION_COLOURS, EMOTION_NOISE_FLOOR } from "../components/screen elements/emotionHeatmapConfig";
 import VibeRadar from "../components/screen elements/VibeRadar";
+import RainbowWord from "../components/screen elements/RainbowWord";
 import PlutchikWheel from "../components/screen elements/PlutchikWheel";
 import EmotionTimeline from "../components/screen elements/EmotionTimeline";
 import CreatorAvatar from "../components/screen elements/CreatorAvatar";
@@ -203,11 +204,11 @@ export default function CreatorProfilePage() {
 
                 {/* top vibes */}
                 <Container>
-                    <p className="form-label">TOP VIBES</p>
+                    <p className="form-label">TOP <RainbowWord word="VIBES" /></p>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.5rem" }}>
                         {/* each top vibe wears its own emotion colour now instead of plain black */}
                         {topVibes.map(v => (
-                            <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "#0b1c30", fontWeight: "700" }}>
+                            <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "var(--ink-on-accent)", fontWeight: "700" }}>
                                 {v.toUpperCase()}
                             </span>
                         ))}
@@ -230,7 +231,7 @@ export default function CreatorProfilePage() {
             {campaign && (
                 <div style={{ marginTop: "1.5rem" }}>
                     <Container>
-                        <p className="form-label" style={{ marginBottom: "0.25rem" }}>VIBE MATCH BREAKDOWN</p>
+                        <p className="form-label" style={{ marginBottom: "0.25rem" }}><RainbowWord word="VIBE" /> MATCH BREAKDOWN</p>
                         <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginBottom: "1rem" }}>
                             where {creator.name} lines up with {campaign.campaignName} — overlap is the match
                         </p>

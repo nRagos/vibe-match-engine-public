@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, Megaphone, ScanSearch, Settings, Users } from 'lucide-react';
+import { Home, BarChart3, Microscope, Settings, Users } from 'lucide-react';
 import SettingsPanel from './SettingsPanel';
 
 // same NavLink trick the sidebar used to do - it knows when you're already on that page, so we can swap the class and make the current one look bold n important
@@ -30,13 +30,13 @@ function TopNav() {
                         <Home size={18} /> <span className="topnav-link-label">Home</span>
                     </NavLink>
                     <NavLink to="/viewcampaigns" className={linkClass} aria-label="Campaigns">
-                        <Megaphone size={18} /> <span className="topnav-link-label">Campaigns</span>
+                        <BarChart3 size={18} /> <span className="topnav-link-label">Campaigns</span>
                     </NavLink>
                     <NavLink to="/viewcreators" className={linkClass} aria-label="Creators">
                         <Users size={18} /> <span className="topnav-link-label">Creators</span>
                     </NavLink>
                     <NavLink to="/analysecreator" className={linkClass} aria-label="Creator Analysis">
-                        <ScanSearch size={18} /> <span className="topnav-link-label">Creator Analysis</span>
+                        <Microscope size={18} /> <span className="topnav-link-label">Creator Analysis</span>
                     </NavLink>
                 </nav>
 

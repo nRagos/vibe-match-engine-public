@@ -115,12 +115,12 @@ export default function ViewCreatorsPage() {
 
     return (
         // no primary button lives on this page today, but --page-accent is set anyway
-        // for correctness and so anything added later is automatically right. literal
-        // hex, not var(--error), so this can't drift if --error is ever retuned
-        <div style={{ position: "relative", "--page-accent": "#ba1a1a", "--page-accent-ink": "#ffffff" }}>
+        // for correctness and so anything added later is automatically right - this
+        // is the "Browse creators" card's pink
+        <div style={{ position: "relative", "--page-accent": "#e06ab2", "--page-accent-ink": "var(--ink-on-accent)" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1 className="page-heading"> View <RainbowWord word="Creators" /> </h1>
+            <h1 className="page-heading">View <RainbowWord word="Creators" /></h1>
             {error && <p className="error-text">{error}</p>}
 
             {/* own row, outside the totalElements gate below - a zero-result search

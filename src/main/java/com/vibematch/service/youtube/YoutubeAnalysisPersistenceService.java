@@ -12,6 +12,7 @@ import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
 import com.vibematch.service.EmotionalProfileHandler;
+import com.vibematch.service.mapper.GeminiEmotionAnalysisMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
@@ -49,6 +51,7 @@ public class YoutubeAnalysisPersistenceService {
     private final YoutubeShortCandidateRepository candidateRepository;
     private final CreatorRepository creatorRepository;
     private final EmotionalProfileHandler emotionalProfileHandler;
+    private final GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper;
     private final Clock clock;
 
     /**
@@ -57,13 +60,16 @@ public class YoutubeAnalysisPersistenceService {
      * @param candidateRepository candidate state and analysis storage
      * @param creatorRepository creator row-lock and profile storage
      * @param emotionalProfileHandler shared creator profile update pipeline
+     * @param geminiEmotionAnalysisMapper mapper for Gemini result contracts
      */
     @Autowired
     public YoutubeAnalysisPersistenceService(
             YoutubeShortCandidateRepository candidateRepository,
             CreatorRepository creatorRepository,
-            EmotionalProfileHandler emotionalProfileHandler) {
-        this(candidateRepository, creatorRepository, emotionalProfileHandler, Clock.systemUTC());
+            EmotionalProfileHandler emotionalProfileHandler,
+            GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper) {
+        this(candidateRepository, creatorRepository, emotionalProfileHandler,
+                geminiEmotionAnalysisMapper, Clock.systemUTC());
     }
 
     /** Creates a persistence service with an injectable clock for deterministic tests. */
@@ -71,10 +77,12 @@ public class YoutubeAnalysisPersistenceService {
             YoutubeShortCandidateRepository candidateRepository,
             CreatorRepository creatorRepository,
             EmotionalProfileHandler emotionalProfileHandler,
+            GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper,
             Clock clock) {
         this.candidateRepository = candidateRepository;
         this.creatorRepository = creatorRepository;
         this.emotionalProfileHandler = emotionalProfileHandler;
+        this.geminiEmotionAnalysisMapper = geminiEmotionAnalysisMapper;
         this.clock = clock;
     }
 
@@ -161,16 +169,11 @@ public class YoutubeAnalysisPersistenceService {
     public YoutubeAnalysisResponse complete(
             UUID candidateId,
             YoutubeVideoEmotionAnalysisResult analysisResult) {
-        return complete(candidateId, analysisResult, null);
+        return complete(candidateId, analysisResult, null, null);
     }
 
     /**
-     * Persists a successful provider result and updates the creator profile atomically.
-     * <p>
-     * When {@code audioOutput} is supplied, it is folded into the same content item as
-     * the Gemini result via {@link EmotionalProfileHandler#handleMultimodalYoutubeVideoAnalysis};
-     * a {@code null} {@code audioOutput} falls back to the Gemini-only update.
-     * </p>
+     * Persists a successful provider result with an optional audio signal.
      *
      * @param candidateId claimed candidate being completed
      * @param analysisResult validated Gemini analysis output
@@ -184,6 +187,31 @@ public class YoutubeAnalysisPersistenceService {
             UUID candidateId,
             YoutubeVideoEmotionAnalysisResult analysisResult,
             @Nullable ContentEmotionOutput audioOutput) {
+        return complete(candidateId, analysisResult, audioOutput, null);
+    }
+
+    /**
+     * Persists a successful provider result and updates the creator profile atomically.
+     * <p>
+     * All non-null signal outputs (visual, audio, text) are collected and passed to
+     * {@link EmotionalProfileHandler#handleCreatorContentAnalysis} as a single content
+     * item with multiple signal channels.
+     * </p>
+     *
+     * @param candidateId claimed candidate being completed
+     * @param analysisResult validated Gemini analysis output
+     * @param audioOutput Imentiv audio-analysis signal for the same content item, or {@code null}
+     * @param textOutput Imentiv text-analysis signal for the same content item, or {@code null}
+     * @return stored candidate result and refreshed creator profile
+     * @throws YoutubeConflictException if the candidate is not claimed or would
+     *         violate mixed-source chronological history
+     */
+    @Transactional
+    public YoutubeAnalysisResponse complete(
+            UUID candidateId,
+            YoutubeVideoEmotionAnalysisResult analysisResult,
+            @Nullable ContentEmotionOutput audioOutput,
+            @Nullable ContentEmotionOutput textOutput) {
         UUID creatorId = candidateRepository.findCreatorIdByCandidateId(candidateId)
                 .orElseThrow(() -> new YoutubeCandidateNotFoundException(
                         "YouTube Short candidate not found: " + candidateId));
@@ -215,18 +243,17 @@ public class YoutubeAnalysisPersistenceService {
         candidate.getAnalysisWarnings().addAll(analysisResult.warnings());
         candidate.setFailureDetails(null);
 
+        List<ContentEmotionOutput> outputs = new ArrayList<>();
+        ContentEmotionOutput visualOutput = geminiEmotionAnalysisMapper.toVisualAnalysisOutput(
+                analysisResult, candidate.getPublishedAt());
+        outputs.add(visualOutput);
         if (audioOutput != null) {
-            emotionalProfileHandler.handleMultimodalYoutubeVideoAnalysis(
-                    creator,
-                    analysisResult,
-                    audioOutput,
-                    candidate.getPublishedAt());
-        } else {
-            emotionalProfileHandler.handleGeminiYoutubeVideoAnalysis(
-                    creator,
-                    analysisResult,
-                    candidate.getPublishedAt());
+            outputs.add(audioOutput);
         }
+        if (textOutput != null) {
+            outputs.add(textOutput);
+        }
+        emotionalProfileHandler.handleCreatorContentAnalysis(creator, outputs);
 
         candidate.setAnalysisState(YoutubeAnalysisState.ANALYSED);
         candidate.setAnalysedAt(Instant.now(clock));

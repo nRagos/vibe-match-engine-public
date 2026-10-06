@@ -75,7 +75,7 @@ export default function Modal({ open, onClose, title, subtitle, maxWidth = "744p
                         {subtitle && (
                             <p
                                 style={{
-                                    fontFamily: "var(--custom-badge)",
+                                    fontFamily: "var(--custom-explainer)",
                                     fontSize: "14px",
                                     color: "var(--text)",
                                     margin: 0,

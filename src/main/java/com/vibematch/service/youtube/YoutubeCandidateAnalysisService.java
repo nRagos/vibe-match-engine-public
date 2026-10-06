@@ -5,6 +5,7 @@ import com.vibematch.dto.gemini.YoutubeVideoEmotionAnalysisResult;
 import com.vibematch.dto.youtube.YoutubeAnalysisResponse;
 import com.vibematch.service.GeminiYoutubeVideoAnalysisService;
 import com.vibematch.service.ImentivAudioEmotionService;
+import com.vibematch.service.ImentivTextEmotionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,7 @@ public class YoutubeCandidateAnalysisService {
     private final GeminiYoutubeVideoAnalysisService geminiAnalysisService;
     private final YoutubeCreatorAnalysisLockRegistry lockRegistry;
     private final ImentivAudioEmotionService imentivAudioService;
+    private final ImentivTextEmotionService imentivTextService;
 
     /**
      * Creates the shared application service.
@@ -50,21 +52,24 @@ public class YoutubeCandidateAnalysisService {
      * @param geminiAnalysisService provider client for public YouTube URL analysis
      * @param lockRegistry shared per-creator lock registry
      * @param imentivAudioService optional Imentiv audio analysis service, or {@code null} when disabled
+     * @param imentivTextService optional Imentiv text analysis service, or {@code null} when disabled
      */
     @Autowired
     public YoutubeCandidateAnalysisService(
             YoutubeAnalysisPersistenceService persistenceService,
             GeminiYoutubeVideoAnalysisService geminiAnalysisService,
             YoutubeCreatorAnalysisLockRegistry lockRegistry,
-            @Nullable ImentivAudioEmotionService imentivAudioService) {
+            @Nullable ImentivAudioEmotionService imentivAudioService,
+            @Nullable ImentivTextEmotionService imentivTextService) {
         this.persistenceService = persistenceService;
         this.geminiAnalysisService = geminiAnalysisService;
         this.lockRegistry = lockRegistry;
         this.imentivAudioService = imentivAudioService;
+        this.imentivTextService = imentivTextService;
     }
 
     /**
-     * Creates an independently locked service without Imentiv audio analysis, primarily
+     * Creates an independently locked service without Imentiv analysis, primarily
      * for isolated use and tests.
      *
      * @param persistenceService candidate state and profile persistence boundary
@@ -77,6 +82,7 @@ public class YoutubeCandidateAnalysisService {
                 persistenceService,
                 geminiAnalysisService,
                 new YoutubeCreatorAnalysisLockRegistry(),
+                null,
                 null);
     }
 
@@ -111,6 +117,11 @@ public class YoutubeCandidateAnalysisService {
         return imentivAudioService != null && imentivAudioService.isEnabled();
     }
 
+    /** Reports whether an enabled Imentiv text service is available to call. */
+    private boolean isImentivTextEnabled() {
+        return imentivTextService != null && imentivTextService.isEnabled();
+    }
+
     /** Owns the claim-call-complete state machine while the creator lock is held. */
     private YoutubeAnalysisResponse analyseWithLock(UUID candidateId) {
         YoutubeAnalysisClaim claim = persistenceService.claim(candidateId);
@@ -141,10 +152,34 @@ public class YoutubeCandidateAnalysisService {
                 imentivFuture = CompletableFuture.completedFuture(null);
             }
 
+            CompletableFuture<ContentEmotionOutput> textFuture;
+            if (isImentivTextEnabled()) {
+                textFuture = geminiFuture.thenApplyAsync(geminiResult -> {
+                    String summary = geminiResult.contentSummary();
+                    if (summary == null || summary.isBlank()) {
+                        log.warn("Gemini returned no content summary for candidate {} "
+                                + "-- skipping text analysis.", candidateId);
+                        return null;
+                    }
+                    return imentivTextService.analyseText(
+                            candidateId, summary, claim.publishedAt());
+                }).exceptionally(ex -> {
+                    Throwable cause = ex instanceof CompletionException
+                            ? ex.getCause() : ex;
+                    log.warn("Imentiv text analysis failed for candidate {} "
+                                    + "(proceeding without text signal): {}",
+                            candidateId, cause.getMessage());
+                    return null;
+                });
+            } else {
+                textFuture = CompletableFuture.completedFuture(null);
+            }
+
             YoutubeVideoEmotionAnalysisResult result = geminiFuture.join();
             ContentEmotionOutput audioOutput = imentivFuture.join();
+            ContentEmotionOutput textOutput = textFuture.join();
 
-            return persistenceService.complete(candidateId, result, audioOutput);
+            return persistenceService.complete(candidateId, result, audioOutput, textOutput);
         } catch (RuntimeException failure) {
             // CompletableFuture.join() wraps a supplier's exception in CompletionException;
             // unwrap it so callers (e.g. YoutubeControllerAdvice's EmotionAnalysisException

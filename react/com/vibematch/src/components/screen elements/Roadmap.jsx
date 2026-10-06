@@ -1,19 +1,30 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Megaphone, ScanSearch, Users } from "lucide-react";
+import { Plus, BarChart3, Microscope, Users } from "lucide-react";
 import Modal from "./Modal";
+import RainbowWord from "./RainbowWord";
 import MatchExplainer from "../MatchExplainer";
 import HowScoreIsCalculatedModal from "../HowScoreIsCalculatedModal";
+import {
+    AnalysisPipelineDiagram,
+    CampaignFlowDiagram,
+    CreatorGridDiagram,
+    ShortlistRankingDiagram,
+} from "./CapabilityDiagrams";
 
 
-// shared bits of styling for the popup copy, so every paragraph doesn't repeat itself
-const bodyText = {
-    fontFamily: "var(--custom-badge)",
-    fontSize: "14px",
+// each popup is now a picture up top and a few short beats under it. a beat is one bold
+// line that says the thing, then the detail - you can skim just the bold bits and still
+// come away knowing how it works
+const beat = {
+    fontFamily: "var(--custom-explainer)",
+    fontSize: "13.5px",
     color: "var(--text)",
-    lineHeight: 1.65,
+    lineHeight: 1.6,
     margin: "0 0 12px",
 };
+
+const lead = { color: "var(--text-h)", fontWeight: 600 };
 
 const CAPABILITIES = [
     {
@@ -23,30 +34,26 @@ const CAPABILITIES = [
         cta: "Create your campaign →",
         route: "/newcampaign",
         icon: Plus,
-        accent: "#f5b301",
-        ink: "#0b1c30",
+        accent: "#fbbf24",
+        ink: "var(--ink-on-accent)",
         title: "Create a campaign",
         subtitle: "Two steps: who you're after, then how it should feel.",
+        diagram: CampaignFlowDiagram,
         body: (
             <>
-                <p style={bodyText}>
-                    Step one is the practical stuff — which channels you care about, how big a
-                    following you're after on each, and the keywords describing your campaign's
-                    world. Those keywords aren't decoration: they're what creators get filtered
-                    against, so "lifestyle, ootd" and "gaming, esports" pull genuinely different
-                    people.
+                <p style={beat}>
+                    <span style={lead}>Keywords aren't decoration.</span> They're what creators get
+                    filtered against, so "lifestyle, ootd" and "gaming, esports" pull genuinely
+                    different people.
                 </p>
-                <p style={bodyText}>
-                    Step two is the feeling. Twelve sliders from excitement to seriousness — set
-                    them however the campaign should land. They're independent, not a pie, so a
-                    campaign can be maxed on inspiration <em>and</em> joy at the same time. You can
-                    also just describe the vibe in a sentence and let the AI place them for you,
-                    then adjust.
+                <p style={beat}>
+                    <span style={lead}>The dials aren't a pie.</span> Each moves on its own, so a
+                    campaign can be maxed on inspiration <em>and</em> joy at once — or describe the{" "}
+                    <RainbowWord word="vibe" /> in a sentence and let the AI place them for you.
                 </p>
-                <p style={bodyText}>
-                    Last thing on step two is the threshold — the score a creator has to clear to
-                    make your shortlist. It defaults to 70%. Drag it up for a pickier campaign, down
-                    to cast a wider net.
+                <p style={beat}>
+                    <span style={lead}>The threshold is yours to move.</span> 70% by default. Up for
+                    a pickier campaign, down to cast a wider net.
                 </p>
             </>
         ),
@@ -54,26 +61,26 @@ const CAPABILITIES = [
     {
         id: "creators",
         label: "Analyse a creator",
-        blurb: "AI reads their content and profiles the vibe.",
+        blurb: <>AI reads their content and profiles the <RainbowWord word="vibe" />.</>,
         cta: "Analyse a creator →",
         route: "/analysecreator",
-        icon: ScanSearch,
-        accent: "#065f46",
-        ink: "#ffffff",
+        icon: Microscope,
+        accent: "#7fdc60",
+        ink: "var(--ink-on-accent)",
         title: "Find creators",
         subtitle: "Where the emotional profiles come from.",
+        diagram: AnalysisPipelineDiagram,
         body: (
             <>
-                <p style={bodyText}>
-                    A creator can't be matched until we know what they actually feel like. Analysing
-                    one runs their content through AI that reads the real thing — video and audio,
-                    plus images and frames — and turns it into an emotional profile across the same
-                    axes your campaign uses.
+                <p style={beat}>
+                    <span style={lead}>Nobody can be matched until we know what they feel like.</span>{" "}
+                    Analysing a creator reads their real content — video, audio and frames — and turns
+                    it into a profile on the same axes your campaign uses.
                 </p>
-                <p style={bodyText}>
-                    It's a one-time-ish job. Once a creator's profile exists, every campaign you
-                    ever build can match against it — you don't re-analyse per campaign. Re-run it
-                    when their content has moved on and you want the profile refreshed.
+                <p style={beat}>
+                    <span style={lead}>It's once per creator, not once per campaign.</span> Every
+                    campaign you build matches against the profile that already exists. Re-run it when
+                    their content has moved on.
                 </p>
             </>
         ),
@@ -84,26 +91,24 @@ const CAPABILITIES = [
         blurb: "Ranked shortlists, and why each creator scored.",
         cta: "Browse your campaigns →",
         route: "/viewcampaigns",
-        icon: Megaphone,
-        accent: "#1e3a8a",
-        ink: "#ffffff",
+        icon: BarChart3,
+        accent: "#42dfed",
+        ink: "var(--ink-on-accent)",
         title: "Campaigns and their shortlists",
         subtitle: "And why each creator scored what they scored.",
+        diagram: ShortlistRankingDiagram,
         body: (
             <>
-                <p style={bodyText}>
-                    Every campaign you've made gets a card — the brand, the deadline, the
-                    keywords it filters on, and its two strongest vibe emotions so you can tell
-                    campaigns apart without opening them. Bottom right is the number of creators
-                    shortlisted next to the threshold they had to clear. A dash means matching
-                    hasn't run yet.
+                <p style={beat}>
+                    <span style={lead}>Every campaign gets a card.</span> Brand, deadline, keywords,
+                    its two strongest <RainbowWord word="vibe" /> emotions, and how many creators
+                    cleared the threshold. A dash means matching hasn't run yet.
                 </p>
-                <p style={bodyText}>
-                    Open one and you get its shortlist — every creator who cleared the threshold,
-                    ranked, each showing how their emotional profile lines up with what you asked
-                    for.
+                <p style={beat}>
+                    <span style={lead}>Open one for the ranked shortlist.</span> Every creator who
+                    cleared the bar, each showing how their profile lines up with what you asked for.
                 </p>
-                <p style={{ ...bodyText, marginBottom: "18px" }}>
+                <p style={{ ...beat, marginBottom: "18px" }}>
                     Two things happen behind that number, and they're easy to mix up:
                 </p>
             </>
@@ -119,19 +124,22 @@ const CAPABILITIES = [
         cta: "Browse creators →",
         route: "/viewcreators",
         icon: Users,
-        accent: "var(--error)",
-        ink: "#ffffff",
+        accent: "#e06ab2",
+        ink: "var(--ink-on-accent)",
         title: "Every creator we know about",
         subtitle: "The whole roster, not just one campaign's shortlist.",
+        diagram: CreatorGridDiagram,
         body: (
             <>
-                <p style={bodyText}>
-                    Every creator who's been analysed lives here — searchable, paginated,
-                    with their platforms and top vibes right on the card.
+                <p style={beat}>
+                    <span style={lead}>Everyone we've analysed lives here.</span> Searchable and
+                    paginated, with their platforms and top <RainbowWord word="vibes" /> right on the
+                    card.
                 </p>
-                <p style={bodyText}>
-                    No campaign attached, so there's no match score. Open a creator to see
-                    their full emotional profile, analysed content, and vibe timeline instead.
+                <p style={beat}>
+                    <span style={lead}>No campaign attached, so no match score.</span> Open a creator
+                    for their full emotional profile, analysed content and{" "}
+                    <RainbowWord word="vibe" /> timeline.
                 </p>
             </>
         ),
@@ -143,6 +151,9 @@ export default function Roadmap() {
     const [scoreModalOpen, setScoreModalOpen] = useState(false);
 
     const open = CAPABILITIES.find(c => c.id === openId);
+    // the picture for whichever popup is open. capitalised because JSX only treats a
+    // capital-letter name as a component - lowercase and it'd render a <diagram> tag
+    const Diagram = open?.diagram;
 
     // close this popup first, then open the big one - two modals stacked means two
     // escape-key listeners fighting over who closes
@@ -190,6 +201,10 @@ export default function Roadmap() {
                 title={open?.title}
                 subtitle={open?.subtitle}
             >
+                {/* picture first, words second - it wears the card's own colour so the
+                    popup still feels like the card you clicked */}
+                {Diagram && <Diagram accent={open.accent} />}
+
                 {open?.body}
 
                 {open?.showExplainer && (
