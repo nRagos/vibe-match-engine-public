@@ -178,6 +178,56 @@ The creator picker uses:
 curl "http://localhost:8080/api/v1/creators?query=creator&page=0&size=20"
 ```
 
+### Extract YouTube comments
+
+Comment extraction uses the same `YOUTUBE_API_KEY` as channel discovery. Enable
+YouTube Data API v3 for that key in Google Cloud. It retrieves published public
+comments from videos and Shorts; it does not invoke an LLM or save comments to
+the database. These endpoints take provider IDs, so channel sync is optional.
+
+Fetch top-level comments, newest first:
+
+```bash
+curl "http://localhost:8080/api/v1/youtube/videos/{videoId}/comments?maxResults=100"
+```
+
+Use the 11-character video ID from a watch URL's `v` parameter or a Shorts URL's
+`/shorts/{videoId}` path. Each response contains a `comments` array and
+`nextPageToken`. Each comment includes `commentId`, `videoId`, `parentId`,
+plain `text`, `authorDisplayName`, `authorChannelId`, `likeCount`, `publishedAt`,
+`updatedAt`, and `replyCount`. Author fields can be null if unavailable;
+`parentId` is null for top-level comments. Unicode and emoji are preserved.
+
+Both endpoints accept `maxResults` from `1` to `100` (default `100`). To continue,
+pass the returned token as `pageToken` with the same identifier and page size.
+URL-encode the token, for example:
+
+```bash
+curl --get "http://localhost:8080/api/v1/youtube/videos/{videoId}/comments" \
+  --data-urlencode "maxResults=100" \
+  --data-urlencode "pageToken={nextPageToken}"
+```
+
+Stop when `nextPageToken` is null. A video with no comments returns an empty
+array. To extract conversations, fetch replies for each comment with a positive
+`replyCount`, using its `commentId`, and follow each reply page's token:
+
+```bash
+curl "http://localhost:8080/api/v1/youtube/comments/{commentId}/replies?maxResults=100"
+```
+
+Replies include their `parentId`, have `replyCount=0`, and may have a null
+`videoId` if YouTube omits it. Keep the originating video's ID when collecting
+replies. Replies use the separate
+[YouTube comments API](https://developers.google.com/youtube/v3/docs/comments/list)
+to avoid relying on incomplete inline reply lists from the
+[comment threads API](https://developers.google.com/youtube/v3/docs/commentThreads/list).
+
+Invalid IDs, page sizes, and rejected page tokens return HTTP `400`; disabled
+comments return `403`; unavailable videos/comments return `404`; exhausted
+quota returns `429`; missing API configuration returns `503`; other provider
+failures return `502`. Errors use the existing problem-detail response shape.
+
 ### Optional: Run a Live YouTube API Smoke Test
 
 Normal tests use mocked HTTP responses and do not consume YouTube quota. To make
