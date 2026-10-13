@@ -8,7 +8,6 @@ on:
   push:
     branches:
       - main
-      - front-end-deployment-changes # TEMPORARY: test deploys from this branch. Delete this line before merging.
     paths:
       - 'react/com/vibematch/**'
       - '.github/workflows/frontend_firebase.yml'
