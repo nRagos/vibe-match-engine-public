@@ -1,0 +1,50 @@
+# Builds the React app and deploys it to Firebase Hosting (https://getvibematch.web.app).
+# The Android app loads that site (server.url in capacitor.config.json), so a deploy
+# here updates the app too.
+
+name: Build and deploy frontend to Firebase Hosting
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'react/com/vibematch/**'
+      - '.github/workflows/frontend_firebase.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        working-directory: react/com/vibematch
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: react/com/vibematch/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # VITE_API_BASE comes from the committed .env.production, so the build
+      # doesn't need any secrets of its own.
+      - name: Build
+        run: npm run build
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: getvibematch
+          channelId: live
+          entryPoint: react/com/vibematch
