@@ -70,6 +70,8 @@ public class SecurityConfig {
                 "http://localhost:3000",
                 "http://localhost:4173",              // vite preview
                 "https://vibematch-rosy.vercel.app",  // hosted frontend
+                "https://getvibematch.web.app",       // hosted frontend (firebase)
+                "https://getvibematch.firebaseapp.com", // same firebase site, its other address
                 "https://localhost",                  // capacitor android webview
                 "capacitor://localhost"               // capacitor ios webview
         ));

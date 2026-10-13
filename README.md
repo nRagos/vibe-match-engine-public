@@ -278,6 +278,12 @@ http://localhost:5173
 
 Keep the database, backend, and frontend terminals running while using the app.
 
+### Hosted Frontend
+
+The hosted frontend is at https://getvibematch.web.app (Firebase Hosting). Every push to `main` that changes `react/com/vibematch/` rebuilds and redeploys it through `.github/workflows/frontend_firebase.yml`, so anything merged into `main` is live within a few minutes.
+
+The Android app loads this same site instead of a copy bundled into the APK (`server.url` in `react/com/vibematch/capacitor.config.json`), so it picks up each deploy the next time it opens. A new APK is only needed when native code or Capacitor plugins change. If the app can't reach the site, it shows `react/com/vibematch/public/offline.html`.
+
 ### Optional: Run the FastAPI Separation Service
 
 Only do this if you are working on the separate Python content-separation service.
