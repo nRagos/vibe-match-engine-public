@@ -24,8 +24,10 @@ export default function NewCampaignPage() {
         // budget: '',
         region: '',
         // followerRange: [0, 1000000],  <- benched, sliders are per-platform now
-        platformFollowerRanges: {}, // e.g. { Instagram: [0, 1000000] } - one [min,max] per selected platform
-        platforms: [],
+        // youtube is the only channel now (the picker's gone), so it's baked in from the
+        // start - that's what makes its subscriber slider show up straight away
+        platformFollowerRanges: { YouTube: [0, 1000000] }, // one [min,max] per platform
+        platforms: ['YouTube'],
         keywords: '', // raw comma-separated string, gets split into a list at submit time
         vibeThreshold: 70, // % a creator must score to make the shortlist
         // Step 2: Creator Criteria
@@ -55,10 +57,8 @@ export default function NewCampaignPage() {
     }
 
     return (
-        // page-narrow squeezes the wizard into a comfy centered column. --page-accent
-        // wears the same gold as this page's "Build a campaign" card on the home
-        // screen - cascades to both steps' primary buttons from this one declaration
-        <div className="page-narrow" style={{ position: "relative", "--page-accent": "#fbbf24", "--page-accent-ink": "var(--ink-on-accent)" }}>
+        // page-narrow squeezes the wizard into a comfy centered column
+        <div className="page-narrow" style={{ position: "relative" }}>
             {/* lifted clear of the form card below - StepOne's h1 + Container don't
                 leave enough room for the button at its default top offset */}
             <ExitButton style={{ top: "-0.5rem" }} />

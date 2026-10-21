@@ -26,6 +26,9 @@ const beat = {
 
 const lead = { color: "var(--text-h)", fontWeight: 600 };
 
+// card colours went pastel after the UI review ("consider more muted colours") -
+// the old punchy ones were #fbbf24 / #7fdc60 / #42dfed / #e06ab2 if we ever miss them.
+// popup titles now match the card labels word for word, the review caught them drifting
 const CAPABILITIES = [
     {
         id: "create",
@@ -34,9 +37,9 @@ const CAPABILITIES = [
         cta: "Create your campaign →",
         route: "/newcampaign",
         icon: Plus,
-        accent: "#fbbf24",
+        accent: "#f5d98a",
         ink: "var(--ink-on-accent)",
-        title: "Create a campaign",
+        title: "Build a campaign",
         subtitle: "Two steps: who you're after, then how it should feel.",
         diagram: CampaignFlowDiagram,
         body: (
@@ -65,9 +68,9 @@ const CAPABILITIES = [
         cta: "Analyse a creator →",
         route: "/analysecreator",
         icon: Microscope,
-        accent: "#7fdc60",
+        accent: "#b8dfa8",
         ink: "var(--ink-on-accent)",
-        title: "Find creators",
+        title: "Analyse a creator",
         subtitle: "Where the emotional profiles come from.",
         diagram: AnalysisPipelineDiagram,
         body: (
@@ -92,9 +95,9 @@ const CAPABILITIES = [
         cta: "Browse your campaigns →",
         route: "/viewcampaigns",
         icon: BarChart3,
-        accent: "#42dfed",
+        accent: "#a8d8e8",
         ink: "var(--ink-on-accent)",
-        title: "Campaigns and their shortlists",
+        title: "Review your matches",
         subtitle: "And why each creator scored what they scored.",
         diagram: ShortlistRankingDiagram,
         body: (
@@ -124,9 +127,9 @@ const CAPABILITIES = [
         cta: "Browse creators →",
         route: "/viewcreators",
         icon: Users,
-        accent: "#e06ab2",
+        accent: "#efbedb",
         ink: "var(--ink-on-accent)",
-        title: "Every creator we know about",
+        title: "Browse creators",
         subtitle: "The whole roster, not just one campaign's shortlist.",
         diagram: CreatorGridDiagram,
         body: (

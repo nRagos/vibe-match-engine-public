@@ -4,7 +4,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import Container from "../components/screen elements/Container";
 import { CreatorCard } from "../components/screen elements/Card";
 import PillButton from "../components/screen elements/PillButton";
-import EmotionPieChart from "../components/screen elements/EmotionPieChart";
+// pie benched for plain bars on the review's advice - labels in skinny slices got messy
+// import EmotionPieChart from "../components/screen elements/EmotionPieChart";
+import EmotionBars from "../components/screen elements/EmotionBars";
 import RainbowWord from "../components/screen elements/RainbowWord";
 import { exportAsTxt, exportAsCsv, exportAsXlsx, exportAsPdf } from "../utils/exportCreators";
 import { useState, useEffect, useRef } from "react";
@@ -189,9 +191,9 @@ export default function CreatorShortlistPage() {
         return (
             // no card on the home page is literally "Creator Shortlist", but "Review your
             // matches" is the one that describes this screen, so it lends its cyan
-            <div style={{ position: "relative", padding: "2rem", "--page-accent": "#42dfed", "--page-accent-ink": "var(--ink-on-accent)" }}>
+            <div style={{ position: "relative", padding: "2rem" }}>
                 <ExitButton />
-                <h1 className="page-heading">Creator <RainbowWord word="Shortlist" /></h1>
+                <h1 className="page-heading">Creator <RainbowWord word="Shortlist" rainbow /></h1>
                 <p>Select a campaign before viewing its shortlist.</p>
             </div>
         );
@@ -220,9 +222,9 @@ export default function CreatorShortlistPage() {
 
     return (
 
-        <div style={{ position: "relative", padding: "2rem", "--page-accent": "#42dfed", "--page-accent-ink": "var(--ink-on-accent)" }}>
+        <div style={{ position: "relative", padding: "2rem" }}>
             <ExitButton />
-            <h1 className="page-heading">Creator <RainbowWord word="Shortlist" /></h1>
+            <h1 className="page-heading">Creator <RainbowWord word="Shortlist" rainbow /></h1>
 
             {/* filters lead the page - who's in the running decides what everything below means */}
             <Container>
@@ -299,6 +301,18 @@ export default function CreatorShortlistPage() {
                         )}
                     </div>
 
+                    {/* exports sit up top now - at the bottom of a long list nobody found them
+                        (UI review). only shown once there's actually something to export */}
+                    {ranked.length > 0 && (
+                        <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+                            <span className="form-label" style={{ margin: "0 0.25rem 0 0" }}>EXPORT</span>
+                            <button className="btn-secondary btn--compact" onClick={() => exportAsPdf(creators, campaign)}>PDF report</button>
+                            <button className="btn-secondary btn--compact" onClick={() => exportAsXlsx(creators, campaign.campaignName)}>XLSX</button>
+                            <button className="btn-secondary btn--compact" onClick={() => exportAsCsv(creators, campaign.campaignName)}>CSV</button>
+                            <button className="btn-secondary btn--compact" onClick={() => exportAsTxt(creators, campaign.campaignName)}>TXT</button>
+                        </div>
+                    )}
+
                     {/* never render a blank region - say what happened and what to try */}
                     {ranked.length === 0 ? (
                         <div style={{ marginTop: "1rem" }}>
@@ -318,7 +332,6 @@ export default function CreatorShortlistPage() {
                                     <CreatorCard
                                         key={creator.id}
                                         creator={creator}
-                                        campaignEmotions={ep}
                                         threshold={threshold}
                                         onClick={() => navigate('/creatorprofile', { state: { creator, campaign } })}
                                     />
@@ -340,22 +353,6 @@ export default function CreatorShortlistPage() {
                         </>
                     )}
 
-                    {/* export buttons */}
-                    <div style={{ display: "flex", gap: "0.75rem", marginTop: "1.5rem", flexWrap: "wrap" }}>
-                        <button className="btn-secondary" onClick={() => exportAsTxt(creators, campaign.campaignName)}>
-                            Export TXT
-                        </button>
-                        <button className="btn-secondary" onClick={() => exportAsCsv(creators, campaign.campaignName)}>
-                            Export CSV
-                        </button>
-                        <button className="btn-secondary" onClick={() => exportAsXlsx(creators, campaign.campaignName)}>
-                            Export XLSX
-                        </button>
-                        {/* pdf needs the whole campaign - it prints the details above the table */}
-                        <button className="btn-secondary" onClick={() => exportAsPdf(creators, campaign)}>
-                            Export PDF
-                        </button>
-                    </div>
                 </div>
 
                 {/* ===== right: the reminder rail ===== */}
@@ -387,7 +384,7 @@ export default function CreatorShortlistPage() {
                         )}
 
                         <p className="form-label" style={{ marginTop: "1rem", marginBottom: "0.35rem" }}>TARGET <RainbowWord word="VIBE" /></p>
-                        <EmotionPieChart emotions={ep} />
+                        <EmotionBars emotions={ep} />
                     </Container>
                 </aside>
             </div>

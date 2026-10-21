@@ -151,7 +151,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
             {/* page-heading reserves the top-right corner for NewCampaignPage's exit
                 button - StepOne's h1 already had this, this one was missing it and
                 the × was landing right on top of the text */}
-            <h1 className="page-heading">Dial in the <RainbowWord word="feeling" />.</h1>
+            <h1 className="page-heading">Dial in the <RainbowWord word="feeling" rainbow />.</h1>
 
             <Container>
                 {/* TODO: word this so it's clear you can describe the vibe AND adjust it after */}

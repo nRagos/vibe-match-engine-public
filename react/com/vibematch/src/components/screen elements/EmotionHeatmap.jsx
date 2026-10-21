@@ -1,30 +1,12 @@
 import { useMemo } from "react";
 import { clampPercent, formatPercent } from "../../utils/formatters";
 import { useTheme } from "../../utils/theme";
+// borrowed from the shared config so the rows can't drift from every other chart
+import { EMOTION_KEYS } from "./emotionHeatmapConfig";
 
-// Same row order as the EMOTION BREAKDOWN section on CreatorProfilePage.
-// exported so EmotionTimeline can borrow them instead of keeping its own copy
-const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
-
-// Mirrors the .emotion-colours palette in index.css — one signature colour per emotion.
-// if you tweak a colour, change it in BOTH places or the sliders and the heatmap will disagree
-const EMOTION_COLOURS = {
-    excitement:  "#f97316",
-    serenity:    "#38bdf8",
-    empowerment: "#ef4444",
-    playfulness: "#4ade80",
-    warmth:      "#fb923c",
-    joy:         "#fde047",
-    anger:       "#dc2626",
-    sadness:     "#6366f1",
-    intensity:   "#a855f7",
-    edginess:    "#f43f5e",
-    inspiration: "#ec4899",
-    seriousness: "#3b82f6",
-};
-
-const NEUTRAL = "#c6c6cd"; // hueless midpoint for the colorbar, doubles as the border colour
-const CELL_H = 34;         // px, shared by cells, row labels and the colorbar so everything lines up
+const BORDER = "#c6c6cd"; // matrix + legend outline
+const CELL_H = 34;        // px, shared by cells and row labels so everything lines up
+const LEGEND_TICKS = [0, 25, 50, 75, 100];
 
 // linear blend between two hex colours, t in [0, 1]
 function mixHex(hexA, hexB, t) {
@@ -38,16 +20,11 @@ function mixHex(hexA, hexB, t) {
     return `rgb(${channel(16)}, ${channel(8)}, ${channel(0)})`;
 }
 
-// 0% → paper, 50% → the base colour, 100% → a deep inked version of it. paper/ink
-// are the theme's own ramp ends (see useTheme below) so this can't stay stuck on white
-function blendScale(baseHex, value, paper, ink) {
-    const t = clampPercent(value) / 100;
-    if (t <= 0.5) return mixHex(paper, baseHex, t / 0.5);
-    return mixHex(baseHex, ink, ((t - 0.5) / 0.5) * 0.65);
-}
-
-function cellColour(emotionKey, value, paper, ink) {
-    return blendScale(EMOTION_COLOURS[emotionKey] ?? paper, value, paper, ink);
+// one ramp for every row: 0 = gray, 100 = red. the old version gave each emotion
+// its own colour, which meant a 60 in yellow and a 60 in purple looked nothing alike
+// and you couldn't compare rows at a glance. now darker/redder = stronger, full stop
+function cellColour(value, cold, hot) {
+    return mixHex(cold, hot, clampPercent(value) / 100);
 }
 
 // contrast against the actual rendered cell colour, not a fixed light/dark guess -
@@ -71,13 +48,10 @@ function segmentLabel(index) {
     return `POST ${index + 1}`;
 }
 
-// vertical colorbar gradient: same blend as the cells, on the neutral hue
-function colorbarGradient(paper, ink) {
-    const stops = [];
-    for (let v = 0; v <= 100; v += 10) {
-        stops.push(`${blendScale(NEUTRAL, v, paper, ink)} ${v}%`);
-    }
-    return `linear-gradient(to top, ${stops.join(", ")})`;
+// legend gradient: literally the same function as the cells, so it can't lie
+function legendGradient(cold, hot) {
+    const stops = LEGEND_TICKS.map((v) => `${cellColour(v, cold, hot)} ${v}%`);
+    return `linear-gradient(to right, ${stops.join(", ")})`;
 }
 
 function axisLabelStyle(ink) {
@@ -94,10 +68,11 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
     // theme's own ramp ends - re-read whenever applyTheme fires, so switching
     // themes doesn't leave the matrix stuck on whatever it first rendered with
     const theme = useTheme();
-    const { paper, ink } = useMemo(() => {
+    const { cold, hot, ink } = useMemo(() => {
         const css = getComputedStyle(document.documentElement);
         return {
-            paper: css.getPropertyValue("--heatmap-paper").trim() || "#ffffff",
+            cold: css.getPropertyValue("--heatmap-cold").trim() || "#eceef1",
+            hot: css.getPropertyValue("--heatmap-hot").trim() || "#b91c1c",
             ink: css.getPropertyValue("--heatmap-ink").trim() || "#0b1c30",
         };
     }, [theme]);
@@ -124,7 +99,6 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
         ...(hasOverall ? [{ label: "OVERALL", emotions: heatmap.overall, isOverall: true }] : []),
     ];
 
-    const matrixHeight = EMOTION_KEYS.length * CELL_H;
     const columnTemplate = `repeat(${columns.length}, minmax(52px, 1fr))`;
 
     return (
@@ -170,13 +144,13 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                             display: "grid",
                             gridTemplateColumns: columnTemplate,
                             gridAutoRows: `${CELL_H}px`,
-                            border: `1px solid ${NEUTRAL}`,
-                            backgroundColor: paper,
+                            border: `1px solid ${BORDER}`,
+                            backgroundColor: cold,
                         }}>
                             {EMOTION_KEYS.map((key) => (
                                 columns.map((column) => {
                                     const value = column.emotions[key] ?? 0;
-                                    const bg = cellColour(key, value, paper, ink);
+                                    const bg = cellColour(value, cold, hot);
                                     return (
                                         <div
                                             key={`${key}-${column.label}`}
@@ -227,27 +201,27 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                         </p>
                     </div>
 
-                    {/* colorbar — value maps to darkness in every row */}
-                    <div style={{ display: "flex", gap: "0.4rem", height: `${matrixHeight + 6}px`, flexShrink: 0 }}>
-                        <div style={{
-                            width: "20px",
-                            border: `1px solid ${NEUTRAL}`,
-                            background: colorbarGradient(paper, ink),
-                        }} />
-                        <div style={{
-                            display: "flex",
-                            flexDirection: "column",
-                            justifyContent: "space-between",
-                            padding: "1px 0",
-                        }}>
-                            {[100, 75, 50, 25, 0].map((tick) => (
-                                <span key={tick} style={{ ...axisLabelStyle(ink), fontSize: "9px" }}>
-                                    {tick}
-                                </span>
-                            ))}
-                        </div>
-                    </div>
+                </div>
+            </div>
 
+            {/* legend — sits outside the scroller so it never scrolls away with the matrix */}
+            <div style={{ marginTop: "1rem", maxWidth: "360px" }}>
+                <p style={{ ...axisLabelStyle(ink), fontSize: "10px", fontWeight: "700", marginBottom: "0.35rem" }}>
+                    how strongly it showed up
+                </p>
+                <div
+                    role="img"
+                    aria-label="colour scale from gray at 0 to red at 100"
+                    style={{ height: "12px", border: `1px solid ${BORDER}`, background: legendGradient(cold, hot) }}
+                />
+                <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.25rem" }}>
+                    {LEGEND_TICKS.map((tick) => (
+                        <span key={tick} style={{ ...axisLabelStyle(ink), fontSize: "9px" }}>{tick}</span>
+                    ))}
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.1rem" }}>
+                    <span style={{ ...axisLabelStyle(ink), fontSize: "9px", color: "var(--text)" }}>barely there</span>
+                    <span style={{ ...axisLabelStyle(ink), fontSize: "9px", color: "var(--text)" }}>ran the show</span>
                 </div>
             </div>
         </div>

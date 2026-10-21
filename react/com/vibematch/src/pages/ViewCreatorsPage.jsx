@@ -114,13 +114,10 @@ export default function ViewCreatorsPage() {
     const lastOnPage = Math.min(firstOnPage + creators.length - 1, totalElements);
 
     return (
-        // no primary button lives on this page today, but --page-accent is set anyway
-        // for correctness and so anything added later is automatically right - this
-        // is the "Browse creators" card's pink
-        <div style={{ position: "relative", "--page-accent": "#e06ab2", "--page-accent-ink": "var(--ink-on-accent)" }}>
+        <div style={{ position: "relative" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1 className="page-heading">View <RainbowWord word="Creators" /></h1>
+            <h1 className="page-heading">View <RainbowWord word="Creators" rainbow /></h1>
             {error && <p className="error-text">{error}</p>}
 
             {/* own row, outside the totalElements gate below - a zero-result search
@@ -205,8 +202,7 @@ export default function ViewCreatorsPage() {
                     <button className="btn-secondary" type="button" onClick={() => setConfirmTarget(null)}>
                         Cancel
                     </button>
-                    {/* destructive, so it keeps the error red no matter what accent the page is
-                        wearing - explicit color here means it can't inherit --page-accent-ink */}
+                    {/* destructive, so it swaps the usual primary colour for error red */}
                     <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "#ffffff" }} onClick={confirmDelete}>
                         Delete
                     </button>

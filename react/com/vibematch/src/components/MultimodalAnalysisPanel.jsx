@@ -5,10 +5,13 @@
 
 import { useState } from "react";
 
-const GEMINI_COLOUR = "#c2410c";
-const IMENTIV_COLOUR = "#0f766e";
-const TEXT_COLOUR = "#7c3aed";
-const AGGREGATED_COLOUR = "#534AB7";
+// one colour family (indigo), three shades - dark / mid / light per model, and the
+// blended result in the middle of the range. used to be orange + teal + purple + indigo,
+// the UI review said standardise ("one light and one dark... throughout")
+const GEMINI_COLOUR = "#312e81";     // visual - darkest
+const IMENTIV_COLOUR = "#6366f1";    // audio - mid
+const TEXT_COLOUR = "#a5b4fc";       // text - lightest
+const AGGREGATED_COLOUR = "#4f46e5"; // blended
 
 const PLUTCHIK_ORDER = [
     "joy",

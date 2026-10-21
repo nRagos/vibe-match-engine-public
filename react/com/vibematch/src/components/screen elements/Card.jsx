@@ -1,7 +1,10 @@
 import { Trash2 } from "lucide-react";
 import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
+import { softPillStyle } from "../../utils/contrast";
 import CreatorAvatar from "./CreatorAvatar";
-import VibeRadar from "./VibeRadar";
+// VibeRadar benched off the card - the profile page still uses it
+// import VibeRadar from "./VibeRadar";
+import ScoreInfoButton from "./ScoreInfoButton";
 
 // menu tile for the home page. pass an accent and it wears the colour, then greys out on hover
 export function GeneralCard({ title, content, icon: Icon, accent, ink }) {
@@ -50,7 +53,7 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, on
         <div className="campaign-card" onClick={onClick}>
             {/* transform, not marginTop - the row keeps its spot so nothing below shifts */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", transform: "translateY(-8px)" }}>
-                <span className="pill">{status}</span>
+                <span className="pill pill--sm">{status}</span>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                     <span className="form-label">{launchDate}</span>
                     {/* onDelete is optional - other CampaignCard usages render exactly as before without it */}
@@ -72,20 +75,22 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, on
             {/* brand goes null if a campaign lost its brand row - no fallback = dead page */}
             <p className="form-label">{(brand ?? "").toUpperCase()}</p>
 
-            {/* the campaign's keywords - what creators get filtered against */}
+            {/* the campaign's keywords - what creators get filtered against. small pills on
+                purpose: context, not the headline (UI review wanted a visible pecking order) */}
             {keywords.length > 0 && (
-                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
+                <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
                     {keywords.map(k => (
-                        <span key={k} className="pill">{k}</span>
+                        <span key={k} className="pill pill--sm">{k}</span>
                     ))}
                 </div>
             )}
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "1rem" }}>
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                    {/* each vibe pill wears its own emotion colour now */}
+                    {/* each vibe pill wears a soft tint of its emotion colour - full-strength
+                        blobs were loud and hard to read (UI review) */}
                     {topVibes.map(v => (
-                        <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "var(--ink-on-accent)" }}>
+                        <span key={v} className="pill" style={softPillStyle(EMOTION_COLOURS[v])}>
                             {v.toUpperCase()}
                         </span>
                     ))}
@@ -101,20 +106,20 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, on
     );
 }
 
-// campaignEmotions + threshold are optional - the card works without a campaign in hand.
-// showScore defaults true so every existing caller (the shortlist) renders byte-identically.
+// threshold is optional - the card works without a campaign in hand.
+// showScore defaults true (the shortlist); View Creators turns it off.
 // onDelete/deleting are optional too - only View Creators passes them
-export function CreatorCard({ creator, onClick, campaignEmotions, threshold, showScore = true, onDelete, deleting = false }) {
-    // top 2 emotions by score
+export function CreatorCard({ creator, onClick, threshold, showScore = true, onDelete, deleting = false }) {
+    // top 2 emotions by score - keys stay lowercase so they can find their colour
     const topVibes = Object.entries(creator.emotionalProfile ?? {})
         .filter(([, v]) => v > 0)
         .sort(([, a], [, b]) => b - a)
         .slice(0, 2)
-        .map(([k]) => k.toUpperCase());
+        .map(([k]) => k);
 
-    // matching is emotion-only, so this one fill IS the match score, not a slice of it
-    const emo = creator.emotionalAlignmentScore;
-    const hasSignal = showScore && emo != null;
+    // green if they comfortably cleared the bar, amber if they only just scraped in
+    const score = Math.round(creator.vibeMatchScore ?? 0);
+    const cleared = score >= (threshold ?? 70);
 
     return (
         <div className="campaign-card" onClick={onClick}>
@@ -136,28 +141,12 @@ export function CreatorCard({ creator, onClick, campaignEmotions, threshold, sho
                 </div>
             )}
 
-            {/* the match score, with the threshold under it so you see WHY they qualified.
-                no campaign in this context = no score to show */}
-            {showScore && (
-                <>
-                    <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "baseline", gap: "0.4rem" }}>
-                        <span className="match-score">{Math.round(creator.vibeMatchScore)}</span>
-                        <span className="form-label" style={{ marginBottom: 0 }}>match</span>
-                    </div>
-                    {threshold != null && (
-                        <p className="form-label" style={{ textAlign: "right", margin: "-0.25rem 0 0", opacity: 0.75 }}>
-                            NEEDED ≥{threshold}%
-                        </p>
-                    )}
-                </>
-            )}
-
             {/* no profile = no vibe pills below, so say why instead of leaving a bare
                 card. they'll never match a campaign until the analyse page has had a
                 go at them */}
             {!creator.hasEmotionalProfile && (
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <span className="pill" style={{ backgroundColor: "var(--warning-container)", color: "var(--text-h)" }}>
+                    <span className="pill pill--sm" style={{ backgroundColor: "var(--warning-container)", color: "var(--text-h)" }}>
                         NOT YET ANALYSED
                     </span>
                 </div>
@@ -169,6 +158,26 @@ export function CreatorCard({ creator, onClick, campaignEmotions, threshold, sho
                 <h2 style={{ margin: 0 }}>{creator.name}</h2>
             </div>
 
+            {/* the match score is THE thing on this card now - big, coloured, first thing
+                your eye hits (UI review). the needed-% sits next to it so you see WHY
+                they qualified. no campaign in this context = no score to show */}
+            {showScore && (
+                <div style={{ marginTop: "0.75rem" }}>
+                    {/* badge + (i) stay glued together, the needed-% tucks underneath */}
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                        <span className={cleared ? "score-badge score-badge--good" : "score-badge score-badge--meh"}>
+                            {score}% <small>match</small>
+                        </span>
+                        <ScoreInfoButton />
+                    </div>
+                    {threshold != null && (
+                        <p className="form-label" style={{ margin: "0.35rem 0 0", opacity: 0.75 }}>
+                            NEEDED ≥{threshold}%
+                        </p>
+                    )}
+                </div>
+            )}
+
             {/* platforms with handle and follower count */}
             {creator.platforms.map(p => (
                 <p key={p.name} style={{ fontFamily: "var(--custom-body)", fontSize: "13px", color: "var(--text)", margin: "0.2rem 0" }}>
@@ -176,34 +185,24 @@ export function CreatorCard({ creator, onClick, campaignEmotions, threshold, sho
                 </p>
             ))}
 
-            {/* alignment bar - fills to the emotional alignment score */}
-            {hasSignal && (
-                <>
-                    <div className="align-bar">
-                        <div className="align-bar-seg" style={{ width: `${emo}%`, backgroundColor: "var(--secondary-container)" }} />
-                    </div>
-                    <div className="align-bar-labels">
-                        <span>EMOTIONAL ALIGNMENT {Math.round(emo)}</span>
-                    </div>
-                </>
-            )}
+            {/* benched: the alignment bar and mini radar. the review said they were noise on
+                a card - the bar repeated the score and the radar was too small to read.
+                the full radar still lives on the creator profile, one click away
+            <div className="align-bar">...</div>
+            <VibeRadar campaignEmotions={campaignEmotions} creatorEmotions={creator.emotionalProfile} size={130} showLabels={false} />
+            */}
 
-            {/* mini radar, brand's ask vs reality. no labels at this size, they'd be unreadable */}
-            {campaignEmotions && (
-                <div style={{ marginTop: "0.75rem" }}>
-                    <VibeRadar
-                        campaignEmotions={campaignEmotions}
-                        creatorEmotions={creator.emotionalProfile}
-                        size={130}
-                        showLabels={false}
-                    />
-                </div>
-            )}
-
-            {/* top vibe pills */}
+            {/* top vibe pills, soft-tinted in their own emotion colour */}
             <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem", flexWrap: "wrap" }}>
-                {topVibes.map(v => <span key={v} className="pill">{v}</span>)}
+                {topVibes.map(v => <span key={v} className="pill" style={softPillStyle(EMOTION_COLOURS[v])}>{v}</span>)}
             </div>
+
+            {/* tells you the card is clickable and where the detail went */}
+            {showScore && (
+                <span className="btn-tertiary" style={{ alignSelf: "flex-start", marginTop: "0.5rem", fontSize: "12px", padding: 0 }}>
+                    See the full breakdown →
+                </span>
+            )}
         </div>
     );
 }
