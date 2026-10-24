@@ -21,14 +21,16 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Runs the same concurrent Gemini/Imentiv analysis as {@link YoutubeCandidateAnalysisService},
  * but streams progress to the caller as server-sent events instead of returning a single
  * response once everything has finished.
  * <p>
- * Events emitted, in order: {@code gemini-complete} and either {@code imentiv-complete} or
- * {@code imentiv-skipped} (order between these two depends on which provider finishes first),
+ * Events emitted, in order: {@code gemini-complete} or {@code gemini-skipped}, and either
+ * {@code imentiv-complete} or {@code imentiv-skipped} (order between these depends on which
+ * provider finishes first; a skipped Gemini falls back to Imentiv audio alone),
  * then {@code aggregation-complete}, or {@code analysis-failed} in place of the remaining
  * events if a fatal error occurs. The initial {@code analysis-started} event is sent by the
  * controller before this service is invoked, since it does not depend on any provider call
@@ -100,12 +102,13 @@ public class YoutubeStreamingAnalysisService {
             YoutubeAnalysisResponse stored = persistenceService.getCompletedResult(candidateId);
             sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
                     "emotionVector", stored.creatorEmotionalProfile(),
-                    "signalWeights", signalWeights(false, false)));
+                    "signalWeights", signalWeights(true, false, false)));
             return;
         }
 
         long startedAt = System.currentTimeMillis();
 
+        AtomicReference<RuntimeException> geminiFailure = new AtomicReference<>();
         CompletableFuture<YoutubeVideoEmotionAnalysisResult> geminiFuture =
                 CompletableFuture.supplyAsync(() ->
                                 geminiAnalysisService.analyse(candidateId, claim.watchUrl()))
@@ -114,6 +117,16 @@ public class YoutubeStreamingAnalysisService {
                                     "scores", plutchikScoresToMap(result.aggregateScores()),
                                     "elapsedMs", System.currentTimeMillis() - startedAt));
                             return result;
+                        })
+                        .exceptionally(ex -> {
+                            RuntimeException cause = unwrap(ex);
+                            geminiFailure.set(cause);
+                            log.warn("Gemini analysis failed for candidate {} "
+                                            + "(falling back to Imentiv audio if available): {}",
+                                    candidateId, cause.getMessage());
+                            sendEvent(emitter, candidateId, "gemini-skipped", Map.of(
+                                    "reason", describe(cause)));
+                            return null;
                         });
 
         CompletableFuture<ContentEmotionOutput> imentivFuture;
@@ -145,6 +158,11 @@ public class YoutubeStreamingAnalysisService {
         CompletableFuture<ContentEmotionOutput> textFuture;
         if (isImentivTextEnabled()) {
             textFuture = geminiFuture.thenApplyAsync(geminiResult -> {
+                if (geminiResult == null) {
+                    sendEvent(emitter, candidateId, "text-skipped", Map.of(
+                            "reason", "Gemini analysis was unavailable, so there is no content summary."));
+                    return null;
+                }
                 String summary = geminiResult.contentSummary();
                 if (summary == null || summary.isBlank()) {
                     sendEvent(emitter, candidateId, "text-skipped", Map.of(
@@ -180,6 +198,9 @@ public class YoutubeStreamingAnalysisService {
             geminiResult = geminiFuture.join();
             audioOutput = imentivFuture.join();
             textOutput = textFuture.join();
+            if (geminiResult == null && audioOutput == null) {
+                throw geminiFailure.get();
+            }
         } catch (RuntimeException failure) {
             RuntimeException cause = unwrapCompletionException(failure);
             sendEvent(emitter, candidateId, "analysis-failed", Map.of(
@@ -208,7 +229,7 @@ public class YoutubeStreamingAnalysisService {
 
         sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
                 "emotionVector", response.creatorEmotionalProfile(),
-                "signalWeights", signalWeights(audioOutput != null, textOutput != null)));
+                "signalWeights", signalWeights(geminiResult != null, audioOutput != null, textOutput != null)));
     }
 
     /** Reports whether an enabled Imentiv audio service is available to call. */
@@ -222,9 +243,12 @@ public class YoutubeStreamingAnalysisService {
     }
 
     /** The {@link ContentSignalType} base weights actually used to build this profile update. */
-    private Map<String, Double> signalWeights(boolean audioIncluded, boolean textIncluded) {
+    private Map<String, Double> signalWeights(
+            boolean visualIncluded, boolean audioIncluded, boolean textIncluded) {
         Map<String, Double> weights = new LinkedHashMap<>();
-        weights.put("visual", ContentSignalType.VISUAL_ANALYSIS.getBaseWeight());
+        if (visualIncluded) {
+            weights.put("visual", ContentSignalType.VISUAL_ANALYSIS.getBaseWeight());
+        }
         if (audioIncluded) {
             weights.put("audio", ContentSignalType.AUDIO_ANALYSIS.getBaseWeight());
         }
@@ -278,5 +302,15 @@ public class YoutubeStreamingAnalysisService {
             return cause;
         }
         return failure;
+    }
+
+    /** Unwraps an async failure to its original cause as a {@link RuntimeException}. */
+    private static RuntimeException unwrap(Throwable ex) {
+        Throwable cause = ex instanceof CompletionException && ex.getCause() != null ? ex.getCause() : ex;
+        return cause instanceof RuntimeException runtime ? runtime : new CompletionException(cause);
+    }
+
+    private static String describe(Throwable cause) {
+        return cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
     }
 }

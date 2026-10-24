@@ -43,6 +43,8 @@ export default function AnalyseCreatorPage() {
     const [multimodalStage, setMultimodalStage] = useState("idle");
     const [geminiScores, setGeminiScores] = useState(null);
     const [geminiElapsedMs, setGeminiElapsedMs] = useState(null);
+    const [geminiSkipped, setGeminiSkipped] = useState(false);
+    const [geminiSkipReason, setGeminiSkipReason] = useState(null);
     const [imentivScores, setImentivScores] = useState(null);
     const [imentivElapsedMs, setImentivElapsedMs] = useState(null);
     const [imentivSkipped, setImentivSkipped] = useState(false);
@@ -124,6 +126,8 @@ export default function AnalyseCreatorPage() {
         setMultimodalStage("idle");
         setGeminiScores(null);
         setGeminiElapsedMs(null);
+        setGeminiSkipped(false);
+        setGeminiSkipReason(null);
         setImentivScores(null);
         setImentivElapsedMs(null);
         setImentivSkipped(false);
@@ -143,6 +147,8 @@ export default function AnalyseCreatorPage() {
         setMultimodalStage("processing");
         setGeminiScores(null);
         setGeminiElapsedMs(null);
+        setGeminiSkipped(false);
+        setGeminiSkipReason(null);
         setImentivScores(null);
         setImentivElapsedMs(null);
         setImentivSkipped(false);
@@ -160,6 +166,10 @@ export default function AnalyseCreatorPage() {
                 setGeminiScores(data.scores);
                 setGeminiElapsedMs(data.elapsedMs);
                 setMultimodalStage("gemini-done");
+            },
+            onGeminiSkipped: (data) => {
+                setGeminiSkipped(true);
+                setGeminiSkipReason(data.reason);
             },
             onImentivComplete: (data) => {
                 setImentivScores(data.scores);
@@ -194,14 +204,14 @@ export default function AnalyseCreatorPage() {
     // single SSE event, so Audio and Text can complete in any order
     useEffect(() => {
         if (
-            geminiScores &&
+            (geminiScores || geminiSkipped) &&
             (imentivScores || imentivSkipped) &&
             (textScores || textSkipped) &&
             !aggregatedScores
         ) {
             setMultimodalStage("all-models-done");
         }
-    }, [geminiScores, imentivScores, imentivSkipped, textScores, textSkipped, aggregatedScores]);
+    }, [geminiScores, geminiSkipped, imentivScores, imentivSkipped, textScores, textSkipped, aggregatedScores]);
 
     async function startAnalysis(event) {
         event.preventDefault();
@@ -444,6 +454,8 @@ export default function AnalyseCreatorPage() {
                     multimodalStage={multimodalStage}
                     geminiScores={geminiScores}
                     geminiElapsedMs={geminiElapsedMs}
+                    geminiSkipped={geminiSkipped}
+                    geminiSkipReason={geminiSkipReason}
                     imentivScores={imentivScores}
                     imentivElapsedMs={imentivElapsedMs}
                     imentivSkipped={imentivSkipped}
@@ -468,6 +480,8 @@ function CandidateResult({
     multimodalStage,
     geminiScores,
     geminiElapsedMs,
+    geminiSkipped,
+    geminiSkipReason,
     imentivScores,
     imentivElapsedMs,
     imentivSkipped,
@@ -505,6 +519,8 @@ function CandidateResult({
                     stage={multimodalStage}
                     geminiScores={geminiScores}
                     geminiElapsedMs={geminiElapsedMs}
+                    geminiSkipped={geminiSkipped}
+                    geminiSkipReason={geminiSkipReason}
                     imentivScores={imentivScores}
                     imentivElapsedMs={imentivElapsedMs}
                     imentivSkipped={imentivSkipped}

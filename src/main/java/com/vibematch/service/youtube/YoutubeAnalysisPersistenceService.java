@@ -48,6 +48,12 @@ public class YoutubeAnalysisPersistenceService {
             Comparator.comparing(YoutubeShortCandidate::getPublishedAt)
                     .thenComparing(YoutubeShortCandidate::getYoutubeVideoId);
 
+    /** Recorded as the analysis model when Gemini failed and Imentiv audio supplied the scores. */
+    static final String IMENTIV_FALLBACK_MODEL = "imentiv-audio";
+
+    static final String GEMINI_UNAVAILABLE_WARNING =
+            "Gemini visual analysis was unavailable; scores are derived from Imentiv audio analysis only.";
+
     private final YoutubeShortCandidateRepository candidateRepository;
     private final CreatorRepository creatorRepository;
     private final EmotionalProfileHandler emotionalProfileHandler;
@@ -197,9 +203,13 @@ public class YoutubeAnalysisPersistenceService {
      * {@link EmotionalProfileHandler#handleCreatorContentAnalysis} as a single content
      * item with multiple signal channels.
      * </p>
+     * <p>
+     * When Gemini was unavailable ({@code analysisResult} is {@code null}) the candidate's
+     * scores are taken from the Imentiv audio signal instead, so an audio signal is then required.
+     * </p>
      *
      * @param candidateId claimed candidate being completed
-     * @param analysisResult validated Gemini analysis output
+     * @param analysisResult validated Gemini analysis output, or {@code null} if Gemini failed
      * @param audioOutput Imentiv audio-analysis signal for the same content item, or {@code null}
      * @param textOutput Imentiv text-analysis signal for the same content item, or {@code null}
      * @return stored candidate result and refreshed creator profile
@@ -209,9 +219,13 @@ public class YoutubeAnalysisPersistenceService {
     @Transactional
     public YoutubeAnalysisResponse complete(
             UUID candidateId,
-            YoutubeVideoEmotionAnalysisResult analysisResult,
+            @Nullable YoutubeVideoEmotionAnalysisResult analysisResult,
             @Nullable ContentEmotionOutput audioOutput,
             @Nullable ContentEmotionOutput textOutput) {
+        if (analysisResult == null && audioOutput == null) {
+            throw new IllegalArgumentException(
+                    "At least one of the Gemini result or the Imentiv audio output is required.");
+        }
         UUID creatorId = candidateRepository.findCreatorIdByCandidateId(candidateId)
                 .orElseThrow(() -> new YoutubeCandidateNotFoundException(
                         "YouTube Short candidate not found: " + candidateId));
@@ -225,28 +239,44 @@ public class YoutubeAnalysisPersistenceService {
         }
         ensureChronologicalInsertion(creator, candidate);
 
-        PlutchikScores scores = analysisResult.aggregateScores().clamp();
-        candidate.setAnalysisModel(analysisResult.model());
-        candidate.setPromptVersion(analysisResult.promptVersion());
-        candidate.setAnalysisConfidence(analysisResult.confidence());
-        candidate.setJoy(scores.joy());
-        candidate.setTrust(scores.trust());
-        candidate.setFear(scores.fear());
-        candidate.setSurprise(scores.surprise());
-        candidate.setSadness(scores.sadness());
-        candidate.setDisgust(scores.disgust());
-        candidate.setAnger(scores.anger());
-        candidate.setAnticipation(scores.anticipation());
         candidate.getAnalysisEvidence().clear();
-        candidate.getAnalysisEvidence().addAll(analysisResult.evidence());
         candidate.getAnalysisWarnings().clear();
-        candidate.getAnalysisWarnings().addAll(analysisResult.warnings());
         candidate.setFailureDetails(null);
 
         List<ContentEmotionOutput> outputs = new ArrayList<>();
-        ContentEmotionOutput visualOutput = geminiEmotionAnalysisMapper.toVisualAnalysisOutput(
-                analysisResult, candidate.getPublishedAt());
-        outputs.add(visualOutput);
+        if (analysisResult != null) {
+            PlutchikScores scores = analysisResult.aggregateScores().clamp();
+            candidate.setAnalysisModel(analysisResult.model());
+            candidate.setPromptVersion(analysisResult.promptVersion());
+            candidate.setAnalysisConfidence(analysisResult.confidence());
+            candidate.setJoy(scores.joy());
+            candidate.setTrust(scores.trust());
+            candidate.setFear(scores.fear());
+            candidate.setSurprise(scores.surprise());
+            candidate.setSadness(scores.sadness());
+            candidate.setDisgust(scores.disgust());
+            candidate.setAnger(scores.anger());
+            candidate.setAnticipation(scores.anticipation());
+            candidate.getAnalysisEvidence().addAll(analysisResult.evidence());
+            candidate.getAnalysisWarnings().addAll(analysisResult.warnings());
+            outputs.add(geminiEmotionAnalysisMapper.toVisualAnalysisOutput(
+                    analysisResult, candidate.getPublishedAt()));
+        } else {
+            // Axes Imentiv audio cannot measure (trust, anticipation) are stored as null, not 0.0.
+            Map<ProfileEmotions, Double> audio = audioOutput.emotionScores();
+            candidate.setAnalysisModel(IMENTIV_FALLBACK_MODEL);
+            candidate.setPromptVersion(null);
+            candidate.setAnalysisConfidence(null);
+            candidate.setJoy(audio.get(ProfileEmotions.JOY));
+            candidate.setTrust(audio.get(ProfileEmotions.TRUST));
+            candidate.setFear(audio.get(ProfileEmotions.FEAR));
+            candidate.setSurprise(audio.get(ProfileEmotions.SURPRISE));
+            candidate.setSadness(audio.get(ProfileEmotions.SADNESS));
+            candidate.setDisgust(audio.get(ProfileEmotions.DISGUST));
+            candidate.setAnger(audio.get(ProfileEmotions.ANGER));
+            candidate.setAnticipation(audio.get(ProfileEmotions.ANTICIPATION));
+            candidate.getAnalysisWarnings().add(GEMINI_UNAVAILABLE_WARNING);
+        }
         if (audioOutput != null) {
             outputs.add(audioOutput);
         }
@@ -259,7 +289,7 @@ public class YoutubeAnalysisPersistenceService {
         candidate.setAnalysedAt(Instant.now(clock));
         creatorRepository.save(creator);
         candidateRepository.save(candidate);
-        return toResponse(candidate, scores);
+        return toResponse(candidate, storedScores(candidate));
     }
 
     /**

@@ -174,7 +174,8 @@ public class YoutubeController {
      * <p>
      * This is in addition to, not a replacement for, the synchronous POST endpoint above;
      * both trigger the same concurrent Gemini/Imentiv analysis and persist the same result.
-     * Events: {@code analysis-started}, {@code gemini-complete}, {@code imentiv-complete} or
+     * Events: {@code analysis-started}, {@code gemini-complete} or {@code gemini-skipped},
+     * {@code imentiv-complete} or
      * {@code imentiv-skipped}, then {@code aggregation-complete}, or {@code analysis-failed}
      * in place of whichever events had not yet been sent when a fatal error occurred.
      * </p>
