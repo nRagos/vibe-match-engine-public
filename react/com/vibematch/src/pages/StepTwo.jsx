@@ -1,30 +1,20 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Container from "../components/screen elements/Container";
 import Slider from "../components/screen elements/Slider";
 import PlutchikWheel from "../components/screen elements/PlutchikWheel";
 import RainbowWord from "../components/screen elements/RainbowWord";
-import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
+import { EMOTION_KEYS, EMOTION_COLOURS, validateSuggestedProfile } from "../components/screen elements/emotionHeatmapConfig";
 import { suggestVibeWeights } from "../controllers/campaignController";
 import { validateStepTwo } from "../utils/validators";
-import { applyOpposingClamp, normaliseSuggestedWeights } from "../utils/emotionPairs";
+
 
 // each slider represents a vibe axis from 0 (none) to 100 (max)
-const SLIDERS = [
-    { key: "excitement",   label: "Excitement"   },
-    { key: "serenity",     label: "Serenity"     },
-    { key: "empowerment",  label: "Empowerment"  },
-    { key: "playfulness",  label: "Playfulness"  },
-    { key: "warmth",       label: "Warmth"       },
-    { key: "joy",          label: "Joy"          },
-    { key: "anger",        label: "Anger"        },
-    { key: "sadness",      label: "Sadness"      },
-    { key: "intensity",    label: "Intensity"    },
-    { key: "edginess",     label: "Edginess"     },
-    { key: "inspiration",  label: "Inspiration"  },
-    { key: "seriousness",  label: "Seriousness"  },
-];
+const SLIDERS = EMOTION_KEYS.map(key => ({ key, label: key[0].toUpperCase() + key.slice(1) }));
 
 export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
+    const revision = useRef(0);
+    const requestActive = useRef(false);
+    useEffect(() => () => { revision.current++; }, []);
     const [error, setError] = useState(null);
 
     // the brief the AI reads, seeded from step 1 so nobody writes the campaign out twice
@@ -37,14 +27,19 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
 
     // a starting point, not a lock - everything stays draggable, and a failure changes nothing
     async function handleSuggest() {
-        if (!brief.trim()) {
-            setSuggestError("Describe the campaign first.");
+        if (requestActive.current) return;
+        const version = revision.current;
+        if (!brief.trim() || brief.length > 1000) {
+            setSuggestError("Describe the campaign in 1 to 1000 characters first.");
             return;
         }
+        requestActive.current = true;
         setSuggesting(true);
         setSuggestError(null);
         try {
             const { emotionalProfile, summary: mood, usable, rejectionReason } = await suggestVibeWeights(brief);
+
+            if (version !== revision.current) return;
 
             // gibberish, bare numbers, nothing about feeling - say so and leave the wheel alone
             if (usable === false) {
@@ -53,21 +48,16 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                 return;
             }
 
-            // the ai doesn't know about opposing pairs, so fix contradictions before the wheel sees them
-            const suggested = normaliseSuggestedWeights(
-                Object.fromEntries(
-                    SLIDERS.map(({ key }) => [key, Math.round(emotionalProfile?.[key] ?? 0)])
-                )
-            );
-            // only the twelve axes get overwritten - threshold and step 1 data are left alone
+            // Reject incomplete suggestions before changing any controls.
+            const suggested = validateSuggestedProfile(emotionalProfile);
+            // only the eight axes get overwritten - threshold and step 1 data are left alone
             setFormData(prev => ({ ...prev, ...suggested }));
             setSummary(mood);
             setError(null);
         } catch (err) {
-            setSuggestError(err.response?.status === 503
-                ? "AI suggestions aren't configured — set the sliders manually."
-                : "Couldn't read that brief — try again, or set the sliders manually.");
+            if (version === revision.current) setSuggestError(err.response?.data?.detail || err.message || "AI suggestions could not be completed. Your strengths have been kept.");
         } finally {
+            requestActive.current = false;
             setSuggesting(false);
         }
     }
@@ -78,9 +68,10 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     //     if (error) setError(null);
     // }
 
-    // the wheel reports raw values - clamping lives here so the read-only wheel can skip it
+    // Each wheel control changes one independent strength.
     function handleWheelChange(key, value) {
-        setFormData(prev => ({ ...prev, ...applyOpposingClamp(prev, key, value) }));
+        revision.current++;
+        setFormData(prev => ({ ...prev, [key]: value }));
         // drop the red error the moment they start fixing it, amber below takes over
         if (error) setError(null);
     }
@@ -160,7 +151,8 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                     <textarea
                         className="form-input"
                         value={brief}
-                        onChange={(e) => setBrief(e.target.value)}
+                        maxLength={1000}
+                        onChange={(e) => { revision.current++; setBrief(e.target.value); setSummary(null); }}
                         placeholder="e.g. beach — or a few sentences about the mood you want"
                     />
                     <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginTop: "0.4rem" }}>
@@ -176,22 +168,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                     {suggestError && <p className="error-text">{suggestError}</p>}
                 </div>
 
-                <p className="form-label">CLICK A SPOKE TO SET IT, DRAG TO FINE-TUNE. THE MATCH ENGINE READS THESE AS WEIGHTS.</p>
-
-                {/* twelve flat sliders benched - mentors called it a mishmash, wheel now.
-                    leaving the whole block here in case we want them back
-                {SLIDERS.map(({ key, label }) => (
-                    <div key={key} className="vibe-slider-row" style={{ "--slider-colour": `var(--${key})` }}>
-                        <span className="vibe-slider-label">{label}</span>
-                        <Slider
-                            min={0}
-                            max={100}
-                            step={1}
-                            value={[formData[key]]}
-                            onValueChange={(val) => handleSlider(key, val[0])}
-                        />
-                    </div>
-                ))} */}
+                <p className="form-label">CLICK A SPOKE TO SET IT, DRAG TO FINE-TUNE. EACH STRENGTH IS INDEPENDENT; THEY NEED NOT TOTAL 100%.</p>
 
                 <PlutchikWheel
                     values={Object.fromEntries(SLIDERS.map(s => [s.key, formData[s.key]]))}
@@ -228,7 +205,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                             max={100}
                             step={1}
                             value={[formData.vibeThreshold]}
-                            onValueChange={(val) => setFormData(prev => ({ ...prev, vibeThreshold: val[0] }))}
+                            onValueChange={(val) => { revision.current++; setFormData(prev => ({ ...prev, vibeThreshold: val[0] })); }}
                         />
                     </div>
                     <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginTop: "-0.25rem" }}>

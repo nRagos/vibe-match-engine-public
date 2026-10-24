@@ -136,14 +136,7 @@ export function firstError(fieldErrors) {
 Need at least 4? sliders above zero
 But they cant be within a 20 point range- its the same as having no preference? or is it????? more thought needed */
 export function validateStepTwo(formData, sliderKeys) {
-    const values = sliderKeys.map(key => formData[key]); //gives array of just the values of the sliders
-    const nonZero = values.filter(v => v > 0); //filters out the 0s so we can only see which sliders have been affected
-
-    if (nonZero.length < 4) return "Please set at least 4 vibe axes above zero.";
-
-    const highest = Math.max(...nonZero); //I didnt know Math was a thing holy moly thats nice
-    const lowest = Math.min(...nonZero);
-    if (highest - lowest < 20) return "Your vibe axes are too similar — spread them out more.";
-
-    return null;
+    const values = sliderKeys.map(key => formData[key]);
+    if (values.some(v => typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 100)) return "Set all eight strengths between 0 and 100.";
+    return values.some(v => v > 0) ? null : "Set at least one emotion above zero.";
 }

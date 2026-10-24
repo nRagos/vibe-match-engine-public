@@ -88,7 +88,7 @@ class YoutubeCandidateAnalysisServiceTest {
         }
 
         @Override
-        public YoutubeAnalysisClaim claim(UUID candidateId) {
+        public YoutubeAnalysisClaim claim(UUID candidateId, boolean refresh, Instant requestedAt) {
             return claim;
         }
 
@@ -107,7 +107,7 @@ class YoutubeCandidateAnalysisServiceTest {
         }
 
         @Override
-        public void markFailed(UUID candidateId, Throwable failure) {
+        public void markFailed(UUID candidateId, UUID attemptId, Throwable failure) {
             this.markedFailure = failure;
         }
     }
@@ -121,7 +121,7 @@ class YoutubeCandidateAnalysisServiceTest {
         }
 
         @Override
-        public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl) {
+        public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl, long durationSeconds) {
             calls++;
             if (failure != null) {
                 throw failure;

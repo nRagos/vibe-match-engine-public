@@ -1,3 +1,4 @@
+import CampaignEmotionReview from "../components/CampaignEmotionReview";
 import { ExitButton } from "../components/screen elements/Exit";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -196,6 +197,9 @@ export default function CreatorShortlistPage() {
             </div>
         );
     }
+
+    if (campaign.emotionReviewRequired) return <CampaignEmotionReview campaign={campaign}
+        onSaved={updated => navigate("/creatorshortlist", { replace: true, state: { campaign: updated } })} />;
 
     // safe down here - the guard above guarantees campaign exists
     const ep = campaign.emotionalProfile ?? {};

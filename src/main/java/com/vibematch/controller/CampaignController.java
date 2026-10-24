@@ -97,20 +97,24 @@ public class CampaignController {
      * </p>
      *
      * @param request the brief typed on "Dial in the feeling"
-     * @return suggested weights for all twelve axes plus a one-line mood summary
+     * @return suggested weights for all eight emotions plus a one-line mood summary
      */
+    @org.springframework.web.bind.annotation.PatchMapping("/{id}/emotional-profile")
+    public CampaignResponseDTO reviewProfile(@PathVariable String id,
+            @Valid @RequestBody com.vibematch.dto.EmotionalProfileDTO profile) {
+        return campaignService.reviewEmotionalProfile(parseCampaignId(id), profile);
+    }
+
     @PostMapping("/suggest-vibe")
     public VibeSuggestionDTO suggestVibe(@Valid @RequestBody SuggestVibeRequestDTO request) {
-        try {
-            return vibeSuggestionService.suggest(request.getDescription());
-        } catch (IllegalStateException ex) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), ex);
-        } catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
-        } catch (RuntimeException ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY, "Vibe suggestion failed — set the sliders manually.", ex);
-        }
+        return vibeSuggestionService.suggest(request.getDescription());
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(com.vibematch.service.exception.SuggestionException.class)
+    public org.springframework.http.ProblemDetail suggestionFailure(com.vibematch.service.exception.SuggestionException ex) {
+        var problem = org.springframework.http.ProblemDetail.forStatusAndDetail(ex.status, ex.getMessage());
+        problem.setProperty("code", ex.code);
+        return problem;
     }
 
     /**

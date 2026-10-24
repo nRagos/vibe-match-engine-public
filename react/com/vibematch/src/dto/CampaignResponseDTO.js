@@ -2,6 +2,7 @@
 export class CampaignResponseDTO {
     constructor(apiData) {
         this.id            = apiData.id;
+        this.emotionReviewRequired = apiData.emotionReviewRequired ?? true;
         this.campaignName  = apiData.campaignName;
         this.brand         = apiData.brand;
         this.description   = apiData.description;

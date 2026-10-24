@@ -3,9 +3,9 @@ import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
 import { WHEEL_ORDER } from "../../utils/emotionPairs";
 
 // degrees either side of an axis - leaves gaps between petals instead of a solid pie
-const WEDGE_HALF_ANGLE = 13;
-// invisible hit target. 15 = half the 30deg axis gap, so all twelve tile edge-to-edge
-const HIT_HALF_ANGLE = 15;
+const WEDGE_HALF_ANGLE = 18;
+// invisible hit target. 15 = half the 45deg axis gap, so all eight tile edge-to-edge
+const HIT_HALF_ANGLE = 22.5;
 
 function pointOnCircle(cx, cy, angleDeg, radius) {
     const rad = (angleDeg * Math.PI) / 180;
@@ -30,8 +30,8 @@ function labelFor(key) {
     return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
-// the twelve vibe axes as petals, opposing pairs across the ring. readOnly kills the interaction.
-// clamp-agnostic on purpose - it reports the raw dragged value, emotionPairs.js owns the sum<=100 rule
+// the eight vibe axes as petals, opposing pairs across the ring. readOnly kills the interaction.
+// clamp-agnostic on purpose - it reports the raw dragged value, emotionPairs.js owns the independent-strength rule
 export default function PlutchikWheel({ values, onChange, size = 380, readOnly = false }) {
     const svgRef = useRef(null);
     const [draggingKey, setDraggingKey] = useState(null);
@@ -51,7 +51,7 @@ export default function PlutchikWheel({ values, onChange, size = 380, readOnly =
     const cx = size / 2;
     const cy = size / 2;
     const r = size / 2 - padding;
-    // handles need SOME radius at value 0 or all twelve stack on the centre point
+    // handles need SOME radius at value 0 or all eight stack on the centre point
     const minHandleRadius = Math.max(8, r * 0.05);
 
     const rings = [0.25, 0.5, 0.75, 1];
@@ -153,8 +153,8 @@ export default function PlutchikWheel({ values, onChange, size = 380, readOnly =
                 ref={svgRef}
                 viewBox={`0 0 ${size} ${size}`}
                 style={{ width: "100%", maxWidth: `${size}px`, display: "block", margin: "0 auto", overflow: "visible" }}
-                role="img"
-                aria-label="Plutchik-style wheel of the twelve vibe emotions"
+                role={readOnly ? "img" : "group"}
+                aria-label="Plutchik-style wheel of the eight vibe emotions"
             >
                 {/* faint rings at 25/50/75/100 so petal lengths are readable */}
                 {rings.map(ring => (

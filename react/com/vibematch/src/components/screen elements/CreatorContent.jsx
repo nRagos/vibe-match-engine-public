@@ -1,19 +1,11 @@
 import { useState } from "react";
 import Modal from "./Modal";
-import YoutubeCommentPreparation from "./YoutubeCommentPreparation";
+import ShortVideoViewer from "./ShortVideoViewer";
+import { EMOTION_KEYS, EMOTION_COLOURS } from "./emotionHeatmapConfig";
 
 // the 8 plutchik axes each short gets scored on, with their palette colours.
-//these are the 8, NOT the 12 vibe axes the campaign builder uses
-const PLUTCHIK = [
-    { key: "joy",          colour: "#fde047" },
-    { key: "trust",        colour: "#4ade80" },
-    { key: "fear",         colour: "#6366f1" },
-    { key: "surprise",     colour: "#38bdf8" },
-    { key: "sadness",      colour: "#3b82f6" },
-    { key: "disgust",      colour: "#a855f7" },
-    { key: "anger",        colour: "#dc2626" },
-    { key: "anticipation", colour: "#f97316" },
-];
+// Shared eight-emotion palette across video and campaign views.
+const PLUTCHIK = EMOTION_KEYS.map(key => ({ key, colour: EMOTION_COLOURS[key] }));
 
 // 95 -> 1:35
 function formatDuration(seconds) {
@@ -31,23 +23,14 @@ function formatCount(n) {
 
 // the little emotion bar under each thumbnail.
 function EmotionStrip({ video }) {
-    const values = PLUTCHIK.map(e => ({ ...e, value: video[e.key] ?? 0 }));
-    const total = values.reduce((sum, e) => sum + e.value, 0);
-    if (total <= 0) return null;
-
-    return (
-        <div className="content-strip" aria-hidden="true">
-            {values.map(e => (
-                e.value > 0 && (
-                    <span
-                        key={e.key}
-                        title={`${e.key} ${Math.round(e.value * 100)}`}
-                        style={{ width: `${(e.value / total) * 100}%`, backgroundColor: e.colour }}
-                    />
-                )
-            ))}
-        </div>
-    );
+    const values = PLUTCHIK.map(e => ({ ...e, value: video.contentScores?.[e.key] ?? null }));
+    if (!values.some(e => e.value != null)) return null;
+    return <div className="content-strip" aria-label="Independent emotion strengths">
+        {values.map(e => <span key={e.key} title={`${e.key}: ${e.value == null ? "not measured" : `${Math.round(e.value * 100)}%`}`}
+            style={{ width: "12.5%", paddingRight: "1px" }}>
+            <i style={{ display: "block", height: "100%", width: `${(e.value ?? 0) * 100}%`, background: e.colour }} />
+        </span>)}
+    </div>;
 }
 
 // grid of thumbnails, click one to play it theoretically
@@ -72,6 +55,7 @@ export default function CreatorContent({ videos }) {
                             <span className="content-duration">{formatDuration(video.durationSeconds)}</span>
                         </div>
                         <EmotionStrip video={video} />
+                        {video.emotionRefreshRequired && <span className="form-label">Refresh required</span>}
                         <p className="content-title">{video.title}</p>
                         <span className="form-label" style={{ margin: 0 }}>{formatCount(video.viewCount)} views</span>
                     </button>
@@ -82,30 +66,9 @@ export default function CreatorContent({ videos }) {
                 open={Boolean(openVideo)}
                 onClose={() => setOpenVideo(null)}
                 title={openVideo?.title}
-                maxWidth="420px"
+                maxWidth="480px"
             >
-                {/* 177.78% = 9:16. shorts are vertical, a 16:9 box letterboxes them badly */}
-                <div style={{ position: "relative", paddingTop: "177.78%", borderRadius: "10px", overflow: "hidden" }}>
-                    <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${openVideo?.youtubeVideoId}`}
-                        title={openVideo?.title ?? "video"}
-                        allow="encrypted-media; picture-in-picture"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        allowFullScreen
-                        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
-                    />
-                </div>
-                {/* creators can switch embedding off per video, so always give them the real link */}
-                <a
-                    href={openVideo?.watchUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-secondary"
-                    style={{ display: "inline-block", marginTop: "1rem" }}
-                >
-                    WATCH ON YOUTUBE ↗
-                </a>
-                {openVideo && <YoutubeCommentPreparation key={openVideo.id} candidateId={openVideo.id} />}
+                {openVideo && <ShortVideoViewer key={openVideo.id} video={openVideo} />}
             </Modal>
         </>
     );

@@ -40,6 +40,9 @@ public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeSh
      */
     Optional<YoutubeShortCandidate> findByYoutubeVideoId(String youtubeVideoId);
 
+    @Query("SELECT COUNT(c) FROM YoutubeShortCandidate c WHERE c.youtubeAccount.creator.id = :creatorId AND c.analysedAt IS NOT NULL AND (c.mappingVersion IS NULL OR c.mappingVersion <> :version)")
+    long countAwaitingRefresh(@Param("creatorId") UUID creatorId, @Param("version") String version);
+
     /**
      * Resolves the owning creator without loading the full candidate graph.
      *
@@ -160,7 +163,7 @@ public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeSh
     @Query("""
             SELECT c FROM YoutubeShortCandidate c
             WHERE c.youtubeAccount.creator.id = :creatorId
-              AND c.analysisState = :state
+              AND (c.analysisState = :state OR c.analysedAt IS NOT NULL)
             ORDER BY c.publishedAt DESC
             """)
     List<YoutubeShortCandidate> findAnalysedByCreatorId(

@@ -15,7 +15,7 @@ function axisAngle(i, count) {
     return -90 + (i * 360) / count;
 }
 
-// always walks ALL 12 keys - different vertices would make the overlap nonsense
+// always walks ALL 8 keys - different vertices would make the overlap nonsense
 function polygonPoints(emotions, cx, cy, r) {
     return EMOTION_KEYS
         .map((key, i) => {

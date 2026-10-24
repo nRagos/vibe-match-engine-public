@@ -48,7 +48,7 @@ const CAPABILITIES = [
                 </p>
                 <p style={beat}>
                     <span style={lead}>The dials aren't a pie.</span> Each moves on its own, so a
-                    campaign can be maxed on inspiration <em>and</em> joy at once — or describe the{" "}
+                    campaign can be maxed on anticipation <em>and</em> joy at once — or describe the{" "}
                     <RainbowWord word="vibe" /> in a sentence and let the AI place them for you.
                 </p>
                 <p style={beat}>

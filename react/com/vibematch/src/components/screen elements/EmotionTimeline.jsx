@@ -9,7 +9,7 @@ const PAD = { top: 12, right: 16, bottom: 44, left: 56 };
 const INNER_W = W - PAD.left - PAD.right;
 const INNER_H = H - PAD.top - PAD.bottom;
 
-// all 12 at once is spaghetti, five tells the story
+// all eight at once is spaghetti, five tells the story
 const DEFAULT_LINES = 5;
 
 // heatmap's line-chart twin - same data, but you can watch the vibe move. legend pills toggle lines

@@ -143,27 +143,9 @@ public class Campaign {
     @JoinColumn(name = "emotional_profile_id", nullable = false)
     private EmotionalProfile targetEmotionalProfile;
 
-    /**
-     * Original 12-axis campaign vibe values submitted by the UI.
-     *
-     * <p>
-     * Matching uses {@link #targetEmotionalProfile}, which stores the Plutchik
-     * projection. These fields preserve the exact Brand Manager slider inputs for
-     * campaign display, avoiding a lossy Plutchik-to-campaign round-trip.
-     * </p>
-     */
-    private Double targetExcitement;
-    private Double targetSerenity;
-    private Double targetEmpowerment;
-    private Double targetPlayfulness;
-    private Double targetWarmth;
-    private Double targetJoy;
-    private Double targetAnger;
-    private Double targetSadness;
-    private Double targetIntensity;
-    private Double targetEdginess;
-    private Double targetInspiration;
-    private Double targetSeriousness;
+    /** Existing campaigns require explicit review after the eight-axis cutover. */
+    @Column(nullable = false)
+    private boolean emotionReviewRequired;
 
     /**
      * The minimum vibe match score (0.0 to 1.0) a creator must achieve to be shortlisted

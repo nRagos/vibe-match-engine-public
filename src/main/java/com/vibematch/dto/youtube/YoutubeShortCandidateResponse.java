@@ -58,6 +58,33 @@ public record YoutubeShortCandidateResponse(
         String promptVersion,
         Double analysisConfidence,
         Instant analysedAt,
-        String failureDetails
+        String failureDetails,
+        java.util.Map<String, Double> contentScores,
+        boolean emotionRefreshRequired
 ) {
+    public YoutubeShortCandidateResponse(
+        UUID id,
+        UUID youtubeAccountId,
+        UUID creatorId,
+        String youtubeVideoId,
+        String title,
+        String description,
+        List<String> tags,
+        String thumbnailUrl,
+        Instant publishedAt,
+        long durationSeconds,
+        Long viewCount,
+        Long likeCount,
+        Long commentCount,
+        String watchUrl,
+        YoutubeShortConfidence confidence,
+        String classificationReason,
+        YoutubeAnalysisState analysisState,
+        String analysisModel,
+        String promptVersion,
+        Double analysisConfidence,
+        Instant analysedAt,
+        String failureDetails) {
+        this(id, youtubeAccountId, creatorId, youtubeVideoId, title, description, tags, thumbnailUrl, publishedAt, durationSeconds, viewCount, likeCount, commentCount, watchUrl, confidence, classificationReason, analysisState, analysisModel, promptVersion, analysisConfidence, analysedAt, failureDetails, java.util.Map.of(), true);
+    }
 }

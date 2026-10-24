@@ -67,8 +67,6 @@ Then open `.env` and fill in any API keys your feature needs. The database defau
 DB_URL=jdbc:postgresql://localhost:5432/vibematch
 DB_USER=postgres
 DB_PASS=postgres
-# Hume AI (legacy -- only needed for the file-upload emotion pipeline)
-HUME_API_KEY=your_hume_api_key_here
 GEMINI_API_KEY=your_gemini_api_key_here
 YOUTUBE_API_KEY=your_youtube_data_api_key_here
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
@@ -632,3 +630,7 @@ Run the full test suite with:
 ```
 
 Maintain a minimum of 70% test coverage across service classes.
+
+## Eight-emotion release
+
+See [EIGHT_EMOTION_RELEASE.md](EIGHT_EMOTION_RELEASE.md) for the canonical provider mapping, timeline, resource limits, migration, and verification commands.

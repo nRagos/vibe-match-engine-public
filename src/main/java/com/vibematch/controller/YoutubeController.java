@@ -47,6 +47,14 @@ import java.util.concurrent.CompletableFuture;
 @RequestMapping("/api/v1/youtube")
 public class YoutubeController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.vibematch.service.youtube.YoutubeCandidateAnalysisService individualAnalysis;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.vibematch.service.youtube.YoutubeAnalysisPersistenceService analysisPersistence;
+
+    @GetMapping("/short-candidates/{candidateId}/timeline")
+    public com.vibematch.dto.youtube.VideoTimeline timeline(@PathVariable UUID candidateId) { return analysisPersistence.timeline(candidateId); }
+
     /** {@link SseEmitter} timeout: 10 minutes, generous enough for Imentiv's polling queue. */
     private static final long STREAM_TIMEOUT_MS = 600_000L;
 
@@ -148,8 +156,8 @@ public class YoutubeController {
      * @return the completed analysis and resulting creator emotion profile
      */
     @PostMapping("/short-candidates/{candidateId}/analyse")
-    public YoutubeAnalysisResponse analyseCandidate(@PathVariable UUID candidateId) {
-        return candidateBatchAnalysisService.analyse(List.of(candidateId)).latestAnalysis();
+    public YoutubeAnalysisResponse analyseCandidate(@PathVariable UUID candidateId, @RequestParam(defaultValue = "false") boolean refresh) {
+        return refresh ? individualAnalysis.analyse(candidateId, true) : candidateBatchAnalysisService.analyse(List.of(candidateId)).latestAnalysis();
     }
 
     /**
@@ -183,7 +191,7 @@ public class YoutubeController {
      * @return an open event stream; the connection closes once analysis completes or fails
      */
     @GetMapping("/short-candidates/{candidateId}/analyse-stream")
-    public SseEmitter analyseStream(@PathVariable UUID candidateId) {
+    public SseEmitter analyseStream(@PathVariable UUID candidateId, @RequestParam(defaultValue = "false") boolean refresh) {
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
 
         CompletableFuture.runAsync(() -> {
@@ -194,11 +202,16 @@ public class YoutubeController {
                                 "candidateId", candidateId.toString(),
                                 "models", List.of("gemini", "imentiv"))));
 
-                streamingAnalysisService.analyseWithProgress(candidateId, emitter);
+                streamingAnalysisService.analyseWithProgress(candidateId, emitter, refresh);
 
                 emitter.complete();
             } catch (Exception ex) {
-                emitter.completeWithError(ex);
+                try {
+                    String message = ex instanceof com.vibematch.service.youtube.YoutubeQuotaExceededException || ex instanceof com.vibematch.service.youtube.YoutubeConflictException
+                            ? ex.getMessage() : "Analysis could not complete. Your previous results are preserved.";
+                    emitter.send(SseEmitter.event().name("analysis-failed").data(Map.of("error", message)));
+                    emitter.complete();
+                } catch (Exception disconnected) { emitter.completeWithError(disconnected); }
             }
         });
 

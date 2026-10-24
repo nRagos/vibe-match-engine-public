@@ -69,17 +69,7 @@ public class ImentivAudioEmotionMapper {
     public static Map<ProfileEmotions, Double> toPlutchikScores(ImentivAudioEmotions imentivEmotions) {
         Objects.requireNonNull(imentivEmotions, "imentivEmotions must not be null");
 
-        EnumMap<ProfileEmotions, Double> scores = new EnumMap<>(ProfileEmotions.class);
-        scores.put(ProfileEmotions.JOY, EmotionScoreNormalizer.clamp01(imentivEmotions.happy()));
-        scores.put(ProfileEmotions.ANGER, EmotionScoreNormalizer.clamp01(imentivEmotions.angry()));
-        scores.put(ProfileEmotions.SADNESS, EmotionScoreNormalizer.clamp01(imentivEmotions.sad()));
-        scores.put(ProfileEmotions.FEAR, EmotionScoreNormalizer.clamp01(imentivEmotions.fear()));
-        scores.put(ProfileEmotions.SURPRISE, EmotionScoreNormalizer.clamp01(imentivEmotions.surprise()));
-        scores.put(ProfileEmotions.DISGUST, EmotionScoreNormalizer.clamp01(imentivEmotions.disgust()));
-        // TRUST and ANTICIPATION are deliberately excluded, not set to 0.0 - see class javadoc.
-        // neutral, other, and unknown are deliberately not mapped anywhere either - see class javadoc.
-
-        return scores;
+        return ImentivPlutchikMapping.audio(ImentivPlutchikMapping.nativeScores(imentivEmotions));
     }
 
     /**

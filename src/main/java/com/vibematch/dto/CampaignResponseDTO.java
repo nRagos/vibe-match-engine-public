@@ -53,5 +53,7 @@ public class CampaignResponseDTO {
     /** Minimum vibe-match score a creator must reach to be shortlisted, as a whole percent. */
     private int vibeThreshold;
 
+    private boolean emotionReviewRequired;
+
     private EmotionalProfileDTO emotionalProfile;
 }

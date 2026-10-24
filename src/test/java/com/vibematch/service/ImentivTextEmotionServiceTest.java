@@ -13,6 +13,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ImentivTextEmotionServiceTest {
 
+    @Test void mapsEachSentenceBeforeEqualWeightAveraging() {
+        var builder = RestClient.builder();
+        var server = org.springframework.test.web.client.MockRestServiceServer.bindTo(builder).build();
+        var service = new ImentivTextEmotionService(builder,new ObjectMapper(),"fixture-key","https://api.imentiv.ai",0,10);
+        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo("https://api.imentiv.ai/v2/texts"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess("{\"id\":\"fixture\"}",org.springframework.http.MediaType.APPLICATION_JSON));
+        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo("https://api.imentiv.ai/v1/texts/fixture"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess("""
+                    {"id":"fixture","status":"completed","segments":[
+                      {"emotions":{"joy":0.8,"amusement":0.2,"love":0.8}},
+                      {"emotions":{"joy":0.2,"amusement":0.8,"love":0.4}}
+                    ]}
+                    """,org.springframework.http.MediaType.APPLICATION_JSON));
+        var result=service.analyseDetailed(UUID.randomUUID(),"A Gemini generated summary",Instant.now());
+        assertEquals(.8,result.output().emotionScores().get(com.vibematch.model.enums.ProfileEmotions.JOY),1e-9);
+        assertEquals(.3,result.output().emotionScores().get(com.vibematch.model.enums.ProfileEmotions.TRUST),1e-9);
+        assertEquals(2,result.nativeObservations().size());server.verify();
+    }
+
     private static final UUID CONTENT_ID = UUID.randomUUID();
     private static final Instant NOW = Instant.now();
     private static final String SAMPLE_TEXT =

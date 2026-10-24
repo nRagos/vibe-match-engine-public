@@ -23,14 +23,14 @@ import com.vibematch.service.support.EmotionScoreNormalizer;
  * @since 2026-08-09
  */
 public record PlutchikScores(
-        double joy,
-        double trust,
-        double fear,
-        double surprise,
-        double sadness,
-        double disgust,
-        double anger,
-        double anticipation
+        @com.fasterxml.jackson.annotation.JsonProperty(required = true) double joy,
+        @com.fasterxml.jackson.annotation.JsonProperty(required = true) double trust,
+        @com.fasterxml.jackson.annotation.JsonProperty(required = true) double fear,
+        @com.fasterxml.jackson.annotation.JsonProperty(required = true) double surprise,
+        @com.fasterxml.jackson.annotation.JsonProperty(required = true) double sadness,
+        @com.fasterxml.jackson.annotation.JsonProperty(required = true) double disgust,
+        @com.fasterxml.jackson.annotation.JsonProperty(required = true) double anger,
+        @com.fasterxml.jackson.annotation.JsonProperty(required = true) double anticipation
 ) {
     /**
      * Returns a copy with each emotion score clamped to the inclusive range 0.0 to 1.0.

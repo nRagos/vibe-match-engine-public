@@ -203,7 +203,7 @@ public class GeminiFrameEmotionAnalysisService {
             @Value("${gemini.max-frames-per-request:8}") int maxFramesPerRequest
     ) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
-        this.apiKey = requireText(apiKey, "gemini.api-key", "GEMINI_API_KEY");
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = requireText(model, "gemini.model", null);
         if (maxFramesPerRequest < 1) {
             throw new IllegalArgumentException("gemini.max-frames-per-request must be greater than zero");

@@ -66,6 +66,10 @@ public class YoutubeShortCandidate {
     @Version
     private long version;
 
+    /** Retain a submitted job even if the request is interrupted before it completes. */
+    @Column(name = "imentiv_audio_job_id", length = 128)
+    private String imentivAudioJobId;
+
     /** Stable YouTube video identifier used to de-duplicate repeated channel scans. */
     @Column(name = "youtube_video_id", nullable = false, length = 32)
     private String youtubeVideoId;
@@ -194,4 +198,17 @@ public class YoutubeShortCandidate {
     /** Truncated reason for the latest failed attempt, cleared when a retry is claimed. */
     @Column(length = 2000)
     private String failureDetails;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column
+    private com.vibematch.dto.youtube.EmotionAnalysisSnapshot sourceSnapshot;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column
+    private com.vibematch.dto.youtube.VideoTimeline timelineSnapshot;
+    @Column(length = 80)
+    private String mappingVersion;
+    private java.util.UUID attemptId;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column
+    private com.vibematch.dto.youtube.EmotionAnalysisSnapshot previousAnalysis;
 }

@@ -33,3 +33,8 @@ export async function fetchCreatorsPage(page = 0, size = 20, query = "") {
 export async function deleteCreator(creatorId) {
     await axios.delete(`${API_BASE}/creators/${creatorId}`);
 }
+
+export async function fetchCreatorProfile(id) {
+    const response = await axios.get(`${API_BASE}/creators/${id}`);
+    return CreatorProfileDTO.from(response.data);
+}

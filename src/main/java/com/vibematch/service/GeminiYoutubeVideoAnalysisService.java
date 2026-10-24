@@ -42,12 +42,12 @@ public class GeminiYoutubeVideoAnalysisService {
     private static final Logger log = LoggerFactory.getLogger(GeminiYoutubeVideoAnalysisService.class);
 
     /** Prompt contract version stored with each analysis for reproducibility. */
-    public static final String PROMPT_VERSION = "plutchik-youtube-url-v1";
+    public static final String PROMPT_VERSION = "plutchik-youtube-url-v2-timeline";
     private static final String GEMINI_API_KEY_HEADER = "x-goog-api-key";
     private static final Set<String> ALLOWED_HOSTS =
             Set.of("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be");
 
-    /** Structured-response schema that constrains Gemini to the persisted analysis contract. */
+    /** Structured response. Enforce the 90-point cap locally: maxItems=90 caused a live API 400. */
     private static final Map<String, Object> RESPONSE_SCHEMA = Map.of(
             "type", "object",
             "properties", Map.of(
@@ -59,9 +59,13 @@ public class GeminiYoutubeVideoAnalysisService {
                                     "sadness", "disgust", "anger", "anticipation")),
                     "confidence", Map.of("type", "number", "minimum", 0, "maximum", 1),
                     "evidence", Map.of("type", "array", "items", Map.of("type", "string")),
-                    "warnings", Map.of("type", "array", "items", Map.of("type", "string"))
+                    "warnings", Map.of("type", "array", "items", Map.of("type", "string")),
+                    "analysis", Map.of("type", "object", "properties", Map.of("summary", Map.of("type", "string")), "required", List.of("summary")),
+                    "timeline", Map.of("type", "array", "items", Map.of("type", "object",
+                            "properties", Map.of("startSeconds", Map.of("type", "number"), "endSeconds", Map.of("type", "number"), "scores", plutchikScoreSchema()),
+                            "required", List.of("startSeconds", "endSeconds", "scores")))
             ),
-            "required", List.of("scores", "dominantEmotion", "confidence", "evidence", "warnings"));
+            "required", List.of("scores", "dominantEmotion", "confidence", "evidence", "warnings", "analysis", "timeline"));
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -84,7 +88,7 @@ public class GeminiYoutubeVideoAnalysisService {
             @Value("${gemini.api-key:}") String apiKey,
             @Value("${gemini.model:gemini-3.5-flash}") String model) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
-        this.apiKey = requireText(apiKey, "gemini.api-key", "GEMINI_API_KEY");
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = requireText(model, "gemini.model", null);
         this.restClient = restClientBuilder
                 .baseUrl("https://generativelanguage.googleapis.com")
@@ -107,18 +111,24 @@ public class GeminiYoutubeVideoAnalysisService {
      * @throws EmotionAnalysisException if Gemini fails or returns an unusable response
      */
     public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl) {
+        return analyse(candidateId, youtubeWatchUrl, 180);
+    }
+
+    public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl, long durationSeconds) {
         Objects.requireNonNull(candidateId, "candidateId must not be null");
         validateYoutubeUrl(youtubeWatchUrl);
+        if (apiKey.isBlank()) throw new EmotionAnalysisException("Gemini video analysis is not configured.");
 
         try {
             List<Map<String, Object>> parts = List.of(
-                    Map.of("text", prompt()),
-                    Map.of("file_data", Map.of("file_uri", youtubeWatchUrl)));
+                    Map.of("text", prompt() + "\nVideo duration: " + durationSeconds + " seconds. Return at most 90 consecutive two-second intervals starting at zero and ending at this duration; omit uncertain intervals."),
+                    Map.of("file_data", Map.of("file_uri", youtubeWatchUrl, "mime_type", "video/mp4")));
 
             Map<String, Object> requestBody = Map.of(
-                    "contents", List.of(Map.of("parts", parts)),
+                    "contents", List.of(Map.of("role", "user", "parts", parts)),
                     "generationConfig", Map.of(
                             "temperature", 0.1,
+                            "maxOutputTokens", 16384,
                             "responseMimeType", "application/json",
                             "responseSchema", RESPONSE_SCHEMA));
 
@@ -129,17 +139,17 @@ public class GeminiYoutubeVideoAnalysisService {
                     .retrieve()
                     .body(String.class);
 
-            log.debug("Gemini full raw response: {}", rawResponse);
 
             GeminiGenerateContentResponse envelope =
                     objectMapper.readValue(rawResponse, GeminiGenerateContentResponse.class);
             String json = GeminiGenerateContentResponseParser.extractText(envelope);
             GeminiYoutubeEmotionResponse response =
-                    objectMapper.readValue(json, GeminiYoutubeEmotionResponse.class);
+                    objectMapper.readerFor(GeminiYoutubeEmotionResponse.class)
+                            .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).readValue(json);
 
-            PlutchikScores scores = response.scores() == null
-                    ? new PlutchikScores(0, 0, 0, 0, 0, 0, 0, 0)
-                    : response.scores().clamp();
+            if (response.scores() == null) throw new EmotionAnalysisException("Gemini returned no emotion scores.");
+            com.vibematch.service.support.EmotionBlend.named(response.scores());
+            PlutchikScores scores = response.scores();
 
             String contentSummary = (response.analysis() != null)
                     ? response.analysis().summary()
@@ -147,19 +157,19 @@ public class GeminiYoutubeVideoAnalysisService {
 
             return new YoutubeVideoEmotionAnalysisResult(
                     candidateId,
-                    model,
+                    envelope.modelVersion() == null ? model : envelope.modelVersion(),
                     PROMPT_VERSION,
                     scores,
                     response.dominantEmotion(),
                     EmotionScoreNormalizer.clamp01(response.confidence()),
                     response.evidence() == null ? List.of() : List.copyOf(response.evidence()),
                     response.warnings() == null ? List.of() : List.copyOf(response.warnings()),
-                    contentSummary);
+                    contentSummary, parseTimeline(response.timeline()));
         } catch (EmotionAnalysisException ex) {
             throw ex;
         } catch (RestClientResponseException ex) {
-            log.error("Gemini call failed for YouTube candidate {}: HTTP {} - {}",
-                    candidateId, ex.getStatusCode().value(), ex.getResponseBodyAsString(), ex);
+            log.error("Gemini call failed for YouTube candidate {}: HTTP {}",
+                    candidateId, ex.getStatusCode().value());
             throw new EmotionAnalysisException(
                     "Gemini failed to analyse YouTube candidate " + candidateId,
                     ex);
@@ -169,6 +179,16 @@ public class GeminiYoutubeVideoAnalysisService {
                     "Gemini failed to analyse YouTube candidate " + candidateId,
                     ex);
         }
+    }
+
+    private List<com.vibematch.dto.gemini.GeminiTimelineInterval> parseTimeline(com.fasterxml.jackson.databind.JsonNode node) {
+        if (node == null || !node.isArray() || node.size() > 90) return List.of();
+        var intervals = new java.util.ArrayList<com.vibematch.dto.gemini.GeminiTimelineInterval>();
+        for (var item : node) {
+            try { intervals.add(objectMapper.readerFor(com.vibematch.dto.gemini.GeminiTimelineInterval.class).with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).readValue(item)); }
+            catch (Exception invalidInterval) { log.warn("Discarded malformed optional timeline interval"); }
+        }
+        return intervals;
     }
 
     /**
@@ -213,6 +233,9 @@ public class GeminiYoutubeVideoAnalysisService {
                 - Scores are independent intensities from 0.0 to 1.0 and need not sum to 1.
                 - Use low confidence and warnings when the video is unavailable, ambiguous,
                   mostly text, or contains weak emotional evidence.
+                - Include analysis.summary: a factual short description of communicated content and delivery, for text analysis.
+                - Include timestamped timeline readings: all eight independent scores for each two-second interval.
+                - Do not infer the creator's internal state. Do not fill unavailable intervals with whole-video averages.
                 - Return JSON only and follow the supplied response schema.
                 """;
     }

@@ -3,7 +3,6 @@ package com.vibematch.service.youtube;
 import com.vibematch.dto.youtube.YoutubeAnalysisResponse;
 import com.vibematch.dto.youtube.YoutubeBatchAnalysisResponse;
 import com.vibematch.model.YoutubeShortCandidate;
-import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
 import org.springframework.stereotype.Service;
 
@@ -18,9 +17,8 @@ import java.util.UUID;
  * Analyses a validated batch of Shorts for one creator in publication order.
  * <p>
  * Profile updates are order-sensitive because newer content receives the recency
- * boost. YouTube-only profiles can therefore be rebuilt from their complete
- * stored history when older content is added later. Mixed-source profiles cannot
- * be reconstructed safely and reject chronological inversions instead.
+ * boost. Every successful item rebuilds the creator from persisted, current-version
+ * blends through the same single-video pipeline.
  * </p>
  *
  * @author Gabriel Chetty
@@ -44,7 +42,6 @@ public class YoutubeCandidateBatchAnalysisService {
 
     private final YoutubeShortCandidateRepository candidateRepository;
     private final YoutubeCandidateAnalysisService candidateAnalysisService;
-    private final YoutubeCreatorProfileRebuildService profileRebuildService;
     private final YoutubeCreatorAnalysisLockRegistry lockRegistry;
 
     /**
@@ -62,7 +59,6 @@ public class YoutubeCandidateBatchAnalysisService {
             YoutubeCreatorAnalysisLockRegistry lockRegistry) {
         this.candidateRepository = candidateRepository;
         this.candidateAnalysisService = candidateAnalysisService;
-        this.profileRebuildService = profileRebuildService;
         this.lockRegistry = lockRegistry;
     }
 
@@ -94,57 +90,11 @@ public class YoutubeCandidateBatchAnalysisService {
             List<UUID> candidateIds,
             UUID creatorId) {
         List<YoutubeShortCandidate> candidates = loadAndValidateCandidates(candidateIds);
-        List<YoutubeShortCandidate> previouslyAnalysed =
-                candidateRepository.findAnalysedForProfileRebuild(
-                        creatorId,
-                        YoutubeAnalysisState.ANALYSED);
-        int existingProfileContentCount = candidates.getFirst()
-                .getYoutubeAccount()
-                .getCreator()
-                .getAnalysedContentCount();
-
-        // Equality means every item currently represented in the profile can be
-        // recovered from stored YouTube analyses; no opaque non-YouTube history exists.
-        boolean youtubeOnlyProfile = existingProfileContentCount == previouslyAnalysed.size();
-
-        if (!youtubeOnlyProfile && hasChronologicalInversion(candidates, previouslyAnalysed)) {
-            throw new YoutubeConflictException(
-                    "Older YouTube Shorts cannot be inserted chronologically because the creator profile "
-                            + "also contains analysis history that cannot be rebuilt from YouTube.");
-        }
-
-        List<YoutubeShortCandidate> chronologicalCandidates = candidates.stream()
-                .sorted(CHRONOLOGICAL_ORDER)
-                .toList();
-        List<YoutubeAnalysisResponse> analyses = new ArrayList<>(chronologicalCandidates.size());
-
-        // Deliberately sequential: the profile updater gives each arriving item the
-        // recency boost, so the newest published Short must be completed last.
-        try {
-            for (YoutubeShortCandidate candidate : chronologicalCandidates) {
-                analyses.add(candidateAnalysisService.analyse(candidate.getId()));
-            }
-        } catch (RuntimeException failure) {
-            if (youtubeOnlyProfile && !analyses.isEmpty()) {
-                try {
-                    // A partial batch may have applied several recency updates. Rebuild
-                    // from persisted history so the profile remains canonical on failure.
-                    profileRebuildService.rebuildYoutubeOnlyProfile(creatorId);
-                } catch (RuntimeException rebuildFailure) {
-                    failure.addSuppressed(rebuildFailure);
-                }
-            }
-            throw failure;
-        }
-
-        if (youtubeOnlyProfile) {
-            // Replaying the complete history also corrects valid backfills that arrived
-            // after newer Shorts had already contributed to the profile.
-            profileRebuildService.rebuildYoutubeOnlyProfile(creatorId);
-            analyses.clear();
-            for (YoutubeShortCandidate candidate : chronologicalCandidates) {
-                analyses.add(candidateAnalysisService.getCompletedResult(candidate.getId()));
-            }
+        // Each successful completion persists every source and rebuilds current-version history.
+        // Legacy aggregates are reference data, so they must not block valid backfills.
+        List<YoutubeAnalysisResponse> analyses = new ArrayList<>();
+        for (var candidate : candidates.stream().sorted(CHRONOLOGICAL_ORDER).toList()) {
+            analyses.add(candidateAnalysisService.analyse(candidate.getId()));
         }
         YoutubeAnalysisResponse latestAnalysis = analyses.getLast();
 
@@ -183,23 +133,6 @@ public class YoutubeCandidateBatchAnalysisService {
         }
 
         return candidates;
-    }
-
-    /**
-     * Detects an unanalysed request item that predates the latest stored analysis.
-     */
-    private boolean hasChronologicalInversion(
-            List<YoutubeShortCandidate> requestedCandidates,
-            List<YoutubeShortCandidate> previouslyAnalysed) {
-        if (previouslyAnalysed.isEmpty()) {
-            return false;
-        }
-
-        YoutubeShortCandidate latestAnalysed = previouslyAnalysed.getLast();
-        return requestedCandidates.stream()
-                .filter(candidate -> candidate.getAnalysisState()
-                        != YoutubeAnalysisState.ANALYSED)
-                .anyMatch(candidate -> CHRONOLOGICAL_ORDER.compare(candidate, latestAnalysed) < 0);
     }
 
     /**

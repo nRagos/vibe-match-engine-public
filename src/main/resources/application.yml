@@ -25,13 +25,15 @@ server:
 
 gemini:
   api-key: ${GEMINI_API_KEY:}
-  model: gemini-3.5-flash
+  model: ${GEMINI_MODEL:gemini-3.5-flash}
   max-frames-per-request: 8
 
 youtube:
   api-key: ${YOUTUBE_API_KEY:}
   base-url: https://www.googleapis.com/youtube/v3
   max-uploads-per-sync: ${YOUTUBE_MAX_UPLOADS_PER_SYNC:10}
+  analysis:
+    refresh-daily-limit: ${YOUTUBE_ANALYSIS_REFRESH_DAILY_LIMIT:5}
   comments:
     max-comments: ${YOUTUBE_COMMENTS_MAX_COMMENTS:500}
     max-text-bytes: ${YOUTUBE_COMMENTS_MAX_TEXT_BYTES:1048576}
@@ -39,12 +41,6 @@ youtube:
     max-total-text-bytes: ${YOUTUBE_COMMENTS_MAX_TOTAL_TEXT_BYTES:16777216}
     retention-days: ${YOUTUBE_COMMENTS_RETENTION_DAYS:29}
 
-hume:
-  api-key: ${HUME_API_KEY}
-  base-url: https://api.hume.ai
-  job-timeout-seconds: 300 # 5 minutes max wait when polling
-  initial-poll-interval-ms: 2000 # 2s initial, doubles up to 30s cap
-  callback-url: null # optional: our public webhook endpoint
 
 imentiv:
   api-key: ${IMENTIV_API_KEY:}

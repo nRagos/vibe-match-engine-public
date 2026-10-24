@@ -18,6 +18,21 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class GeminiYoutubeVideoAnalysisServiceTest {
 
+    @Test void rejectsMissingAndNullScoresRatherThanInventingMeasuredZeroes() throws Exception {
+        var builder=RestClient.builder();var server=MockRestServiceServer.bindTo(builder).build();var mapper=new ObjectMapper();
+        var service=new GeminiYoutubeVideoAnalysisService(builder,mapper,"test-key","test-model");
+        var scores=new java.util.LinkedHashMap<String,Object>();
+        for (var emotion:com.vibematch.model.enums.ProfileEmotions.values()) scores.put(emotion.name().toLowerCase(),0.0);
+        for (boolean explicitNull:java.util.List.of(true,false)) {
+            if (explicitNull) scores.put("joy",null);else scores.remove("joy");
+            String payload=mapper.writeValueAsString(Map.of("scores",scores,"confidence",.5));
+            String envelope=mapper.writeValueAsString(Map.of("candidates",java.util.List.of(Map.of("finishReason","STOP","content",Map.of("parts",java.util.List.of(Map.of("text",payload)))))));
+            server.expect(method(org.springframework.http.HttpMethod.POST)).andRespond(withSuccess(envelope,MediaType.APPLICATION_JSON));
+        }
+        assertThrows(com.vibematch.service.exception.EmotionAnalysisException.class,()->service.analyse(UUID.randomUUID(),"https://youtu.be/fixture"));
+        assertThrows(com.vibematch.service.exception.EmotionAnalysisException.class,()->service.analyse(UUID.randomUUID(),"https://youtu.be/fixture"));server.verify();
+    }
+
     @Test
     void sendsYoutubeWatchUrlAsFileDataAndParsesStructuredScores() throws Exception {
         RestClient.Builder builder = RestClient.builder();
@@ -52,6 +67,9 @@ class GeminiYoutubeVideoAnalysisServiceTest {
         server.expect(method(org.springframework.http.HttpMethod.POST))
                 .andExpect(jsonPath("$.contents[0].parts[1].file_data.file_uri")
                         .value("https://www.youtube.com/watch?v=abc123"))
+                .andExpect(jsonPath("$.contents[0].parts[1].file_data.mime_type").value("video/mp4"))
+                .andExpect(jsonPath("$.generationConfig.responseSchema.properties.timeline.maxItems").doesNotExist())
+                .andExpect(jsonPath("$.contents[0].role").value("user"))
                 .andExpect(jsonPath("$.generationConfig.responseMimeType")
                         .value("application/json"))
                 .andRespond(withSuccess(envelope, MediaType.APPLICATION_JSON));

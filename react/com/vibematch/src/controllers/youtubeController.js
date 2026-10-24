@@ -62,8 +62,8 @@ export async function analyseYoutubeCandidates(candidateIds) {
 // GET /api/v1/youtube/short-candidates/{id}/analyse-stream: real time progress for the
 // same concurrent Gemini/Imentiv analysis the endpoints above trigger synchronously.
 // Returns the open EventSource so the caller can close it once it is no longer needed.
-export function analyseWithStream(candidateId, callbacks) {
-    const url = `${API_BASE}/youtube/short-candidates/${candidateId}/analyse-stream`;
+export function analyseWithStream(candidateId, callbacks, refresh = false) {
+    const url = `${API_BASE}/youtube/short-candidates/${candidateId}/analyse-stream${refresh ? "?refresh=true" : ""}`;
     const eventSource = new EventSource(url);
 
     eventSource.addEventListener("analysis-started", (e) => {
@@ -111,6 +111,11 @@ export function analyseWithStream(candidateId, callbacks) {
 // caller's context-specific fallback
 export function apiErrorMessage(error, fallback) {
     return error?.response?.data?.detail
+        ?? error?.response?.data?.error
         ?? error?.response?.data?.message
         ?? fallback;
+}
+
+export async function fetchVideoTimeline(candidateId, signal) {
+    return (await axios.get(`${API_BASE}/youtube/short-candidates/${candidateId}/timeline`, { signal })).data;
 }

@@ -1,27 +1,10 @@
-import { useMemo } from "react";
+
 import { clampPercent, formatPercent } from "../../utils/formatters";
 import { useTheme } from "../../utils/theme";
 
 // Same row order as the EMOTION BREAKDOWN section on CreatorProfilePage.
 // exported so EmotionTimeline can borrow them instead of keeping its own copy
-const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
-
-// Mirrors the .emotion-colours palette in index.css — one signature colour per emotion.
-// if you tweak a colour, change it in BOTH places or the sliders and the heatmap will disagree
-const EMOTION_COLOURS = {
-    excitement:  "#f97316",
-    serenity:    "#38bdf8",
-    empowerment: "#ef4444",
-    playfulness: "#4ade80",
-    warmth:      "#fb923c",
-    joy:         "#fde047",
-    anger:       "#dc2626",
-    sadness:     "#6366f1",
-    intensity:   "#a855f7",
-    edginess:    "#f43f5e",
-    inspiration: "#ec4899",
-    seriousness: "#3b82f6",
-};
+import { EMOTION_KEYS, EMOTION_COLOURS } from "./emotionHeatmapConfig";
 
 const NEUTRAL = "#c6c6cd"; // hueless midpoint for the colorbar, doubles as the border colour
 const CELL_H = 34;         // px, shared by cells, row labels and the colorbar so everything lines up
@@ -93,14 +76,10 @@ function axisLabelStyle(ink) {
 export default function EmotionHeatmap({ heatmap, window: postWindow }) {
     // theme's own ramp ends - re-read whenever applyTheme fires, so switching
     // themes doesn't leave the matrix stuck on whatever it first rendered with
-    const theme = useTheme();
-    const { paper, ink } = useMemo(() => {
-        const css = getComputedStyle(document.documentElement);
-        return {
-            paper: css.getPropertyValue("--heatmap-paper").trim() || "#ffffff",
-            ink: css.getPropertyValue("--heatmap-ink").trim() || "#0b1c30",
-        };
-    }, [theme]);
+    useTheme();
+    const css = getComputedStyle(document.documentElement);
+    const paper = css.getPropertyValue("--heatmap-paper").trim() || "#ffffff";
+    const ink = css.getPropertyValue("--heatmap-ink").trim() || "#0b1c30";
 
     if (!heatmap || heatmap.isEmpty()) {
         return (

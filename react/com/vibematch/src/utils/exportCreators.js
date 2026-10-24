@@ -1,3 +1,4 @@
+import { EMOTION_KEYS } from "../components/screen elements/emotionHeatmapConfig";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { Capacitor } from "@capacitor/core";
@@ -38,7 +39,7 @@ async function triggerDownload(blob, filename) {
 }
 
 function emotionEntries(creator) {
-    return Object.entries(creator.emotionalProfile ?? {});
+    return EMOTION_KEYS.map(key => [key, creator.emotionalProfile?.[key] ?? null]);
 }
 
 // backend doesn't send age/gender/country yet, so swap the ugly "undefined" for a dash
@@ -52,7 +53,7 @@ export function exportAsTxt(creators, campaignName = 'campaign') {
             .map(p => `  - ${p.name} ${p.handle} — ${p.followers.toLocaleString()} followers`)
             .join('\n');
         const emotions = emotionEntries(c)
-            .map(([key, value]) => `  ${key.toUpperCase()}: ${formatPercent(value)}`)
+            .map(([key, value]) => `  ${key.toUpperCase()}: ${value == null ? "Not measured" : formatPercent(value)}`)
             .join('\n');
         return [
             `CREATOR: ${c.name}`,
@@ -138,7 +139,7 @@ export function exportAsPdf(creators, campaign = {}) {
         emotionEntries(c)
             .sort(([, a], [, b]) => b - a)
             .slice(0, 3)
-            .map(([key, value]) => `${key.toUpperCase()} ${formatPercent(value)}`)
+            .map(([key, value]) => `${key.toUpperCase()} ${value == null ? "Not measured" : formatPercent(value)}`)
             .join(', ') || '—',
     ]);
 
@@ -188,7 +189,7 @@ export function exportProfileAsTxt(creator, heatmap = null, campaignName = null)
         .map(p => `  - ${p.name} ${p.handle} — ${p.followers.toLocaleString()} followers`)
         .join('\n');
     const emotions = emotionEntries(creator)
-        .map(([key, value]) => `  ${key.toUpperCase()}: ${formatPercent(value)}`)
+        .map(([key, value]) => `  ${key.toUpperCase()}: ${value == null ? "Not measured" : formatPercent(value)}`)
         .join('\n');
 
     const lines = [
@@ -215,7 +216,7 @@ export function exportProfileAsTxt(creator, heatmap = null, campaignName = null)
         history.forEach(([label, postEmotions]) => {
             lines.push(`  ${label}:`);
             Object.entries(postEmotions).forEach(([key, value]) => {
-                lines.push(`    ${key.toUpperCase()}: ${formatPercent(value)}`);
+                lines.push(`    ${key.toUpperCase()}: ${value == null ? "Not measured" : formatPercent(value)}`);
             });
         });
     }
@@ -297,7 +298,7 @@ export async function exportProfileAsXlsx(creator, heatmap = null, campaignName 
         ['Platforms', platforms],
         ...(heatmap?.arcShape ? [['Emotional Arc', heatmap.arcShape]] : []),
         ...(heatmap?.peakEmotion ? [['Peak Emotion', heatmap.peakEmotion]] : []),
-        ...emotionEntries(creator).map(([key, value]) => [key.toUpperCase(), formatPercent(value)]),
+        ...emotionEntries(creator).map(([key, value]) => [key.toUpperCase(), value == null ? "Not measured" : formatPercent(value)]),
     ];
     profileRows.forEach(([field, value]) => profileSheet.addRow({ field, value }));
 
