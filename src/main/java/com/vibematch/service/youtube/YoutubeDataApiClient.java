@@ -3,6 +3,8 @@ package com.vibematch.service.youtube;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.vibematch.config.YoutubeApiProperties;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -16,7 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Minimal client for the YouTube Data API operations needed by channel sync.
+ * Client for YouTube channel discovery, video metadata, and public comments.
  * <p>
  * It resolves a handle, pages through the channel's uploads playlist, and fetches
  * detailed video metadata in provider-sized batches. Raw JSON is converted into
@@ -43,11 +45,22 @@ public class YoutubeDataApiClient {
      * @param restClientBuilder shared Spring REST client builder
      * @param properties API credentials, base URL, and scan defaults
      */
+    @Autowired
     public YoutubeDataApiClient(RestClient.Builder restClientBuilder, YoutubeApiProperties properties) {
+        this(restClientBuilder.baseUrl(properties.getBaseUrl()).requestFactory(requestFactory()).build(), properties);
+    }
+
+    /** Allows tests to supply a mock HTTP transport without overriding production timeouts. */
+    YoutubeDataApiClient(RestClient restClient, YoutubeApiProperties properties) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
-        this.restClient = restClientBuilder
-                .baseUrl(properties.getBaseUrl())
-                .build();
+        this.restClient = Objects.requireNonNull(restClient);
+    }
+
+    private static SimpleClientHttpRequestFactory requestFactory() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(10));
+        factory.setReadTimeout(Duration.ofSeconds(30));
+        return factory;
     }
 
     /**
@@ -66,6 +79,99 @@ public class YoutubeDataApiClient {
         List<String> videoIds = fetchUploadVideoIds(channel.uploadsPlaylistId(), maxUploads);
         List<YoutubeVideoSnapshot> videos = fetchVideos(videoIds);
         return new YoutubeChannelScan(channel, videos);
+    }
+
+    /**
+     * Fetches one page of top-level comments in plain text, newest first.
+     * Replies are fetched separately so no partial inline reply list is mistaken
+     * for the complete conversation.
+     */
+    public YoutubeCommentPage fetchComments(String videoId, int maxResults, String pageToken) {
+        requireConfigured();
+        JsonNode response = get(uriBuilder -> {
+            var builder = uriBuilder.path("/commentThreads")
+                    .queryParam("part", "snippet")
+                    .queryParam("videoId", videoId)
+                    .queryParam("maxResults", maxResults)
+                    .queryParam("order", "time")
+                    .queryParam("textFormat", "plainText")
+                    .queryParam("key", properties.getApiKey());
+            if (StringUtils.hasText(pageToken)) {
+                builder.queryParam("pageToken", "{pageToken}");
+                return builder.build(Map.of("pageToken", pageToken));
+            }
+            return builder.build();
+        });
+
+        List<YoutubeCommentSnapshot> comments = new ArrayList<>();
+        for (JsonNode item : commentItems(response)) {
+            JsonNode snippet = item.path("snippet");
+            comments.add(toComment(snippet.path("topLevelComment"), videoId, null,
+                    longValue(snippet, "totalReplyCount", 0L)));
+        }
+        return new YoutubeCommentPage(comments, textOrNull(response, "nextPageToken"));
+    }
+
+    /** Fetches a complete provider page of replies to a top-level comment. */
+    public YoutubeCommentPage fetchCommentReplies(String commentId, int maxResults, String pageToken) {
+        requireConfigured();
+        JsonNode response = get(uriBuilder -> {
+            var builder = uriBuilder.path("/comments")
+                    .queryParam("part", "snippet")
+                    .queryParam("parentId", "{commentId}")
+                    .queryParam("maxResults", maxResults)
+                    .queryParam("textFormat", "plainText")
+                    .queryParam("key", properties.getApiKey());
+            if (StringUtils.hasText(pageToken)) {
+                builder.queryParam("pageToken", "{pageToken}");
+                return builder.build(Map.of("commentId", commentId, "pageToken", pageToken));
+            }
+            return builder.build(Map.of("commentId", commentId));
+        });
+
+        List<YoutubeCommentSnapshot> comments = new ArrayList<>();
+        for (JsonNode item : commentItems(response)) {
+            comments.add(toComment(item, null, commentId, 0L));
+        }
+        return new YoutubeCommentPage(comments, textOrNull(response, "nextPageToken"));
+    }
+
+    private static JsonNode commentItems(JsonNode response) {
+        JsonNode items = response.path("items");
+        if (!items.isArray()) {
+            throw new YoutubeApiException("YouTube Data API response omitted the comments array");
+        }
+        return items;
+    }
+
+    private static YoutubeCommentSnapshot toComment(
+            JsonNode item, String videoId, String parentId, long replyCount) {
+        JsonNode snippet = item.path("snippet");
+        // textOriginal is not always available to API-key callers. textDisplay
+        // is plain text because every comment request sets textFormat=plainText.
+        String text = textOrNull(snippet, "textOriginal");
+        if (text == null) {
+            text = textOrNull(snippet, "textDisplay");
+        }
+        if (text == null) {
+            throw new YoutubeApiException("YouTube Data API response omitted comment text");
+        }
+        try {
+            String commentVideoId = textOrNull(snippet, "videoId");
+            return new YoutubeCommentSnapshot(
+                    requiredText(item, "id"),
+                    commentVideoId == null ? videoId : commentVideoId,
+                    parentId,
+                    text,
+                    textOrNull(snippet, "authorDisplayName"),
+                    textOrNull(snippet.path("authorChannelId"), "value"),
+                    longValue(snippet, "likeCount", 0L),
+                    Instant.parse(requiredText(snippet, "publishedAt")),
+                    Instant.parse(requiredText(snippet, "updatedAt")),
+                    replyCount);
+        } catch (java.time.format.DateTimeParseException ex) {
+            throw new YoutubeApiException("YouTube Data API returned an invalid comment timestamp", ex);
+        }
     }
 
     /** Resolves a handle and maps the channel snippet, uploads playlist, and statistics. */
@@ -210,6 +316,16 @@ public class YoutubeDataApiClient {
             String body = ex.getResponseBodyAsString();
             if (body.contains("quotaExceeded") || body.contains("dailyLimitExceeded")) {
                 throw new YoutubeQuotaExceededException("YouTube Data API quota has been exhausted", ex);
+            }
+            if (body.contains("commentsDisabled")) {
+                throw new YoutubeCommentsDisabledException("Comments are disabled for this YouTube video", ex);
+            }
+            if (body.contains("videoNotFound") || body.contains("commentNotFound")
+                    || body.contains("commentThreadNotFound")) {
+                throw new YoutubeResourceNotFoundException("YouTube video or comment was not found", ex);
+            }
+            if (body.contains("invalidPageToken")) {
+                throw new IllegalArgumentException("YouTube rejected the pageToken; restart from the first page", ex);
             }
             throw new YoutubeApiException(
                     "YouTube Data API request failed with HTTP " + ex.getStatusCode().value(),

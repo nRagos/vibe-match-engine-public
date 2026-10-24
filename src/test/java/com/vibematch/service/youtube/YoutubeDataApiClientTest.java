@@ -27,7 +27,7 @@ class YoutubeDataApiClientTest {
         YoutubeApiProperties properties = new YoutubeApiProperties();
         properties.setApiKey("test-key");
         properties.setBaseUrl("https://youtube.test");
-        YoutubeDataApiClient client = new YoutubeDataApiClient(builder, properties);
+        YoutubeDataApiClient client = new YoutubeDataApiClient(builder.baseUrl(properties.getBaseUrl()).build(), properties);
 
         server.expect(request -> {
                     var uri = request.getURI();
