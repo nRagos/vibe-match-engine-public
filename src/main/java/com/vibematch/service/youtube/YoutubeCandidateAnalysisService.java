@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Coordinates Gemini analysis for one persisted YouTube Shorts candidate.
@@ -27,7 +28,8 @@ import java.util.concurrent.CompletionException;
  * When an enabled {@link ImentivAudioEmotionService} is available, its result is folded
  * into the same completion as an additional audio signal for the content item. A failed
  * or disabled Imentiv call never fails the overall analysis - Gemini's result alone is
- * still a valid outcome.
+ * still a valid outcome. Likewise a failed Gemini call falls back to the Imentiv audio
+ * signal alone; the analysis only fails when neither provider produced a result.
  * </p>
  *
  * @author Gabriel Chetty
@@ -129,10 +131,19 @@ public class YoutubeCandidateAnalysisService {
             return persistenceService.getCompletedResult(candidateId);
         }
 
+        AtomicReference<RuntimeException> geminiFailure = new AtomicReference<>();
         try {
             CompletableFuture<YoutubeVideoEmotionAnalysisResult> geminiFuture =
                     CompletableFuture.supplyAsync(() ->
-                            geminiAnalysisService.analyse(candidateId, claim.watchUrl()));
+                                    geminiAnalysisService.analyse(candidateId, claim.watchUrl()))
+                            .exceptionally(ex -> {
+                                RuntimeException cause = unwrap(ex);
+                                geminiFailure.set(cause);
+                                log.warn("Gemini analysis failed for candidate {} "
+                                                + "(falling back to Imentiv audio if available): {}",
+                                        candidateId, cause.getMessage());
+                                return null;
+                            });
 
             CompletableFuture<ContentEmotionOutput> imentivFuture;
             if (isImentivEnabled()) {
@@ -155,6 +166,9 @@ public class YoutubeCandidateAnalysisService {
             CompletableFuture<ContentEmotionOutput> textFuture;
             if (isImentivTextEnabled()) {
                 textFuture = geminiFuture.thenApplyAsync(geminiResult -> {
+                    if (geminiResult == null) {
+                        return null;
+                    }
                     String summary = geminiResult.contentSummary();
                     if (summary == null || summary.isBlank()) {
                         log.warn("Gemini returned no content summary for candidate {} "
@@ -179,6 +193,9 @@ public class YoutubeCandidateAnalysisService {
             ContentEmotionOutput audioOutput = imentivFuture.join();
             ContentEmotionOutput textOutput = textFuture.join();
 
+            if (result == null && audioOutput == null) {
+                throw geminiFailure.get();
+            }
             return persistenceService.complete(candidateId, result, audioOutput, textOutput);
         } catch (RuntimeException failure) {
             // CompletableFuture.join() wraps a supplier's exception in CompletionException;
@@ -203,5 +220,11 @@ public class YoutubeCandidateAnalysisService {
             return cause;
         }
         return failure;
+    }
+
+    /** Unwraps an async failure to its original cause as a {@link RuntimeException}. */
+    private static RuntimeException unwrap(Throwable ex) {
+        Throwable cause = ex instanceof CompletionException && ex.getCause() != null ? ex.getCause() : ex;
+        return cause instanceof RuntimeException runtime ? runtime : new CompletionException(cause);
     }
 }

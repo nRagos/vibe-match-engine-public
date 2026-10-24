@@ -63,6 +63,10 @@ export function analyseWithStream(candidateId, callbacks) {
         callbacks.onGeminiComplete?.(JSON.parse(e.data));
     });
 
+    eventSource.addEventListener("gemini-skipped", (e) => {
+        callbacks.onGeminiSkipped?.(JSON.parse(e.data));
+    });
+
     eventSource.addEventListener("imentiv-complete", (e) => {
         callbacks.onImentivComplete?.(JSON.parse(e.data));
     });

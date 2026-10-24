@@ -28,6 +28,8 @@ export default function MultimodalAnalysisPanel({
     stage,
     geminiScores,
     geminiElapsedMs,
+    geminiSkipped,
+    geminiSkipReason,
     imentivScores,
     imentivElapsedMs,
     imentivSkipped,
@@ -67,7 +69,9 @@ export default function MultimodalAnalysisPanel({
                     name="Gemini"
                     modality="visual"
                     processingLabel="Analysing video..."
-                    complete={stage !== "processing"}
+                    complete={stage !== "processing" || geminiSkipped}
+                    skipped={geminiSkipped}
+                    skipReason={geminiSkipReason}
                     elapsedMs={geminiElapsedMs}
                     compact={compact}
                     weight={signalWeights?.visual}
