@@ -6,11 +6,13 @@ import com.vibematch.dto.youtube.YoutubeBatchAnalysisRequest;
 import com.vibematch.dto.youtube.YoutubeBatchAnalysisResponse;
 import com.vibematch.dto.youtube.YoutubeChannelSyncRequest;
 import com.vibematch.dto.youtube.YoutubeChannelSyncResponse;
+import com.vibematch.dto.youtube.YoutubeCommentsResponse;
 import com.vibematch.dto.youtube.YoutubeShortCandidateResponse;
 import com.vibematch.model.enums.YoutubeShortConfidence;
 import com.vibematch.service.youtube.YoutubeCandidateBatchAnalysisService;
 import com.vibematch.service.youtube.YoutubeCandidateQueryService;
 import com.vibematch.service.youtube.YoutubeChannelSyncService;
+import com.vibematch.service.youtube.YoutubeCommentService;
 import com.vibematch.service.youtube.YoutubeStreamingAnalysisService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,6 +54,7 @@ public class YoutubeController {
     private final YoutubeCandidateQueryService candidateQueryService;
     private final YoutubeCandidateBatchAnalysisService candidateBatchAnalysisService;
     private final YoutubeStreamingAnalysisService streamingAnalysisService;
+    private final YoutubeCommentService commentService;
 
     /**
      * Creates the YouTube API boundary with its discovery, query, and analysis workflows.
@@ -60,16 +63,37 @@ public class YoutubeController {
      * @param candidateQueryService service that reads persisted Short candidates
      * @param candidateBatchAnalysisService coordinator for ordered Gemini analysis
      * @param streamingAnalysisService coordinator for progress-streamed Gemini/Imentiv analysis
+     * @param commentService service that retrieves public comments and replies
      */
     public YoutubeController(
             YoutubeChannelSyncService channelSyncService,
             YoutubeCandidateQueryService candidateQueryService,
             YoutubeCandidateBatchAnalysisService candidateBatchAnalysisService,
-            YoutubeStreamingAnalysisService streamingAnalysisService) {
+            YoutubeStreamingAnalysisService streamingAnalysisService,
+            YoutubeCommentService commentService) {
         this.channelSyncService = channelSyncService;
         this.candidateQueryService = candidateQueryService;
         this.candidateBatchAnalysisService = candidateBatchAnalysisService;
         this.streamingAnalysisService = streamingAnalysisService;
+        this.commentService = commentService;
+    }
+
+    /** Returns one page of public top-level comments for a YouTube video or Short. */
+    @GetMapping("/videos/{videoId}/comments")
+    public YoutubeCommentsResponse listComments(
+            @PathVariable String videoId,
+            @RequestParam(defaultValue = "100") int maxResults,
+            @RequestParam(required = false) String pageToken) {
+        return commentService.listComments(videoId, maxResults, pageToken);
+    }
+
+    /** Returns one page of replies, addressed by the top-level comment's commentId. */
+    @GetMapping("/comments/{commentId}/replies")
+    public YoutubeCommentsResponse listCommentReplies(
+            @PathVariable String commentId,
+            @RequestParam(defaultValue = "100") int maxResults,
+            @RequestParam(required = false) String pageToken) {
+        return commentService.listReplies(commentId, maxResults, pageToken);
     }
 
     /**

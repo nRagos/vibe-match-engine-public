@@ -1,4 +1,6 @@
+import { useMemo } from "react";
 import { clampPercent, formatPercent } from "../../utils/formatters";
+import { useTheme } from "../../utils/theme";
 
 // Same row order as the EMOTION BREAKDOWN section on CreatorProfilePage.
 // exported so EmotionTimeline can borrow them instead of keeping its own copy
@@ -21,8 +23,6 @@ const EMOTION_COLOURS = {
     seriousness: "#3b82f6",
 };
 
-const INK = "#0b1c30";     // matches --text-h
-const PAPER = "#ffffff";   // cells now sit on plain white, like everything else
 const NEUTRAL = "#c6c6cd"; // hueless midpoint for the colorbar, doubles as the border colour
 const CELL_H = 34;         // px, shared by cells, row labels and the colorbar so everything lines up
 
@@ -38,20 +38,31 @@ function mixHex(hexA, hexB, t) {
     return `rgb(${channel(16)}, ${channel(8)}, ${channel(0)})`;
 }
 
-// 0% → paper, 50% → the base colour, 100% → a deep inked version of it
-function blendScale(baseHex, value) {
+// 0% → paper, 50% → the base colour, 100% → a deep inked version of it. paper/ink
+// are the theme's own ramp ends (see useTheme below) so this can't stay stuck on white
+function blendScale(baseHex, value, paper, ink) {
     const t = clampPercent(value) / 100;
-    if (t <= 0.5) return mixHex(PAPER, baseHex, t / 0.5);
-    return mixHex(baseHex, INK, ((t - 0.5) / 0.5) * 0.65);
+    if (t <= 0.5) return mixHex(paper, baseHex, t / 0.5);
+    return mixHex(baseHex, ink, ((t - 0.5) / 0.5) * 0.65);
 }
 
-function cellColour(emotionKey, value) {
-    return blendScale(EMOTION_COLOURS[emotionKey] ?? PAPER, value);
+function cellColour(emotionKey, value, paper, ink) {
+    return blendScale(EMOTION_COLOURS[emotionKey] ?? paper, value, paper, ink);
 }
 
-// dark text on light cells, light text once the cell gets inked
-function cellTextColour(value) {
-    return clampPercent(value) > 72 ? "#fff" : INK;
+// contrast against the actual rendered cell colour, not a fixed light/dark guess -
+// paper and ink swap places between light and dark themes, so a fixed guess would
+// pick the wrong label colour half the time
+function relativeLuminance(rgbString) {
+    const [r, g, b] = rgbString.match(/\d+/g).map(Number).map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function cellTextColour(bgColour) {
+    return relativeLuminance(bgColour) > 0.4 ? "var(--ink-on-accent)" : "#fff";
 }
 
 // one column = one post, matching the timeline chart. this used to show the
@@ -61,23 +72,36 @@ function segmentLabel(index) {
 }
 
 // vertical colorbar gradient: same blend as the cells, on the neutral hue
-function colorbarGradient() {
+function colorbarGradient(paper, ink) {
     const stops = [];
     for (let v = 0; v <= 100; v += 10) {
-        stops.push(`${blendScale(NEUTRAL, v)} ${v}%`);
+        stops.push(`${blendScale(NEUTRAL, v, paper, ink)} ${v}%`);
     }
     return `linear-gradient(to top, ${stops.join(", ")})`;
 }
 
-const axisLabelStyle = {
-    fontFamily: "var(--custom-badge)",
-    fontSize: "11px",
-    color: INK,
-    textTransform: "uppercase",
-};
+function axisLabelStyle(ink) {
+    return {
+        fontFamily: "var(--custom-badge)",
+        fontSize: "11px",
+        color: ink,
+        textTransform: "uppercase",
+    };
+}
 
 
 export default function EmotionHeatmap({ heatmap, window: postWindow }) {
+    // theme's own ramp ends - re-read whenever applyTheme fires, so switching
+    // themes doesn't leave the matrix stuck on whatever it first rendered with
+    const theme = useTheme();
+    const { paper, ink } = useMemo(() => {
+        const css = getComputedStyle(document.documentElement);
+        return {
+            paper: css.getPropertyValue("--heatmap-paper").trim() || "#ffffff",
+            ink: css.getPropertyValue("--heatmap-ink").trim() || "#0b1c30",
+        };
+    }, [theme]);
+
     if (!heatmap || heatmap.isEmpty()) {
         return (
             <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)" }}>
@@ -86,7 +110,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
         );
     }
 
-    
+
     const windowStart = postWindow?.start ?? 0;
     const segments = postWindow ? heatmap.segments.slice(postWindow.start, postWindow.end) : heatmap.segments;
 
@@ -130,7 +154,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                     }}>
                         {EMOTION_KEYS.map((key) => (
                             <span key={key} style={{
-                                ...axisLabelStyle,
+                                ...axisLabelStyle(ink),
                                 textAlign: "right",
                                 paddingRight: "0.6rem",
                                 alignSelf: "center",
@@ -147,22 +171,23 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                             gridTemplateColumns: columnTemplate,
                             gridAutoRows: `${CELL_H}px`,
                             border: `1px solid ${NEUTRAL}`,
-                            backgroundColor: PAPER,
+                            backgroundColor: paper,
                         }}>
                             {EMOTION_KEYS.map((key) => (
                                 columns.map((column) => {
                                     const value = column.emotions[key] ?? 0;
+                                    const bg = cellColour(key, value, paper, ink);
                                     return (
                                         <div
                                             key={`${key}-${column.label}`}
                                             title={`${key.toUpperCase()} · ${column.label}: ${formatPercent(value)}`}
                                             style={{
-                                                backgroundColor: cellColour(key, value),
+                                                backgroundColor: bg,
                                                 // hairline cell seams, like a plotted matrix
                                                 boxShadow: `inset 0 0 0 0.5px rgba(11, 28, 48, 0.12)`,
                                                 // set the aggregate column apart from the timeline
                                                 borderLeft: column.isOverall && columns.length > 1
-                                                    ? `2px solid ${INK}`
+                                                    ? `2px solid ${ink}`
                                                     : "none",
                                                 display: "flex",
                                                 alignItems: "center",
@@ -170,7 +195,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                                                 fontFamily: "var(--custom-badge)",
                                                 fontSize: "11px",
                                                 fontWeight: "700",
-                                                color: cellTextColour(value),
+                                                color: cellTextColour(bg),
                                             }}
                                         >
                                             {Math.round(clampPercent(value))}
@@ -188,7 +213,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                         }}>
                             {columns.map((column) => (
                                 <span key={column.label} style={{
-                                    ...axisLabelStyle,
+                                    ...axisLabelStyle(ink),
                                     fontSize: "10px",
                                     fontWeight: "700",
                                     textAlign: "center",
@@ -197,7 +222,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                                 </span>
                             ))}
                         </div>
-                        <p style={{ ...axisLabelStyle, fontSize: "10px", color: "var(--text)", textAlign: "center", marginTop: "0.35rem" }}>
+                        <p style={{ ...axisLabelStyle(ink), fontSize: "10px", color: "var(--text)", textAlign: "center", marginTop: "0.35rem" }}>
                             analysed content, oldest → newest
                         </p>
                     </div>
@@ -207,7 +232,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                         <div style={{
                             width: "20px",
                             border: `1px solid ${NEUTRAL}`,
-                            background: colorbarGradient(),
+                            background: colorbarGradient(paper, ink),
                         }} />
                         <div style={{
                             display: "flex",
@@ -216,7 +241,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                             padding: "1px 0",
                         }}>
                             {[100, 75, 50, 25, 0].map((tick) => (
-                                <span key={tick} style={{ ...axisLabelStyle, fontSize: "9px" }}>
+                                <span key={tick} style={{ ...axisLabelStyle(ink), fontSize: "9px" }}>
                                     {tick}
                                 </span>
                             ))}

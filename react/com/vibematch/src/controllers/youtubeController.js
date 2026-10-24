@@ -9,6 +9,17 @@
 import axios from "axios";
 import { API_BASE } from "../config";
 
+// Preparation only: the backend does not run an emotion provider yet.
+export async function prepareYoutubeComments(candidateId) {
+    const response = await axios.post(`${API_BASE}/youtube/short-candidates/${candidateId}/comments/prepare`);
+    return response.data;
+}
+
+export async function fetchYoutubeCommentPreparation(candidateId, signal) {
+    const response = await axios.get(`${API_BASE}/youtube/short-candidates/${candidateId}/comments/status`, { signal });
+    return response.data;
+}
+
 // GET /api/v1/creators — searches the creator picker and unwraps its paged response
 export async function fetchCreators(query = "") {
     const response = await axios.get(`${API_BASE}/creators`, {

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>VibeMatch</title>
+
+    <!--
+      The Android app shows this page (server.errorPath in capacitor.config.json)
+      when it can't reach the live site. It's served from inside the APK, so it
+      can't use anything from the network (no web fonts, no app code), and on
+      Android it has no access to Capacitor plugins either.
+    -->
+    <style>
+      :root {
+        --text: #45464d;
+        --text-h: #0b1c30;
+        --bg: #f8f9ff;
+        --border: #c6c6cd;
+        --container-bg: #ffffff;
+        --primary: #000000;
+        --on-primary: #ffffff;
+        color-scheme: light;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+      body {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+        font: 16px/145% system-ui, 'Segoe UI', Roboto, sans-serif;
+        color: var(--text);
+        background: var(--bg);
+      }
+
+      .card {
+        width: 100%;
+        max-width: 24rem;
+        padding: 2rem 1.5rem;
+        text-align: center;
+        background: var(--container-bg);
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        box-shadow: 0 4px 6px rgba(15, 23, 42, 0.05);
+      }
+
+      .logo { width: 48px; height: 48px; margin-bottom: 1rem; }
+      h1 { margin-bottom: 0.5rem; font-size: 1.25rem; color: var(--text-h); }
+      p { margin-bottom: 1.5rem; }
+
+      button {
+        width: 100%;
+        padding: 0.75rem 1rem;
+        border: 0;
+        border-radius: 0.5rem;
+        font: inherit;
+        font-weight: 600;
+        color: var(--on-primary);
+        background: var(--primary);
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img src="/logo.svg" alt="" class="logo" />
+      <h1>Can't reach VibeMatch</h1>
+      <p>
+        VibeMatch needs an internet connection. Check your Wi-Fi or mobile data.
+        It'll reconnect by itself once you're back online.
+      </p>
+      <button type="button" id="retry">Try again</button>
+    </main>
+
+    <script>
+      // must match server.url in capacitor.config.json
+      const APP_URL = "https://getvibematch.web.app/";
+
+      // replace, not assign, so the back button doesn't land on this page again
+      const retry = () => location.replace(APP_URL);
+
+      document.getElementById("retry").addEventListener("click", retry);
+      window.addEventListener("online", retry);
+    </script>
+  </body>
+</html>

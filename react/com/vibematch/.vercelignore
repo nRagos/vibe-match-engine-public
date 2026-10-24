@@ -1,0 +1,7 @@
+# Native / build output — Vercel only needs the web source
+android/
+dist/
+node_modules/
+.env
+.env.*
+transcripts/

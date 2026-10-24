@@ -116,10 +116,10 @@ export default function ViewCampaignsPage() {
         // no primary button lives on this page today, but --page-accent is set anyway
         // so the destructive Delete button below has an explicit ink to defend against
         // (see its own comment) and so anything added later is automatically right
-        <div style={{ position: "relative", "--page-accent": "#1e3a8a", "--page-accent-ink": "#ffffff" }}>
+        <div style={{ position: "relative", "--page-accent": "#42dfed", "--page-accent-ink": "var(--ink-on-accent)" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1 className="page-heading"> View <RainbowWord word="Campaigns" /> </h1>
+            <h1 className="page-heading">View <RainbowWord word="Campaigns" /></h1>
             {error && <p className="error-text">{error}</p>}
 
             {/* own row, outside the totalElements gate below - a zero-result search

@@ -4,11 +4,13 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Profile;
 
 import com.vibematch.config.HumeApiProperties;
 import com.vibematch.config.YoutubeApiProperties;
+import com.vibematch.config.YoutubeCommentPreparationProperties;
 
 /**
  * Spring Boot entry point for the VibeMatch engine.
@@ -23,8 +25,9 @@ import com.vibematch.config.YoutubeApiProperties;
  * @since 2026-05-05
  */
 @SpringBootApplication
-@EnableConfigurationProperties({HumeApiProperties.class, YoutubeApiProperties.class})
+@EnableConfigurationProperties({HumeApiProperties.class, YoutubeApiProperties.class, YoutubeCommentPreparationProperties.class})
 @EnableCaching
+@EnableScheduling
 public class VibeMatchApplication {
     /**
      * Starts the Spring application context.

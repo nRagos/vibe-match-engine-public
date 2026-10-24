@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Modal from "./Modal";
+import YoutubeCommentPreparation from "./YoutubeCommentPreparation";
 
 // the 8 plutchik axes each short gets scored on, with their palette colours.
 //these are the 8, NOT the 12 vibe axes the campaign builder uses
@@ -104,6 +105,7 @@ export default function CreatorContent({ videos }) {
                 >
                     WATCH ON YOUTUBE ↗
                 </a>
+                {openVideo && <YoutubeCommentPreparation key={openVideo.id} candidateId={openVideo.id} />}
             </Modal>
         </>
     );

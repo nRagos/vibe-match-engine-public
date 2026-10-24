@@ -7,7 +7,7 @@ import VibeRadar from "./VibeRadar";
 export function GeneralCard({ title, content, icon: Icon, accent, ink }) {
     // only set these when there's an accent, otherwise var() fallbacks handle it
     const accentVars = accent
-        ? { "--card-accent": accent, "--card-ink": ink ?? "#ffffff" }
+        ? { "--card-accent": accent, "--card-ink": ink ?? "var(--ink-on-accent)" }
         : undefined;
 
     return (
@@ -85,7 +85,7 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, on
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                     {/* each vibe pill wears its own emotion colour now */}
                     {topVibes.map(v => (
-                        <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "#0b1c30" }}>
+                        <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "var(--ink-on-accent)" }}>
                             {v.toUpperCase()}
                         </span>
                     ))}
@@ -157,7 +157,7 @@ export function CreatorCard({ creator, onClick, campaignEmotions, threshold, sho
                 go at them */}
             {!creator.hasEmotionalProfile && (
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <span className="pill" style={{ backgroundColor: "var(--warning-container)", color: "#0b1c30" }}>
+                    <span className="pill" style={{ backgroundColor: "var(--warning-container)", color: "var(--text-h)" }}>
                         NOT YET ANALYSED
                     </span>
                 </div>

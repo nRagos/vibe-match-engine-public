@@ -1,5 +1,7 @@
 // the "01 pre-processing / 02 vibe scoring" explainer, moved out of the shortlist into the home roadmap.
 // formula changes here need HowScoreIsCalculatedModal updating too (VibeMatchService owns the truth)
+import RainbowWord from "./screen elements/RainbowWord";
+
 export default function MatchExplainer() {
     return (
         // auto-fit not 1fr 1fr - two fixed columns go uncomfortably narrow inside a modal
@@ -47,13 +49,13 @@ export default function MatchExplainer() {
                     Who gets considered
                 </h4>
                 <p style={{
-                    fontFamily: "var(--custom-badge)",
+                    fontFamily: "var(--custom-explainer)",
                     fontSize: "14px",
                     color: "var(--text)",
                     lineHeight: 1.65,
                     margin: 0,
                 }}>
-                    Creators are narrowed to a candidate set before scoring runs. To qualify, a creator must be present on at least one of the campaign's required platforms. Optional filters (follower range, content category) narrow the pool further.
+                    Before anyone is scored, the pool is narrowed. A creator has to be on at least one platform the campaign requires. Follower range and content category cut it down further.
                 </p>
             </div>
 
@@ -85,7 +87,7 @@ export default function MatchExplainer() {
                         fontWeight: 500,
                         margin: 0,
                     }}>
-                        Vibe scoring
+                        <RainbowWord word="Vibe" /> scoring
                     </p>
                 </div>
                 <div style={{ margin: "0 0 12px" }}>
@@ -101,7 +103,7 @@ export default function MatchExplainer() {
                         RMSD
                     </h4>
                     <p style={{
-                        fontFamily: "var(--custom-badge)",
+                        fontFamily: "var(--custom-explainer)",
                         fontSize: "13px",
                         color: "var(--text)",
                         opacity: 0.75,
@@ -113,13 +115,13 @@ export default function MatchExplainer() {
                     </p>
                 </div>
                 <p style={{
-                    fontFamily: "var(--custom-badge)",
+                    fontFamily: "var(--custom-explainer)",
                     fontSize: "14px",
                     color: "var(--text)",
                     lineHeight: 1.65,
                     margin: 0,
                 }}>
-                    The campaign's target vibe, dialled in by the brand, is compared to the creator's measured vibe, extracted by multimodal affective computing models. Both are expressed across 8 Plutchik emotions. RMSD scores per-dimension alignment.
+                    Your target <RainbowWord word="vibe" /> is held up against the creator's measured <RainbowWord word="vibe" />, both across 8 Plutchik emotions. RMSD measures how far apart they sit on each one, then averages it.
                 </p>
             </div>
         </div>

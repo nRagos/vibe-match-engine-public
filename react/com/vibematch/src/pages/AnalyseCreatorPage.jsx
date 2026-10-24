@@ -306,7 +306,7 @@ export default function AnalyseCreatorPage() {
 
     return (
         // --page-accent wears the same green as this page's "Analyse a creator" card
-        <div className="analyse-creator-page emotion-colours" style={{ position: "relative", "--page-accent": "#065f46", "--page-accent-ink": "#ffffff" }}>
+        <div className="analyse-creator-page emotion-colours" style={{ position: "relative", "--page-accent": "#7fdc60", "--page-accent-ink": "var(--ink-on-accent)" }}>
             <header className="analyse-creator-header">
                 {/* the × sits in the heading row so the intro copy gets full width on phones */}
                 <div className="page-header-row">
