@@ -31,4 +31,4 @@ jobs:
           distribution: microsoft
           java-version: '25'
       - run: >-
-          bash mvnw -Dtest=YoutubeComment*Test,YoutubeDataApiClientTest test
+          mvn "-Dtest=YoutubeComment*Test,YoutubeDataApiClientTest" test
