@@ -9,6 +9,7 @@ import com.vibematch.service.youtube.YoutubeConflictException;
 import com.vibematch.service.youtube.YoutubeCommentsDisabledException;
 import com.vibematch.service.youtube.YoutubeQuotaExceededException;
 import com.vibematch.service.youtube.YoutubeResourceNotFoundException;
+import com.vibematch.service.youtube.YoutubeCommentPreparationBusyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -27,7 +28,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * @version 2.0
  * @since 2026-08-09
  */
-@RestControllerAdvice(assignableTypes = YoutubeController.class)
+@RestControllerAdvice(assignableTypes = {YoutubeController.class, YoutubeCommentPreparationController.class})
 public class YoutubeControllerAdvice {
 
     /**
@@ -83,8 +84,8 @@ public class YoutubeControllerAdvice {
      * @param ex upstream quota failure
      * @return client-facing rate-limit detail
      */
-    @ExceptionHandler(YoutubeQuotaExceededException.class)
-    ProblemDetail quota(YoutubeQuotaExceededException ex) {
+    @ExceptionHandler({YoutubeQuotaExceededException.class, YoutubeCommentPreparationBusyException.class})
+    ProblemDetail quota(RuntimeException ex) {
         return problem(HttpStatus.TOO_MANY_REQUESTS, ex);
     }
 

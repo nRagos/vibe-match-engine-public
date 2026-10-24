@@ -47,7 +47,7 @@ class YoutubeCommentApiClientTest {
         properties = new YoutubeApiProperties();
         properties.setApiKey("test-key");
         properties.setBaseUrl("https://youtube.test");
-        client = new YoutubeDataApiClient(builder, properties);
+        client = new YoutubeDataApiClient(builder.baseUrl(properties.getBaseUrl()).build(), properties);
     }
 
     @Test

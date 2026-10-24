@@ -1,0 +1,34 @@
+name: YouTube comment preparation tests
+
+on:
+  pull_request:
+    paths: ['src/**', 'react/com/vibematch/**', '.github/workflows/youtube-comment-tests.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: comment_tests
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      COMMENT_TEST_POSTGRES_URL: jdbc:postgresql://localhost:5432/comment_tests
+      COMMENT_TEST_POSTGRES_USER: postgres
+      COMMENT_TEST_POSTGRES_PASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: microsoft
+          java-version: '25'
+      - run: >-
+          bash mvnw -Dtest=YoutubeComment*Test,YoutubeDataApiClientTest test

@@ -3,6 +3,8 @@ package com.vibematch.service.youtube;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.vibematch.config.YoutubeApiProperties;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -43,11 +45,22 @@ public class YoutubeDataApiClient {
      * @param restClientBuilder shared Spring REST client builder
      * @param properties API credentials, base URL, and scan defaults
      */
+    @Autowired
     public YoutubeDataApiClient(RestClient.Builder restClientBuilder, YoutubeApiProperties properties) {
+        this(restClientBuilder.baseUrl(properties.getBaseUrl()).requestFactory(requestFactory()).build(), properties);
+    }
+
+    /** Allows tests to supply a mock HTTP transport without overriding production timeouts. */
+    YoutubeDataApiClient(RestClient restClient, YoutubeApiProperties properties) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
-        this.restClient = restClientBuilder
-                .baseUrl(properties.getBaseUrl())
-                .build();
+        this.restClient = Objects.requireNonNull(restClient);
+    }
+
+    private static SimpleClientHttpRequestFactory requestFactory() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(10));
+        factory.setReadTimeout(Duration.ofSeconds(30));
+        return factory;
     }
 
     /**
