@@ -40,23 +40,31 @@ const CAPABILITIES = [
         accent: "var(--card-1-accent)",
         ink: "var(--ink-on-accent)",
         title: "Build a campaign",
-        subtitle: "Two steps: who you're after, then how it should feel.",
+        subtitle: "Two steps: who you want to reach, then how their content should feel.",
         diagram: CampaignFlowDiagram,
         body: (
             <>
                 <p style={beat}>
-                    <span style={lead}>Keywords aren't decoration.</span> They're what creators get
-                    filtered against, so "lifestyle, ootd" and "gaming, esports" pull genuinely
-                    different people.
+                    <span style={lead}>A campaign is a simple brief.</span> It sets out who you want to
+                    reach and the feeling their content should already carry. VibeMatch handles the
+                    rest.
                 </p>
                 <p style={beat}>
-                    <span style={lead}>The dials aren't a pie.</span> Each moves on its own, so a
-                    campaign can be maxed on anticipation <em>and</em> joy at once — or describe the{" "}
-                    <RainbowWord word="vibe" /> in a sentence and let the AI place them for you.
+                    <span style={lead}>Keywords decide who is considered at all.</span> A campaign
+                    tagged "lifestyle, ootd" and one tagged "gaming, esports" draw from two very
+                    different pools of creators.
                 </p>
                 <p style={beat}>
-                    <span style={lead}>The threshold is yours to move.</span> 70% by default. Up for
-                    a pickier campaign, down to cast a wider net.
+                    <span style={lead}>The dials set the feeling.</span> Each of the eight emotions
+                    moves independently, so a single campaign can sit high on anticipation{" "}
+                    <em>and</em> joy at the same time. If you would rather put it into words, describe
+                    the <RainbowWord word="vibe" /> in a sentence and the AI will set the dials for
+                    you.
+                </p>
+                <p style={beat}>
+                    <span style={lead}>The threshold decides who makes the cut.</span> Any creator
+                    whose match score falls below it, 70% by default, is left off the shortlist. Raise
+                    it for a pickier campaign; lower it to cast a wider net.
                 </p>
             </>
         ),
@@ -73,19 +81,20 @@ const CAPABILITIES = [
         accent: "var(--card-2-accent)",
         ink: "var(--ink-on-accent)",
         title: "Analyse a creator",
-        subtitle: "Where the emotional profiles come from.",
+        subtitle: "Where every emotional profile comes from.",
         diagram: AnalysisPipelineDiagram,
         body: (
             <>
                 <p style={beat}>
-                    <span style={lead}>Nobody can be matched until we know what they feel like.</span>{" "}
-                    Analysing a creator reads their real content — video, audio and frames — and turns
-                    it into a profile on the same axes your campaign uses.
+                    <span style={lead}>The profile comes from the content.</span> VibeMatch watches a
+                    creator's recent YouTube Shorts and measures the emotional tone those videos put
+                    across. The resulting profile reflects what a viewer picks up on screen; the
+                    creator's own mood off camera plays no part.
                 </p>
                 <p style={beat}>
-                    <span style={lead}>It's once per creator, not once per campaign.</span> Every
-                    campaign you build matches against the profile that already exists. Re-run it when
-                    their content has moved on.
+                    <span style={lead}>One analysis serves every campaign.</span> Once a creator has a
+                    profile, every campaign you build is matched against it. Re-run the analysis when
+                    their content moves on.
                 </p>
             </>
         ),
@@ -100,21 +109,28 @@ const CAPABILITIES = [
         accent: "var(--card-3-accent)",
         ink: "var(--ink-on-accent)",
         title: "Review your matches",
-        subtitle: "And why each creator scored what they scored.",
+        subtitle: "And why each creator scored the way they did.",
         diagram: ShortlistRankingDiagram,
         body: (
             <>
                 <p style={beat}>
-                    <span style={lead}>Every campaign gets a card.</span> Brand, deadline, keywords,
-                    its two strongest <RainbowWord word="vibe" /> emotions, and how many creators
-                    cleared the threshold. A dash means matching hasn't run yet.
+                    <span style={lead}>Every campaign ends up here.</span> Once creators have been
+                    analysed, VibeMatch compares each profile against your target and ranks everyone
+                    who clears the threshold.
                 </p>
                 <p style={beat}>
-                    <span style={lead}>Open one for the ranked shortlist.</span> Every creator who
-                    cleared the bar, each showing how their profile lines up with what you asked for.
+                    <span style={lead}>Each campaign has its own card.</span> It shows the brand, the
+                    deadline, the keywords, the campaign's two strongest{" "}
+                    <RainbowWord word="vibe" /> emotions, and how many creators cleared the threshold.
+                    A dash in place of that number means matching has not run yet.
+                </p>
+                <p style={beat}>
+                    <span style={lead}>Open a card for the ranked shortlist.</span> It lists every
+                    creator who cleared the bar, each showing how closely their profile lines up with
+                    what you asked for.
                 </p>
                 <p style={{ ...beat, marginBottom: "18px" }}>
-                    Two things happen behind that number, and they're easy to mix up:
+                    Two things happen behind each score, and they are easy to mix up:
                 </p>
             </>
         ),
@@ -132,18 +148,20 @@ const CAPABILITIES = [
         accent: "var(--card-4-accent)",
         ink: "var(--ink-on-accent)",
         title: "Browse creators",
-        subtitle: "The whole roster, not just one campaign's shortlist.",
+        subtitle: "The full roster, beyond any one campaign's shortlist.",
         diagram: CreatorGridDiagram,
         body: (
             <>
                 <p style={beat}>
-                    <span style={lead}>Everyone we've analysed lives here.</span> Searchable and
-                    paginated, with their platforms and top <RainbowWord word="vibes" /> right on the
-                    card.
+                    <span style={lead}>Every creator VibeMatch has analysed lives here,</span> whether
+                    or not they are attached to a campaign yet. The list is searchable and paginated,
+                    and each card shows the creator's platform and top{" "}
+                    <RainbowWord word="vibes" /> at a glance.
                 </p>
                 <p style={beat}>
-                    <span style={lead}>No campaign attached, so no match score.</span> Open a creator
-                    for their full emotional profile, analysed content and{" "}
+                    <span style={lead}>Match scores need a campaign.</span> The roster sits outside
+                    any single campaign, however, so there is no target to measure creators against
+                    here. Open a creator to see their full emotional profile, analysed content, and{" "}
                     <RainbowWord word="vibe" /> timeline.
                 </p>
             </>

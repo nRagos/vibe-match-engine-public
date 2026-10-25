@@ -179,7 +179,7 @@ export default function CreatorProfilePage() {
                             <strong>{p.name}</strong>{" "}
                             {/* only link it if there's a real url - our seeded handles go nowhere */}
                             {p.accountUrl ? (
-                                <a href={p.accountUrl} target="_blank" rel="noopener noreferrer" style={{ color: "var(--secondary)" }}>
+                                <a href={p.accountUrl} target="_blank" rel="noopener noreferrer" className="link-external" style={{ marginTop: 0 }}>
                                     {p.handle} ↗
                                 </a>
                             ) : (

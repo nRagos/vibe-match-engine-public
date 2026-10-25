@@ -39,6 +39,21 @@
   --card-3-accent: #a8d8e8; /* Review your matches */
   --card-4-accent: #efbedb; /* Browse creators */
 
+  /* target (what the brand asked for) vs measured (what we found) - the one
+     comparison pair that shows up everywhere a score gets explained (the radar
+     charts, the score-calculation popup). warm vs cool by default, unchanged from
+     before; the 3 colourblind themes below swap it for that theme's own verified
+     primary/secondary pair instead */
+  --target-ink: #c2410c;
+  --measured-ink: #0f766e;
+
+  /* the 3 "what VibeMatch is for" point borders on the home page - same deal as
+     the card accents: fixed everywhere by default, only the colourblind themes
+     below give them a safer set */
+  --home-point-1: #c17d54;
+  --home-point-2: #7fa88a;
+  --home-point-3: #7191a8;
+
   /* surface tints */
   --surface-container-low: #eff4ff;
   --surface-container: #e5eeff;
@@ -383,6 +398,18 @@
   --card-2-accent: #97f7d4; /* was green -> bluish-green */
   --card-3-accent: #97cdf7; /* was blue -> blue (kept the family) */
   --card-4-accent: #af97f7; /* was pink -> violet */
+
+  /* reuse this theme's own primary/secondary - already verified distinct under
+     its own deficiency (0.7-1.0 apart), better than the fixed orange/teal pair
+     manages under protan/deutan (0.4-0.47) */
+  --target-ink: var(--primary);
+  --measured-ink: var(--secondary);
+
+  /* home-page "what this is for" points reuse the same card hues instead of
+     their own muted defaults - one less set of colours to re-verify per theme */
+  --home-point-1: var(--card-1-accent);
+  --home-point-2: var(--card-2-accent);
+  --home-point-3: var(--card-3-accent);
 }
 
 /* native date pickers/scrollbars/autofill follow color-scheme on <html>, but
@@ -2751,26 +2778,40 @@ textarea.form-input {
 .provider-reading { display: flex; gap: .5rem; align-items: center; margin: .25rem 0; }
 .provider-reading .progress-track { flex: 1; }
 .provider-reading small { width: 40px; text-align: right; }
-.controlled-youtube-player { height: clamp(220px, 34dvh, 340px); min-width: 200px; overflow: hidden; border-radius: 10px; background: #090d12; }
+.controlled-youtube-player { height: clamp(220px, 34dvh, 340px); min-width: 200px; overflow: hidden; border-radius: var(--radius); background: #090d12; }
 .controlled-youtube-player iframe { width: 100%; height: 100%; border: 0; }
-.video-external-link { display: inline-block; margin-top: .65rem; color: var(--secondary); font-size: .8rem; }
-.video-vibe-timeline { margin-top: 1rem; padding: .9rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-container); }
+
+/* one link style for "go watch this elsewhere" - used to be three different
+   treatments across the app (a button here, invisible plain text there, a
+   barely-visible inline colour somewhere else). mono + underline + secondary so
+   it reads as a link in every theme without needing its own colour pair */
+.link-external {
+    display: inline-block;
+    margin-top: .65rem;
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    color: var(--secondary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.link-external:hover { opacity: 0.8; }
+.video-vibe-timeline { margin-top: 1rem; padding: .9rem; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface-container); }
 .vibe-timeline-heading { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .vibe-timeline-heading .form-label { margin: 0; }
 .vibe-timeline-time { font: 11px var(--custom-badge); white-space: nowrap; }
-.vibe-timeline-reading { display: flex; align-items: center; gap: .5rem; margin: .75rem 0 .2rem; text-transform: capitalize; font-size: .85rem; }
-.vibe-timeline-reading > span:last-child { margin-left: auto; font-size: .75rem; color: var(--text); }
+.vibe-timeline-reading { display: flex; align-items: center; gap: .5rem; margin: .75rem 0 .2rem; text-transform: capitalize; font-family: var(--custom-body); font-size: .85rem; color: var(--text-h); font-weight: 600; }
+.vibe-timeline-reading > span:last-child { margin-left: auto; font-family: var(--custom-badge); font-weight: 500; font-size: .7rem; color: var(--text); text-transform: uppercase; }
 .vibe-timeline-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-.vibe-timeline-scrubber { position: relative; cursor: grab; touch-action: pan-y; user-select: none; overflow: hidden; border-radius: 8px; }
+.vibe-timeline-scrubber { position: relative; cursor: grab; touch-action: pan-y; user-select: none; overflow: hidden; border-radius: var(--radius); }
 .vibe-timeline-scrubber:active { cursor: grabbing; }
-.vibe-timeline-scrubber:focus-visible { outline: 3px solid var(--secondary); outline-offset: 3px; }
+.vibe-timeline-scrubber:focus-visible { outline: 3px solid var(--secondary-container); outline-offset: 3px; }
 .vibe-timeline-scrubber svg { display: block; width: 100%; height: 96px; }
 .vibe-timeline-position-dot { position: absolute; left: 50%; width: 10px; height: 10px; border: 2px solid var(--surface-container-low); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
 .vibe-timeline-scrubber.is-playing .vibe-timeline-track { transition: transform 250ms linear; }
-.vibe-timeline-legend { display: flex; flex-wrap: wrap; gap: .3rem .65rem; margin: .5rem 0; font-size: .65rem; text-transform: capitalize; }
+.vibe-timeline-legend { display: flex; flex-wrap: wrap; gap: .3rem .65rem; margin: .5rem 0; font-family: var(--custom-badge); font-size: .65rem; color: var(--text); text-transform: uppercase; letter-spacing: 0.04em; }
 .vibe-timeline-legend span { display: inline-flex; align-items: center; gap: .3rem; }
 .vibe-timeline-legend i { width: 6px; height: 6px; display: inline-block; border-radius: 50%; }
-.vibe-timeline-caption { font-size: .65rem; margin: .35rem 0 0; color: var(--text); line-height: 1.5; }
-.vibe-timeline-empty { font-size: .85rem; line-height: 1.5; }
+.vibe-timeline-caption { font-family: var(--custom-badge); font-size: .65rem; margin: .35rem 0 0; color: var(--text); line-height: 1.5; }
+.vibe-timeline-empty { font-family: var(--custom-body); font-size: .85rem; line-height: 1.5; color: var(--text); }
 @media (max-width: 600px) { .provider-cards { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .vibe-timeline-track { transition: none !important; } }

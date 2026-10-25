@@ -95,10 +95,11 @@ function MiniBars({ heights, colours, height = 28 }) {
 
 // ===== 1. build a campaign: two steps in, a cutoff out =====
 
-// same three colours the platform pills wear over in StepOne
+// YouTube only for now - same red StepOne's single platform pill wears.
+// was three platforms until the channel picker got benched down to just YouTube;
+// kept as a list of one instead of hardcoding a single pill, so adding a platform
+// back later is a one-line change here too
 const PLATFORMS = [
-    { name: "Instagram", colour: "#a855f7" },
-    { name: "TikTok", colour: "#2dd4bf" },
     { name: "YouTube", colour: "#ef4444" },
 ];
 

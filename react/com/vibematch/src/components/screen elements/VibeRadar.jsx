@@ -1,8 +1,10 @@
 import { EMOTION_KEYS } from "./emotionHeatmapConfig";
 
-// same t/c colours the score explainer uses - keep them matching or the modal lies
-const TARGET_COLOUR = "#c2410c";
-const CREATOR_COLOUR = "#0f766e";
+// same t/c colours the score explainer uses - keep them matching or the modal lies.
+// themed via CSS vars now (see --target-ink/--measured-ink in index.css) so the
+// colourblind themes can swap in their own verified-safe pair instead
+const TARGET_COLOUR = "var(--target-ink)";
+const CREATOR_COLOUR = "var(--measured-ink)";
 
 // point on a circle at some angle + radius, same helper the pie chart uses
 function pointOnCircle(cx, cy, angleDeg, radius) {

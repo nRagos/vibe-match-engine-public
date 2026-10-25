@@ -13,7 +13,11 @@ export default function ShortVideoViewer({ video }) {
         <ControlledYoutubePlayer videoId={video.youtubeVideoId} title={video.title || "Video"}
             onReady={ready} onClock={setTime} onPlayback={setPlaying} onError={setError} />
         {error && <p role="alert" className="error-text">{error}</p>}
-        <a href={video.watchUrl} target="_blank" rel="noopener noreferrer" className="video-external-link">Watch on YouTube ↗</a>
+        {/* a proper button, not a text link - this is the main thing to do if the
+            player doesn't work, deserves more than a small line of text */}
+        <a href={video.watchUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary" style={{ display: "inline-block", marginTop: "0.65rem" }}>
+            Watch on YouTube ↗
+        </a>
         <YoutubeCommentPreparation candidateId={video.id} />
         <VideoVibeTimeline video={video} playerRef={player} time={time} playing={playing} onSeek={setTime} />
     </>;

@@ -62,16 +62,18 @@ export default function HomePage() {
                 <div className="home-about-grid">
                     {/* each point wears a dialled-down version of an emotion colour - still
                         ties the section to the palette the rest of the app scores on, but
-                        muted so it doesn't fight the vivid pills elsewhere on the page */}
-                    <div className="home-about-point" style={{ "--point": "#c17d54" }}>
+                        muted so it doesn't fight the vivid pills elsewhere on the page.
+                        themed via CSS vars (see --home-point-1..3 in index.css) so the
+                        colourblind themes get their own safe set instead of these exact hues */}
+                    <div className="home-about-point" style={{ "--point": "var(--home-point-1)" }}>
                         <h3>Describe the <RainbowWord word="vibe" rainbow /></h3>
                         <p>Set the 8 emotion dials yourself, or describe the brief and let AI place them.</p>
                     </div>
-                    <div className="home-about-point" style={{ "--point": "#7fa88a" }}>
+                    <div className="home-about-point" style={{ "--point": "var(--home-point-2)" }}>
                         <h3>We read the creators</h3>
-                        <p>AI profiles their real content — video, audio, images — on those same axes.</p>
+                        <p>AI profiles their real content — video, audio, speech — on those same emotions.</p>
                     </div>
-                    <div className="home-about-point" style={{ "--point": "#7191a8" }}>
+                    <div className="home-about-point" style={{ "--point": "var(--home-point-3)" }}>
                         <h3>Get a ranked shortlist</h3>
                         <p>Every match comes with the reason behind its score, not just a number.</p>
                     </div>

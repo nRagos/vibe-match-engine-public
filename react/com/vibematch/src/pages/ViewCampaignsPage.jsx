@@ -196,8 +196,10 @@ export default function ViewCampaignsPage() {
                     <button className="btn-secondary" type="button" onClick={() => setConfirmTarget(null)}>
                         Cancel
                     </button>
-                    {/* destructive, so it swaps the usual primary colour for error red */}
-                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "#ffffff" }} onClick={confirmDelete}>
+                    {/* destructive, so it swaps the usual primary colour for error red - text still
+                        borrows --on-primary, since that's already the themed "dark or light" pick
+                        and plain white fails contrast on a couple of themes' error red */}
+                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "var(--on-primary)" }} onClick={confirmDelete}>
                         Delete
                     </button>
                 </div>

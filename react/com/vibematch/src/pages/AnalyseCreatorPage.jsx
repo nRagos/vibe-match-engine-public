@@ -496,7 +496,9 @@ function CandidateResult({
                 <div>
                     <p className="form-label">LATEST OF {batchSize} SHORT{batchSize === 1 ? "" : "S"}</p>
                     <h2>{candidate.title}</h2>
-                    <a href={candidate.watchUrl} target="_blank" rel="noreferrer">
+                    {/* was a bare <a> with no class - the global `a { text-decoration: none;
+                        color: inherit }` rule made it completely invisible as a link */}
+                    <a href={candidate.watchUrl} target="_blank" rel="noreferrer" className="link-external">
                         Watch on YouTube ↗
                     </a>
                     {status === "ANALYSING" && <p>Gemini is analysing the Video</p>}
