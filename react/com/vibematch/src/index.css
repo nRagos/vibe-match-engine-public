@@ -51,10 +51,15 @@
      pills, home cards) that doesn't change with the theme - so this doesn't either */
   --ink-on-accent: #0b1c30;
 
-  /* the two ends of the heatmap's colour ramp - paper is the "nothing happened"
-     end, ink is "maximum happened". themed so a dark bg doesn't blend everything
-     toward invisible white */
-  --heatmap-paper: #ffffff;
+  /* "vibe" in small text - one solid colour per theme that passes contrast
+     (classic violet is ~5.4:1 on the page bg) */
+  --vibe-ink: #7c3aed;
+
+  /* the heatmap's gray -> red ramp. cold = "barely there", hot = "this emotion
+     ran the show". ink is just the axis label colour. themed so dark mode
+     doesn't get a glowing white grid */
+  --heatmap-cold: #eceef1;
+  --heatmap-hot: #b91c1c;
   --heatmap-ink: #0b1c30;
 
 /* custom fonts that I got for the stuff (TEST */
@@ -108,8 +113,10 @@
   --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.4);
   --shadow-float: 0 10px 15px rgba(0, 0, 0, 0.5);
   --topnav-bg: rgba(13, 17, 23, 0.85);
-  --heatmap-paper: #161b22;
+  --heatmap-cold: #262c36;
+  --heatmap-hot: #f05252;
   --heatmap-ink: #e6edf3;
+  --vibe-ink: #c4b5fd;
   color-scheme: dark;
 }
 
@@ -138,8 +145,10 @@
   --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.5);
   --shadow-float: 0 10px 20px rgba(0, 229, 255, 0.12);
   --topnav-bg: rgba(10, 14, 20, 0.85);
-  --heatmap-paper: #10151f;
+  --heatmap-cold: #1c2330;
+  --heatmap-hot: #ff4d6a;
   --heatmap-ink: #eaf6ff;
+  --vibe-ink: #d8b4fe;
   color-scheme: dark;
 }
 
@@ -169,8 +178,10 @@
   --shadow-card: 0 4px 6px rgba(88, 28, 135, 0.08);
   --shadow-float: 0 10px 15px rgba(88, 28, 135, 0.15);
   --topnav-bg: rgba(253, 244, 255, 0.85);
-  --heatmap-paper: #ffffff;
+  --heatmap-cold: #f1edf5;
+  --heatmap-hot: #be123c;
   --heatmap-ink: #2e1065;
+  --vibe-ink: #7c3aed;
   color-scheme: light;
 }
 
@@ -353,11 +364,13 @@ a {
 
 .topnav-link:hover { background-color: var(--surface-container-high); }
 
-/* the page you're currently on gets bold + a black underline */
-.topnav-link-active {
-    color: var(--text-h);
+/* the page you're currently on gets a filled tab. the old bold + underline was too
+   easy to miss (UI review), so now it's a proper dark block you can't not see */
+.topnav-link-active,
+.topnav-link-active:hover {
+    color: var(--on-primary);
+    background-color: var(--primary);
     font-weight: 700;
-    border-bottom: 3px solid var(--primary);
 }
 
 /* eats the leftover space so the gear ends up pinned right */
@@ -690,9 +703,12 @@ a {
     cursor: pointer;
 }
 
-/* primary action button - used for next/submit. defaults to black, but a page can
-   dress it in its own accent (the colour of that page's card on the home screen)
-   by setting --page-accent / --page-accent-ink on any ancestor */
+/* the button family, as the UI review asked: ONE primary colour everywhere.
+   primary   = filled, the main thing to do on a screen (next / create / analyse)
+   secondary = outlined, the alternative (cancel / back / export)
+   tertiary  = just text, the quiet extras (see more, how does this work)
+   pages used to paint their primary button in their home-card colour - five
+   different "main buttons" was confusing, so that's gone */
 .btn-primary {
     font-family: var(--custom-body);
     font-size: 14px;
@@ -700,8 +716,8 @@ a {
     padding: 0.75rem 1.5rem;
     border: none;
     border-radius: var(--radius);
-    background-color: var(--page-accent, var(--primary));
-    color: var(--page-accent-ink, var(--on-primary));
+    background-color: var(--primary);
+    color: var(--on-primary);
     cursor: pointer;
     box-shadow: var(--shadow-card);
     transition: opacity 0.15s ease, transform 0.1s ease;
@@ -750,6 +766,44 @@ a {
 .btn-secondary:hover {
     background-color: var(--surface-container-low);
 }
+
+/* a smaller size for toolbars (the shortlist export row) */
+.btn--compact { padding: 0.4rem 0.8rem; font-size: 12px; }
+
+/* tertiary - no box at all, just underlined text. for the "nice to have" actions */
+.btn-tertiary {
+    font-family: var(--custom-body);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 0.5rem 0.25rem;
+    border: none;
+    background: transparent;
+    color: var(--text-h);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.btn-tertiary:hover { color: var(--secondary); }
+
+/* small pill - for the stuff that's context, not headline (keywords, status).
+   smaller pills under the bigger emotion pills = you can see the pecking order */
+.pill--sm {
+    padding: 0.15rem 0.55rem;
+    font-size: 9px;
+    cursor: default;
+}
+
+/* "vibe" in normal-sized text: one solid colour that passes contrast in every
+   theme. the letter-by-letter rainbow is saved for big titles (RainbowWord rainbow) */
+.vibe-word {
+    color: var(--vibe-ink);
+    font-weight: 700;
+}
+
+/* on a coloured home card the theme colour can clash, so just match the card ink */
+.capability-card .vibe-word,
+.btn-primary .vibe-word { color: inherit; }
 
 /* wrapper stretches to fill whatever flex row it's inside */
 .slider-wrapper {
@@ -1756,6 +1810,170 @@ a {
 .theme-card--selected {
     border-color: var(--primary);
     box-shadow: 0 0 0 1px var(--primary);
+}
+
+/* the drawer is narrow, so themes stack one per row in there */
+#settings-themes .theme-grid { grid-template-columns: 1fr; }
+
+/* a settings row that folds open - looks like a secondary button, chevron on the right */
+.settings-section-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background-color: var(--container-bg);
+    color: var(--text-h);
+    font-family: var(--custom-body);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.settings-section-toggle:hover { background-color: var(--surface-container-low); }
+
+.chevron { transition: transform 0.2s ease; }
+.chevron--open { transform: rotate(180deg); }
+
+/* ===== loading screen - little equaliser of emotion colours bouncing away.
+   the old one was literally just the word "loading..." (UI review: add an animation) ===== */
+
+.vibe-loader {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 48px;
+}
+
+.vibe-loader span {
+    width: 10px;
+    height: 100%;
+    border-radius: 999px;
+    background-color: var(--bar);
+    transform-origin: bottom;
+    animation: vibe-bounce 1.1s ease-in-out infinite;
+}
+
+/* each bar starts a beat later than the one before, so it ripples */
+.vibe-loader span:nth-child(2) { animation-delay: 0.12s; }
+.vibe-loader span:nth-child(3) { animation-delay: 0.24s; }
+.vibe-loader span:nth-child(4) { animation-delay: 0.36s; }
+.vibe-loader span:nth-child(5) { animation-delay: 0.48s; }
+
+@keyframes vibe-bounce {
+    0%, 100% { transform: scaleY(0.3); }
+    50% { transform: scaleY(1); }
+}
+
+/* motion-sensitive folks get gently pulsing bars instead of bouncing ones */
+@media (prefers-reduced-motion: reduce) {
+    .vibe-loader span { animation: vibe-pulse 2s ease-in-out infinite; transform: scaleY(0.6); }
+    @keyframes vibe-pulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+}
+
+/* ===== 404 - a lost little vibe wheel instead of a bare heading ===== */
+
+.not-found {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.75rem;
+    max-width: 480px;
+    margin: 3rem auto;
+}
+
+.not-found h1 { margin: 0.5rem 0 0; }
+.not-found p { color: var(--text); font-family: var(--custom-body); font-size: 15px; }
+
+.not-found-art { animation: lost-wobble 3.5s ease-in-out infinite; }
+
+@keyframes lost-wobble {
+    0%, 100% { transform: rotate(-6deg); }
+    50% { transform: rotate(6deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .not-found-art { animation: none; }
+}
+
+/* ===== shortlist card score - the number people actually care about, big and
+   coloured (UI review: "what do you want the user to see first?") ===== */
+
+.score-badge {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--radius);
+    font-family: var(--custom-heading);
+    font-weight: 800;
+    font-size: 2rem;
+    line-height: 1;
+}
+
+.score-badge small {
+    font-family: var(--custom-badge);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+/* cleared the bar = green, borderline = amber. themed so dark mode stays readable */
+.score-badge--good { background: var(--success-container); color: var(--success); }
+.score-badge--meh  { background: var(--warning-container); color: #b45309; }
+:root[data-theme="dark"] .score-badge--meh,
+:root[data-theme="cyber"] .score-badge--meh { color: #fbbf24; }
+
+/* ===== simple horizontal bars - replaces the target-vibe pie on the shortlist.
+   labels sit outside the bars so nothing gets crammed into a skinny slice ===== */
+
+.emotion-bars { display: flex; flex-direction: column; gap: 0.45rem; }
+
+.emotion-bar-row {
+    display: grid;
+    grid-template-columns: 92px 1fr 28px;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--custom-badge);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-h);
+}
+
+.emotion-bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background-color: var(--surface-container);
+    overflow: hidden;
+}
+
+.emotion-bar-fill { height: 100%; border-radius: 999px; }
+
+.emotion-bar-value { text-align: right; font-weight: 700; }
+
+/* ===== creator profile header strip - platforms, top vibes and the campaign in one
+   tight card instead of two half-empty ones (UI review: too much white space) ===== */
+
+.profile-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem 2rem;
+    padding: 1.25rem 1.5rem;
+    background-color: var(--container-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+}
+
+.profile-summary .form-label { margin-bottom: 0.5rem; }
+
+@media (max-width: 760px) {
+    .profile-summary { grid-template-columns: 1fr; }
 }
 
 /* ===== wizard stepper - the little 1 -> 2 breadcrumbs ===== */

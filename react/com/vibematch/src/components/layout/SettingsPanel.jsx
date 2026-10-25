@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
-import { Palette } from "lucide-react";
-import ThemePickerModal from "../ThemePickerModal";
+import { ChevronDown, Palette } from "lucide-react";
+import ThemeOptions from "../ThemeOptions";
+// the separate theme popup is benched - themes live right inside the drawer now
+// import ThemePickerModal from "../ThemePickerModal";
 
 // just themes in here for now and maybe I'll put some other settings in here later
 export default function SettingsPanel({ open, onClose }) {
+    // themes start folded away, click the row to open them up (UI review idea)
     const [themesOpen, setThemesOpen] = useState(false);
 
     // esc closes the drawer
     useEffect(() => {
-        if (!open || themesOpen) return;
+        if (!open) return;
         const handleKey = (e) => {
             if (e.key === "Escape") onClose();
         };
         window.addEventListener("keydown", handleKey);
         return () => window.removeEventListener("keydown", handleKey);
-    }, [open, themesOpen, onClose]);
+    }, [open, onClose]);
 
     if (!open) return null;
 
@@ -43,21 +46,30 @@ export default function SettingsPanel({ open, onClose }) {
                     </button>
                 </div>
 
+                {/* collapsible section - the row is the toggle, the chevron flips when open */}
                 <button
-                    className="btn-secondary"
+                    className="settings-section-toggle"
                     type="button"
-                    onClick={() => setThemesOpen(true)}
-                    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", width: "100%" }}
+                    aria-expanded={themesOpen}
+                    aria-controls="settings-themes"
+                    onClick={() => setThemesOpen(o => !o)}
                 >
-                    <Palette size={16} /> THEMES
+                    <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                        <Palette size={16} /> THEMES
+                    </span>
+                    <ChevronDown size={16} className={themesOpen ? "chevron chevron--open" : "chevron"} />
                 </button>
+
+                {themesOpen && (
+                    <div id="settings-themes">
+                        <ThemeOptions />
+                    </div>
+                )}
 
                 <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", lineHeight: 1.5 }}>
                     more settings coming — this is just the shell for now
                 </p>
             </aside>
-
-            <ThemePickerModal open={themesOpen} onClose={() => setThemesOpen(false)} />
         </>
     );
 }

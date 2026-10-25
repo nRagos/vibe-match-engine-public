@@ -19,7 +19,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={onClose}
-      title={<>How the <RainbowWord word="vibe" /> match score is calculated</>}
+      title={<>How the <RainbowWord word="vibe" rainbow /> match score is calculated</>}
       subtitle="A quick tour of the pipeline behind every score."
     >
       {/* body */}

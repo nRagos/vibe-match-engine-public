@@ -295,12 +295,11 @@ export default function AnalyseCreatorPage() {
     }
 
     return (
-        // --page-accent wears the same green as this page's "Analyse a creator" card
-        <div className="analyse-creator-page emotion-colours" style={{ position: "relative", "--page-accent": "#7fdc60", "--page-accent-ink": "var(--ink-on-accent)" }}>
+        <div className="analyse-creator-page emotion-colours" style={{ position: "relative" }}>
             <header className="analyse-creator-header">
                 {/* the × sits in the heading row so the intro copy gets full width on phones */}
                 <div className="page-header-row">
-                    <h1>Analyse a <RainbowWord word="Creator" /></h1>
+                    <h1>Analyse a <RainbowWord word="Creator" rainbow /></h1>
                     <ExitButton />
                 </div>
                 <p>Find a creator’s recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>

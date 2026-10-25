@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { clampPercent, formatPercent } from "../../utils/formatters";
 import { EMOTION_COLOURS, EMOTION_KEYS } from "./emotionHeatmapConfig";
+import { softPillStyle } from "../../utils/contrast";
 
 // chart box - fixed viewBox, svg scales to the card. left/bottom padding is for axis titles
 const W = 720;
@@ -144,9 +145,7 @@ export default function EmotionTimeline({ heatmap, window: postWindow }) {
                         key={key}
                         type="button"
                         className={visible.has(key) ? "pill-active" : "pill"}
-                        style={visible.has(key)
-                            ? { backgroundColor: EMOTION_COLOURS[key], borderColor: EMOTION_COLOURS[key], color: "var(--ink-on-accent)" }
-                            : {}}
+                        style={visible.has(key) ? softPillStyle(EMOTION_COLOURS[key]) : {}}
                         onClick={() => toggle(key)}
                     >
                         {key}

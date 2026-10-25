@@ -165,9 +165,10 @@ export function CampaignFlowDiagram({ accent }) {
 
 // the three models, wearing the same colours the live analysis panel gives them
 const MODELS = [
-    { name: "visual", colour: "#c2410c" },
-    { name: "audio", colour: "#0f766e" },
-    { name: "text", colour: "#7c3aed" },
+    // same indigo shades the real analysis panel uses, so the diagram matches the page
+    { name: "visual", colour: "#312e81" },
+    { name: "audio", colour: "#6366f1" },
+    { name: "text", colour: "#a5b4fc" },
 ];
 
 const PROFILE_HEIGHTS = [70, 40, 85, 25, 55, 30, 65, 45];

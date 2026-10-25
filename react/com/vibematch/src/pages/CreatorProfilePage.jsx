@@ -11,8 +11,10 @@ import PlutchikWheel from "../components/screen elements/PlutchikWheel";
 import EmotionTimeline from "../components/screen elements/EmotionTimeline";
 import CreatorAvatar from "../components/screen elements/CreatorAvatar";
 import CreatorContent from "../components/screen elements/CreatorContent";
+import ScoreInfoButton from "../components/screen elements/ScoreInfoButton";
 import { fetchCreatorEmotionHeatmap, fetchCreatorContent } from "../controllers/creatorController";
 import { formatScore } from "../utils/formatters";
+import { softPillStyle } from "../utils/contrast";
 import { exportProfileAsTxt, exportProfileAsCsv, exportProfileAsXlsx } from "../utils/exportCreators";
 
 const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
@@ -127,7 +129,7 @@ export default function CreatorProfilePage() {
 
             {/* top margin clears the × vertically - this row's right edge is the
                 match score, so it can't use .page-heading's horizontal padding */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginTop: "1.5rem", marginBottom: "1.5rem", flexWrap: "wrap", gap: "1rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginTop: "1.5rem", marginBottom: "1rem", flexWrap: "wrap", gap: "1rem" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
                     <CreatorAvatar name={creator.name} src={creator.profileImageUrl} size={72} />
                     <h1 style={{ margin: 0 }}>
@@ -140,96 +142,79 @@ export default function CreatorProfilePage() {
                         reads like a real bad grade */}
                     {campaign && (
                         <>
-                            {/* RIP the giant yellow pill - now a big number with a tiny label */}
-                            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "0.4rem" }}>
-                                <span className="match-score" style={{ fontSize: "2rem" }}>
-                                    {formatScore(creator.vibeMatchScore)}
+                            {/* same big coloured score as the shortlist cards - green when they
+                                cleared the campaign's bar, amber when they only just made it */}
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.5rem" }}>
+                                <span className={(creator.vibeMatchScore ?? 0) >= (campaign.vibeThreshold ?? 70) ? "score-badge score-badge--good" : "score-badge score-badge--meh"}>
+                                    {formatScore(creator.vibeMatchScore)} <small>match</small>
                                 </span>
-                                <span className="form-label" style={{ marginBottom: 0 }}>match</span>
+                                <ScoreInfoButton size={16} />
                             </div>
                             <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginTop: "0.5rem" }}>
-                                with {campaign.campaignName}
+                                with {campaign.campaignName} · needed ≥{campaign.vibeThreshold ?? 70}%
                             </p>
                         </>
                     )}
                 </div>
             </div>
 
-            {/* grab-and-go copies of everything on this page, shortlist style */}
-            <div style={{ display: "flex", gap: "0.75rem", marginBottom: "1.5rem", flexWrap: "wrap" }}>
-                <button className="btn-secondary" onClick={() => exportProfileAsTxt(creator, heatmap, campaign?.campaignName)}>
-                    Export TXT
-                </button>
-                <button className="btn-secondary" onClick={() => exportProfileAsCsv(creator, heatmap, campaign?.campaignName)}>
-                    Export CSV
-                </button>
-                <button className="btn-secondary" onClick={() => exportProfileAsXlsx(creator, heatmap, campaign?.campaignName)}>
-                    Export XLSX
-                </button>
+            {/* grab-and-go copies of everything on this page, as one tidy toolbar */}
+            <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem", flexWrap: "wrap", alignItems: "center" }}>
+                <span className="form-label" style={{ margin: "0 0.25rem 0 0" }}>EXPORT</span>
+                <button className="btn-secondary btn--compact" onClick={() => exportProfileAsXlsx(creator, heatmap, campaign?.campaignName)}>XLSX</button>
+                <button className="btn-secondary btn--compact" onClick={() => exportProfileAsCsv(creator, heatmap, campaign?.campaignName)}>CSV</button>
+                <button className="btn-secondary btn--compact" onClick={() => exportProfileAsTxt(creator, heatmap, campaign?.campaignName)}>TXT</button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem" }}>
-
-                {/* platforms */}
-                <Container>
-                    <p className="form-label">PLATFORMS</p>
-                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginBottom: "1rem" }}>
-                        {totalFollowers.toLocaleString()} total followers
-                    </p>
-                    {/* one tidy bordered row per platform, styling lives in .list-row now */}
+            {/* platforms + top vibes + the campaign, squashed into one strip. used to be two
+                big half-empty cards (UI review: "doesn't need as much white space") */}
+            <section className="profile-summary" style={campaign ? undefined : { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+                <div>
+                    <p className="form-label">PLATFORMS · {totalFollowers.toLocaleString()} FOLLOWERS</p>
                     {creator.platforms.map(p => (
-                        <div key={p.name} className="list-row" style={{ marginBottom: "0.5rem" }}>
-                            <div>
-                                <p style={{ fontFamily: "var(--custom-heading)", fontWeight: "700", fontSize: "14px", color: "var(--text-h)", margin: 0 }}>{p.name}</p>
-                                {/* only link it if there's a real url - our seeded handles go nowhere */}
-                                {p.accountUrl ? (
-                                    <a
-                                        href={p.accountUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--secondary)", textDecoration: "underline" }}
-                                    >
-                                        {p.handle} ↗
-                                    </a>
-                                ) : (
-                                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", margin: 0 }}>{p.handle}</p>
-                                )}
-                            </div>
-                            <span className="pill" style={{ fontWeight: "700" }}>
-                                {p.followers.toLocaleString()}
-                            </span>
-                        </div>
+                        <p key={p.name} style={{ fontFamily: "var(--custom-body)", fontSize: "14px", color: "var(--text-h)", margin: "0 0 0.25rem" }}>
+                            <strong>{p.name}</strong>{" "}
+                            {/* only link it if there's a real url - our seeded handles go nowhere */}
+                            {p.accountUrl ? (
+                                <a href={p.accountUrl} target="_blank" rel="noopener noreferrer" style={{ color: "var(--secondary)" }}>
+                                    {p.handle} ↗
+                                </a>
+                            ) : (
+                                <span style={{ color: "var(--text)" }}>{p.handle}</span>
+                            )}
+                            <span style={{ color: "var(--text)" }}> · {p.followers.toLocaleString()}</span>
+                        </p>
                     ))}
-                </Container>
+                </div>
 
-                {/* top vibes */}
-                <Container>
+                <div>
                     <p className="form-label">TOP <RainbowWord word="VIBES" /></p>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.5rem" }}>
-                        {/* each top vibe wears its own emotion colour now instead of plain black */}
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                        {/* soft-tinted pills in each emotion's own colour */}
                         {topVibes.map(v => (
-                            <span key={v} className="pill" style={{ backgroundColor: EMOTION_COLOURS[v], borderColor: EMOTION_COLOURS[v], color: "var(--ink-on-accent)", fontWeight: "700" }}>
-                                {v.toUpperCase()}
+                            <span key={v} className="pill" style={softPillStyle(EMOTION_COLOURS[v])}>
+                                {v}
                             </span>
                         ))}
                     </div>
-                    {campaign && (
-                        <>
-                            <p className="form-label" style={{ marginTop: "1.5rem" }}>MATCHED TO</p>
-                            <p style={{ fontFamily: "var(--custom-heading)", fontWeight: "700", fontSize: "15px", color: "var(--text-h)" }}>
-                                {campaign.campaignName}
-                            </p>
-                            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)" }}>
-                                {campaign.brand} · {campaign.launchDate}
-                            </p>
-                        </>
-                    )}
-                </Container>
-            </div>
+                </div>
+
+                {campaign && (
+                    <div>
+                        <p className="form-label">MATCHED TO</p>
+                        <p style={{ fontFamily: "var(--custom-heading)", fontWeight: "700", fontSize: "15px", color: "var(--text-h)", margin: 0 }}>
+                            {campaign.campaignName}
+                        </p>
+                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", margin: "0.2rem 0 0" }}>
+                            {campaign.brand} · {campaign.launchDate}
+                        </p>
+                    </div>
+                )}
+            </section>
 
             {/* the money shot - asked-for vs actual. only when we arrived from a campaign */}
             {campaign && (
-                <div style={{ marginTop: "1.5rem" }}>
+                <div style={{ marginTop: "1rem" }}>
                     <Container>
                         <p className="form-label" style={{ marginBottom: "0.25rem" }}><RainbowWord word="VIBE" /> MATCH BREAKDOWN</p>
                         <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginBottom: "1rem" }}>
@@ -245,7 +230,7 @@ export default function CreatorProfilePage() {
             )}
 
             {/* their actual posts, emotion scores sat right under the clip they came from */}
-            <div style={{ marginTop: "1.5rem" }}>
+            <div style={{ marginTop: "1rem" }}>
                 <Container>
                     <p className="form-label" style={{ marginBottom: "1rem" }}>ANALYSED CONTENT</p>
                     <CreatorContent videos={content} />
@@ -253,7 +238,7 @@ export default function CreatorProfilePage() {
             </div>
 
             {/* read-only wheel, no clamping - a measurement can break the builder's sum<=100 rule */}
-            <div style={{ marginTop: "1.5rem" }}>
+            <div style={{ marginTop: "1rem" }}>
                 <Container>
                     <p className="form-label" style={{ marginBottom: "1rem" }}>EMOTION BREAKDOWN</p>
                     {emotionEntries.length === 0 ? (
@@ -267,7 +252,7 @@ export default function CreatorProfilePage() {
             </div>
 
             {/* same data as the heatmap, drawn as lines so you can watch the vibe move */}
-            <div style={{ marginTop: "1.5rem" }}>
+            <div style={{ marginTop: "1rem" }}>
                 <Container>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.25rem" }}>
                         <p className="form-label" style={{ marginBottom: 0 }}>EMOTION TIMELINE</p>
@@ -293,7 +278,7 @@ export default function CreatorProfilePage() {
             </div>
 
             {/* emotion heatmap */}
-            <div style={{ marginTop: "1.5rem" }}>
+            <div style={{ marginTop: "1rem" }}>
                 <Container>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.25rem" }}>
                         <p className="form-label" style={{ marginBottom: 0 }}>EMOTION HEATMAP</p>

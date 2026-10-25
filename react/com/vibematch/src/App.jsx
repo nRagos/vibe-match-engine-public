@@ -10,6 +10,7 @@ import HomePage from './pages/HomePage';
 import Login from './pages/LoginForm';
 import NewCampaignPage from './pages/NewCampaignPage';
 import AnalyseCreatorPage from './pages/AnalyseCreatorPage';
+import NotFoundPage from './pages/NotFoundPage';
 import ViewCampaignsPage from './pages/ViewCampaignsPage';
 import ViewCreatorsPage from './pages/ViewCreatorsPage';
 
@@ -42,7 +43,7 @@ function App() {
                 <Route path="/creatorshortlist" element={<CreatorShortlistPage />} />
                 <Route path="/creatorprofile" element={<CreatorProfilePage />} />
                 <Route path="/analysecreator" element={<AnalyseCreatorPage />} />
-                <Route path="*" element={<h1>404 Not Found</h1>} />
+                <Route path="*" element={<NotFoundPage />} />
             </Routes>
         </AppShell>
     );
