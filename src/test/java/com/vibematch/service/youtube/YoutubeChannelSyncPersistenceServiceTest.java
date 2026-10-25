@@ -178,7 +178,7 @@ class YoutubeChannelSyncPersistenceServiceTest {
     }
 
     @Test
-    void rebuildsLegacyYoutubeOnlyProfileInPublicationOrder() {
+    void rebuildsOnlyVersionedBlendedResultsInPublicationOrder() {
         YoutubeChannelSyncResponse sync = service.persist(
                 new YoutubeChannelSyncRequest("@creator", null, "Creator", 10),
                 "creator",
@@ -190,7 +190,7 @@ class YoutubeChannelSyncPersistenceServiceTest {
         Creator creator = creatorRepository.findById(sync.creatorId()).orElseThrow();
         creator.setEmotionalProfile(EmotionalProfile.builder()
                 .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
-                .emotions(new EmotionVector(2, 0, 0, 0, 1))
+                .emotions(new EmotionVector(.2, 0, 0, 0, 0, 0, .1, 0))
                 .createdAt(NOW)
                 .updatedAt(NOW)
                 .build());
@@ -208,6 +208,8 @@ class YoutubeChannelSyncPersistenceServiceTest {
         oldest.setDisgust(0.0);
         oldest.setAnger(0.0);
         oldest.setAnticipation(0.0);
+        oldest.setMappingVersion(com.vibematch.service.support.EmotionBlend.VERSION);
+        oldest.setSourceSnapshot(snapshot(.6, 0));
         candidateRepository.save(oldest);
 
         YoutubeShortCandidate newest = candidateRepository.findByYoutubeVideoId("newest")
@@ -221,6 +223,8 @@ class YoutubeChannelSyncPersistenceServiceTest {
         newest.setDisgust(0.0);
         newest.setAnger(1.0);
         newest.setAnticipation(0.0);
+        newest.setMappingVersion(com.vibematch.service.support.EmotionBlend.VERSION);
+        newest.setSourceSnapshot(snapshot(0, .9));
         candidateRepository.save(newest);
 
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
@@ -240,15 +244,20 @@ class YoutubeChannelSyncPersistenceServiceTest {
                 .orElseThrow();
         assertEquals(2, rebuiltCreator.getAnalysedContentCount());
         assertEquals(
-                1.0 / 3.0,
+                .2,
                 rebuiltCreator.getEmotionalProfile().getEmotions()
                         .getWeight(ProfileEmotions.JOY),
                 0.0001);
         assertEquals(
-                2.0 / 3.0,
+                .6,
                 rebuiltCreator.getEmotionalProfile().getEmotions()
                         .getWeight(ProfileEmotions.ANGER),
                 0.0001);
+    }
+
+    private com.vibematch.dto.youtube.EmotionAnalysisSnapshot snapshot(double joy, double anger) {
+        var scores = com.vibematch.service.support.EmotionBlend.named(new com.vibematch.dto.gemini.PlutchikScores(joy,0,0,0,0,0,anger,0));
+        return new com.vibematch.dto.youtube.EmotionAnalysisSnapshot(com.vibematch.service.support.EmotionBlend.VERSION, java.util.Map.of(), scores, java.util.Map.of());
     }
 
     private YoutubeChannelScan scan(String channelId, String handle, String videoId) {

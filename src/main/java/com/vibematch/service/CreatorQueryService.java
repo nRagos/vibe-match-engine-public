@@ -13,7 +13,7 @@ import com.vibematch.model.YoutubeShortCandidate;
 import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.VibeMatchScoreRepository;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
-import com.vibematch.service.support.EmotionTheoryMapper;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -47,6 +47,12 @@ public class CreatorQueryService {
     }
 
     @Transactional(readOnly = true)
+    public CreatorProfileDTO get(UUID id) {
+        return toBrowseResponse(creatorRepository.findByIdWithEmotionalProfile(id)
+                .orElseThrow(() -> new IllegalArgumentException("Creator not found: " + id)));
+    }
+
+    @Transactional(readOnly = true)
     public PagedResponse<CreatorPickerResponse> list(String query, int page, int size) {
         PageRequest pageRequest = PageRequest.of(
                 Math.max(0, page),
@@ -73,7 +79,7 @@ public class CreatorQueryService {
                 youtubeAccount == null ? null : youtubeAccount.getId(),
                 youtubeAccount == null ? null : youtubeAccount.getUsername(),
                 creator.getAnalysedContentCount(),
-                creator.getEmotionalProfile() != null);
+                com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()));
     }
 
     /**
@@ -147,8 +153,12 @@ public class CreatorQueryService {
                 .name(creator.getName())
                 .profileImageUrl(creator.getProfileImageUrl())
                 .platforms(toCreatorPlatformDTOs(creator.getSocialMediaAccounts()))
-                .emotionalProfile(toCampaignEmotionMap(creator.getEmotionalProfile()))
-                .hasEmotionalProfile(creator.getEmotionalProfile() != null)
+                .emotionalProfile(com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()) ? toCampaignEmotionMap(creator.getEmotionalProfile()) : Map.of())
+                .previousEmotionalProfile(previousProfile(creator))
+                .emotionRefreshRequired(!com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()))
+                .contributingVideoCount(com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()) ? creator.getAnalysedContentCount() : 0)
+                .awaitingRefreshCount(candidateRepository.countAwaitingRefresh(creator.getId(), com.vibematch.service.support.EmotionBlend.VERSION))
+                .hasEmotionalProfile(com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()))
                 .build();
     }
 
@@ -172,25 +182,24 @@ public class CreatorQueryService {
                 .toList();
     }
 
+    private Map<String, Double> previousProfile(Creator creator) {
+        Map<String, Double> previous = creator.getPreviousEmotionProfile();
+        if (previous == null) return Map.of();
+        Map<String, Double> percentages = new LinkedHashMap<>();
+        for (var emotion : com.vibematch.model.enums.ProfileEmotions.values()) {
+            String key = emotion.name().toLowerCase(java.util.Locale.ROOT);
+            Double value = previous.get(key);
+            if (com.vibematch.service.support.EmotionProfiles.isUnit(value)) percentages.put(key, value * 100);
+        }
+        return percentages;
+    }
+
     private Map<String, Double> toCampaignEmotionMap(EmotionalProfile profile) {
         if (profile == null || profile.getEmotions() == null) {
             return new LinkedHashMap<>();
         }
 
-        EmotionalProfileDTO vibe = EmotionTheoryMapper.plutchikToCampaignVibes(profile.getEmotions());
-        Map<String, Double> emotions = new LinkedHashMap<>();
-        emotions.put("excitement", vibe.getExcitement());
-        emotions.put("serenity", vibe.getSerenity());
-        emotions.put("empowerment", vibe.getEmpowerment());
-        emotions.put("playfulness", vibe.getPlayfulness());
-        emotions.put("warmth", vibe.getWarmth());
-        emotions.put("joy", vibe.getJoy());
-        emotions.put("anger", vibe.getAnger());
-        emotions.put("sadness", vibe.getSadness());
-        emotions.put("intensity", vibe.getIntensity());
-        emotions.put("edginess", vibe.getEdginess());
-        emotions.put("inspiration", vibe.getInspiration());
-        emotions.put("seriousness", vibe.getSeriousness());
+        Map<String, Double> emotions = EmotionalProfileDTO.fromVector(profile.getEmotions()).values();
 
         return emotions.entrySet().stream()
                 .sorted(Map.Entry.<String, Double>comparingByValue(Comparator.reverseOrder()))

@@ -54,6 +54,11 @@ public class VibeMatchService {
         Objects.requireNonNull(creator, "creator must not be null");
         Objects.requireNonNull(campaign, "campaign must not be null");
 
+        if (campaign.isEmotionReviewRequired()) throw new IllegalStateException("Review the campaign emotion strengths first.");
+        if (!com.vibematch.service.support.EmotionProfiles.isValid(campaign.getTargetEmotionalProfile()))
+            throw new IllegalArgumentException("Supply eight valid campaign strengths before matching.");
+        if (!com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()))
+            throw new IllegalArgumentException("Refresh this creator's emotion analysis before matching.");
         double emotional = calculateEmotionalAlignment(creator, campaign);
         BigDecimal score = toBigDecimal(emotional);
 

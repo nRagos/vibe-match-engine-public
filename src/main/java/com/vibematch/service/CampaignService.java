@@ -40,7 +40,7 @@ import com.vibematch.repository.BrandRepository;
 import com.vibematch.repository.CampaignRepository;
 import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.VibeMatchScoreRepository;
-import com.vibematch.service.support.EmotionTheoryMapper;
+
 
 /**
  * Application service bridging the campaign-builder REST API and the JPA domain model.
@@ -53,7 +53,7 @@ import com.vibematch.service.support.EmotionTheoryMapper;
  *   <li>Fields the UI does not collect ({@code objective}, {@code proposition},
  *       vibe-match threshold) are filled with documented
  *       placeholder defaults so the entity satisfies its non-null constraints.</li>
- *   <li>The UI's twelve "vibe" axes are mapped onto the eight Plutchik emotions
+ *   <li>The UI uses eight independent Plutchik emotions directly
  *       for matching, while the exact original slider values are preserved for
  *       campaign display.</li>
  *   <li>Builder platform selections are expanded into per-platform requirements that
@@ -204,6 +204,7 @@ public class CampaignService {
         Campaign campaign = campaignRepository.findByIdWithEmotionalProfile(campaignId)
                 .orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + campaignId));
 
+        if (campaign.isEmotionReviewRequired()) throw new IllegalStateException("Review the eight emotion strengths before matching.");
         if (campaign.getStatus() == CampaignStatus.APPROVED) {
             campaign.markAsMatching();
         } else if (campaign.getStatus() != CampaignStatus.MATCHING && campaign.getStatus() != CampaignStatus.REVIEWING) {
@@ -224,7 +225,8 @@ public class CampaignService {
         vibeMatchScoreRepository.deleteByCampaignId(campaignId);
 
         List<Creator> candidates = creatorRepository.findWithEmotionalProfileByIdIn(candidateIds);
-        candidates.forEach(creator -> vibeMatchService.calculateAndSave(creator, campaign));
+        candidates.stream().filter(creator -> com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()))
+                .forEach(creator -> vibeMatchService.calculateAndSave(creator, campaign));
 
         if (campaign.getStatus() == CampaignStatus.MATCHING) {
             campaign.markAsReviewing();
@@ -240,6 +242,8 @@ public class CampaignService {
     @Transactional(readOnly = true)
     public List<CreatorProfileDTO> listQualifiedCreators(UUID campaignId) {
         return vibeMatchScoreRepository.findQualifyingScoresByCampaignId(campaignId).stream()
+                .filter(score -> !score.getCampaign().isEmotionReviewRequired()
+                        && com.vibematch.service.support.EmotionProfiles.isCurrent(score.getCreator().getEmotionalProfile()))
                 .map(this::toCreatorProfileDTO)
                 .toList();
     }
@@ -272,7 +276,7 @@ public class CampaignService {
                 .startDate(parseDate(request.getLaunchDate()))
                 .build();
 
-        applyOriginalCampaignVibes(campaign, request.getEmotionalProfile());
+        campaign.setEmotionReviewRequired(false);
         campaign.setPlatformRequirements(buildPlatformRequirements(request, campaign));
         return campaign;
     }
@@ -334,26 +338,10 @@ public class CampaignService {
     private EmotionalProfile buildEmotionalProfile(EmotionalProfileDTO vibe, Instant now) {
         return EmotionalProfile.builder()
                 .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
-                .emotions(EmotionTheoryMapper.campaignVibesToPlutchik(vibe))
+                .emotions(vibe.toVector())
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
-    }
-
-    private void applyOriginalCampaignVibes(Campaign campaign, EmotionalProfileDTO vibe) {
-        EmotionalProfileDTO safeVibe = vibe == null ? new EmotionalProfileDTO() : vibe;
-        campaign.setTargetExcitement(clampUiPercent(safeVibe.getExcitement()));
-        campaign.setTargetSerenity(clampUiPercent(safeVibe.getSerenity()));
-        campaign.setTargetEmpowerment(clampUiPercent(safeVibe.getEmpowerment()));
-        campaign.setTargetPlayfulness(clampUiPercent(safeVibe.getPlayfulness()));
-        campaign.setTargetWarmth(clampUiPercent(safeVibe.getWarmth()));
-        campaign.setTargetJoy(clampUiPercent(safeVibe.getJoy()));
-        campaign.setTargetAnger(clampUiPercent(safeVibe.getAnger()));
-        campaign.setTargetSadness(clampUiPercent(safeVibe.getSadness()));
-        campaign.setTargetIntensity(clampUiPercent(safeVibe.getIntensity()));
-        campaign.setTargetEdginess(clampUiPercent(safeVibe.getEdginess()));
-        campaign.setTargetInspiration(clampUiPercent(safeVibe.getInspiration()));
-        campaign.setTargetSeriousness(clampUiPercent(safeVibe.getSeriousness()));
     }
 
     // --- entity -> DTO -------------------------------------------------------
@@ -396,6 +384,7 @@ public class CampaignService {
                 .platformRequirements(platformRanges)
                 .keywords(campaign.getKeywords() == null ? new ArrayList<>() : new ArrayList<>(campaign.getKeywords()))
                 .vibeThreshold(toThresholdPercent(campaign.getVibeMatchThreshold()))
+                .emotionReviewRequired(campaign.isEmotionReviewRequired())
                 .emotionalProfile(toEmotionalProfileDTO(campaign))
                 .build();
     }
@@ -408,48 +397,22 @@ public class CampaignService {
     }
 
     private EmotionalProfileDTO toEmotionalProfileDTO(Campaign campaign) {
-        EmotionalProfileDTO original = toOriginalCampaignVibes(campaign);
-        if (original != null) {
-            return original;
-        }
-
         EmotionalProfile profile = campaign.getTargetEmotionalProfile();
-        if (profile == null || profile.getEmotions() == null) {
-            return new EmotionalProfileDTO();
-        }
-        return EmotionTheoryMapper.plutchikToCampaignVibes(profile.getEmotions());
+        return EmotionalProfileDTO.fromVector(profile == null ? null : profile.getEmotions());
     }
 
-    private EmotionalProfileDTO toOriginalCampaignVibes(Campaign campaign) {
-        if (campaign.getTargetExcitement() == null
-                && campaign.getTargetSerenity() == null
-                && campaign.getTargetEmpowerment() == null
-                && campaign.getTargetPlayfulness() == null
-                && campaign.getTargetWarmth() == null
-                && campaign.getTargetJoy() == null
-                && campaign.getTargetAnger() == null
-                && campaign.getTargetSadness() == null
-                && campaign.getTargetIntensity() == null
-                && campaign.getTargetEdginess() == null
-                && campaign.getTargetInspiration() == null
-                && campaign.getTargetSeriousness() == null) {
-            return null;
-        }
-
-        return EmotionalProfileDTO.builder()
-                .excitement(valueOrZero(campaign.getTargetExcitement()))
-                .serenity(valueOrZero(campaign.getTargetSerenity()))
-                .empowerment(valueOrZero(campaign.getTargetEmpowerment()))
-                .playfulness(valueOrZero(campaign.getTargetPlayfulness()))
-                .warmth(valueOrZero(campaign.getTargetWarmth()))
-                .joy(valueOrZero(campaign.getTargetJoy()))
-                .anger(valueOrZero(campaign.getTargetAnger()))
-                .sadness(valueOrZero(campaign.getTargetSadness()))
-                .intensity(valueOrZero(campaign.getTargetIntensity()))
-                .edginess(valueOrZero(campaign.getTargetEdginess()))
-                .inspiration(valueOrZero(campaign.getTargetInspiration()))
-                .seriousness(valueOrZero(campaign.getTargetSeriousness()))
-                .build();
+    @Transactional
+    public CampaignResponseDTO reviewEmotionalProfile(UUID id, EmotionalProfileDTO target) {
+        Campaign campaign = campaignRepository.findByIdWithEmotionalProfile(id)
+                .orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + id));
+        var vector = target.toVector();
+        var existing = campaign.getTargetEmotionalProfile().getEmotions();
+        vector.getEmotionWeights().forEach(existing::setWeight);
+        campaign.getTargetEmotionalProfile().setEmotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION);
+        campaign.setEmotionReviewRequired(false);
+        vibeMatchScoreRepository.deleteByCampaignId(id);
+        creatorFilterService.evictCachedCandidates(id);
+        return toResponse(campaignRepository.save(campaign), 0L);
     }
 
     private CreatorProfileDTO toCreatorProfileDTO(VibeMatchScore score) {
@@ -462,11 +425,12 @@ public class CampaignService {
                 // the signal behind the score, so the UI can draw its alignment bar
                 .emotionalAlignmentScore(toPercentOrNull(score.getEmotionalAlignmentScore()))
                 .platforms(toCreatorPlatformDTOs(creator.getSocialMediaAccounts()))
+                .contributingVideoCount(creator.getAnalysedContentCount())
                 .emotionalProfile(toCampaignEmotionMap(creator.getEmotionalProfile()))
                 // shortlisted creators always have one (they got scored), but the field
                 // is shared with the creator-browse path where that isn't true - keep
                 // both mappers setting it explicitly so neither one drifts
-                .hasEmotionalProfile(creator.getEmotionalProfile() != null)
+                .hasEmotionalProfile(com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()))
                 .build();
     }
 
@@ -496,20 +460,7 @@ public class CampaignService {
             return new LinkedHashMap<>();
         }
 
-        EmotionalProfileDTO vibe = EmotionTheoryMapper.plutchikToCampaignVibes(profile.getEmotions());
-        Map<String, Double> emotions = new LinkedHashMap<>();
-        emotions.put("excitement", vibe.getExcitement());
-        emotions.put("serenity", vibe.getSerenity());
-        emotions.put("empowerment", vibe.getEmpowerment());
-        emotions.put("playfulness", vibe.getPlayfulness());
-        emotions.put("warmth", vibe.getWarmth());
-        emotions.put("joy", vibe.getJoy());
-        emotions.put("anger", vibe.getAnger());
-        emotions.put("sadness", vibe.getSadness());
-        emotions.put("intensity", vibe.getIntensity());
-        emotions.put("edginess", vibe.getEdginess());
-        emotions.put("inspiration", vibe.getInspiration());
-        emotions.put("seriousness", vibe.getSeriousness());
+        Map<String, Double> emotions = EmotionalProfileDTO.fromVector(profile.getEmotions()).values();
 
         return emotions.entrySet().stream()
                 .sorted(Map.Entry.<String, Double>comparingByValue(Comparator.reverseOrder()))

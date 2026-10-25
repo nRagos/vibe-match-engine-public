@@ -6,11 +6,15 @@ import com.vibematch.service.youtube.YoutubeCandidateNotFoundException;
 import com.vibematch.service.youtube.YoutubeChannelNotFoundException;
 import com.vibematch.service.youtube.YoutubeConfigurationException;
 import com.vibematch.service.youtube.YoutubeConflictException;
+import com.vibematch.service.youtube.YoutubeCommentsDisabledException;
 import com.vibematch.service.youtube.YoutubeQuotaExceededException;
+import com.vibematch.service.youtube.YoutubeResourceNotFoundException;
+import com.vibematch.service.youtube.YoutubeCommentPreparationBusyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * Converts failures from {@link YoutubeController} workflows into stable HTTP problem details.
@@ -24,7 +28,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * @version 2.0
  * @since 2026-08-09
  */
-@RestControllerAdvice(assignableTypes = YoutubeController.class)
+@RestControllerAdvice(assignableTypes = {YoutubeController.class, YoutubeCommentPreparationController.class})
 public class YoutubeControllerAdvice {
 
     /**
@@ -38,15 +42,29 @@ public class YoutubeControllerAdvice {
         return problem(HttpStatus.BAD_REQUEST, ex);
     }
 
+    /** Keeps invalid query parameter types in the same problem-detail format. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ProblemDetail invalidParameter(MethodArgumentTypeMismatchException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Invalid value for parameter: " + ex.getName());
+    }
+
     /**
      * Maps missing YouTube channels and persisted candidates to HTTP 404.
      *
      * @param ex domain-specific missing-resource failure
      * @return client-facing not-found detail
      */
-    @ExceptionHandler({YoutubeChannelNotFoundException.class, YoutubeCandidateNotFoundException.class})
+    @ExceptionHandler({YoutubeChannelNotFoundException.class, YoutubeCandidateNotFoundException.class,
+            YoutubeResourceNotFoundException.class})
     ProblemDetail notFound(RuntimeException ex) {
         return problem(HttpStatus.NOT_FOUND, ex);
+    }
+
+    /** Distinguishes a video with disabled comments from an upstream failure. */
+    @ExceptionHandler(YoutubeCommentsDisabledException.class)
+    ProblemDetail commentsDisabled(YoutubeCommentsDisabledException ex) {
+        return problem(HttpStatus.FORBIDDEN, ex);
     }
 
     /**
@@ -66,8 +84,8 @@ public class YoutubeControllerAdvice {
      * @param ex upstream quota failure
      * @return client-facing rate-limit detail
      */
-    @ExceptionHandler(YoutubeQuotaExceededException.class)
-    ProblemDetail quota(YoutubeQuotaExceededException ex) {
+    @ExceptionHandler({YoutubeQuotaExceededException.class, YoutubeCommentPreparationBusyException.class})
+    ProblemDetail quota(RuntimeException ex) {
         return problem(HttpStatus.TOO_MANY_REQUESTS, ex);
     }
 
@@ -90,7 +108,9 @@ public class YoutubeControllerAdvice {
      */
     @ExceptionHandler({YoutubeApiException.class, EmotionAnalysisException.class})
     ProblemDetail badGateway(RuntimeException ex) {
-        return problem(HttpStatus.BAD_GATEWAY, ex);
+        if (!(ex instanceof EmotionAnalysisException)) return problem(HttpStatus.BAD_GATEWAY, ex);
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                com.vibematch.service.youtube.AnalysisFailureDetails.message(ex));
     }
 
     /**

@@ -1,8 +1,8 @@
-import { useMemo } from "react";
+
 import { clampPercent, formatPercent } from "../../utils/formatters";
 import { useTheme } from "../../utils/theme";
 // borrowed from the shared config so the rows can't drift from every other chart
-import { EMOTION_KEYS } from "./emotionHeatmapConfig";
+import { EMOTION_KEYS, EMOTION_COLOURS } from "./emotionHeatmapConfig";
 
 const BORDER = "#c6c6cd"; // matrix + legend outline
 const CELL_H = 34;        // px, shared by cells and row labels so everything lines up
@@ -67,15 +67,11 @@ function axisLabelStyle(ink) {
 export default function EmotionHeatmap({ heatmap, window: postWindow }) {
     // theme's own ramp ends - re-read whenever applyTheme fires, so switching
     // themes doesn't leave the matrix stuck on whatever it first rendered with
-    const theme = useTheme();
-    const { cold, hot, ink } = useMemo(() => {
-        const css = getComputedStyle(document.documentElement);
-        return {
-            cold: css.getPropertyValue("--heatmap-cold").trim() || "#eceef1",
-            hot: css.getPropertyValue("--heatmap-hot").trim() || "#b91c1c",
-            ink: css.getPropertyValue("--heatmap-ink").trim() || "#0b1c30",
-        };
-    }, [theme]);
+    useTheme();
+    const css = getComputedStyle(document.documentElement);
+    const cold = css.getPropertyValue("--heatmap-cold").trim() || "#eceef1";
+    const hot = css.getPropertyValue("--heatmap-hot").trim() || "#b91c1c";
+    const ink = css.getPropertyValue("--heatmap-ink").trim() || "#0b1c30";
 
     if (!heatmap || heatmap.isEmpty()) {
         return (
@@ -133,7 +129,7 @@ export default function EmotionHeatmap({ heatmap, window: postWindow }) {
                                 paddingRight: "0.6rem",
                                 alignSelf: "center",
                             }}>
-                                {key}
+                                <i aria-hidden="true" className="provider-colour-marker" style={{ background: EMOTION_COLOURS[key] }} />{key}
                             </span>
                         ))}
                     </div>

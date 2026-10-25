@@ -1,14 +1,14 @@
 import { Link } from "react-router-dom";
-import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
+import { EMOTION_KEYS, EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 
 // the 404 used to be a lonely "404 Not Found" heading. the UI review asked for a cute
 // visual and friendlier words, so here's a little lost vibe wheel with a worried face
-const PETALS = ["joy", "playfulness", "excitement", "anger", "edginess", "intensity", "sadness", "seriousness", "serenity", "warmth", "inspiration", "empowerment"];
+const PETALS = EMOTION_KEYS;
 
 function LostWheel() {
     return (
         <svg className="not-found-art" width="160" height="160" viewBox="0 0 160 160" aria-hidden="true">
-            {/* twelve petals, same colours as the real wheel, a bit droopy */}
+            {/* Eight petals, using the same colours as the real wheel. */}
             {PETALS.map((key, i) => (
                 <ellipse
                     key={key}
@@ -18,7 +18,7 @@ function LostWheel() {
                     ry="26"
                     fill={EMOTION_COLOURS[key]}
                     opacity="0.85"
-                    transform={`rotate(${i * 30} 80 80)`}
+                    transform={`rotate(${i * 360 / PETALS.length} 80 80)`}
                 />
             ))}
             {/* the face in the middle - eyebrows up, tiny wobbly mouth */}

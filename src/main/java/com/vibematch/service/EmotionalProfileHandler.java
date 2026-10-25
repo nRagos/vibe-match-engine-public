@@ -227,4 +227,8 @@ public class EmotionalProfileHandler {
                 geminiEmotionAnalysisMapper.toVisualAnalysisOutput(geminiResult, postedAt);
         return handleCreatorContentAnalysis(creator, List.of(visualOutput, audioOutput));
     }
+
+    public EmotionalProfile rebuildCreatorProfile(Creator creator, java.util.List<ContentEmotionOutput> chronological) {
+        return updater.rebuildCreatorEmotionalProfile(creator, chronological);
+    }
 }

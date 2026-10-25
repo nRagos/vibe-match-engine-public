@@ -14,7 +14,7 @@ import lombok.Setter;
  * <p>
  * Each segment corresponds to an {@code EmotionalArcSegment} of the creator's
  * emotional arc — i.e. one slice of their analysed content journey. The
- * {@code emotions} map carries the twelve UI vibe axes (0–100) for that slice,
+ * {@code emotions} map carries the eight emotion axes (0–100) for that slice,
  * in the same key order the React UI renders them.
  * </p>
  */
@@ -37,7 +37,7 @@ public class EmotionHeatmapSegmentDTO {
     /** Optional end timestamp in seconds (video-derived segments only). */
     private Integer endSecond;
 
-    /** The segment's twelve vibe values on the UI's 0–100 scale. */
+    /** The segment's eight emotion values on the UI's 0–100 scale. */
     @Builder.Default
     private Map<String, Double> emotions = new LinkedHashMap<>();
 }

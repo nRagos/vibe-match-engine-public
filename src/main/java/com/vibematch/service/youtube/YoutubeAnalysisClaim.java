@@ -23,6 +23,9 @@ public record YoutubeAnalysisClaim(
         UUID candidateId,
         String watchUrl,
         Instant publishedAt,
-        boolean alreadyAnalysed
+        boolean alreadyAnalysed,
+        long durationSeconds,
+        UUID attemptId
 ) {
+    public YoutubeAnalysisClaim(UUID id, String url, Instant publishedAt, boolean cached) { this(id, url, publishedAt, cached, 180, null); }
 }

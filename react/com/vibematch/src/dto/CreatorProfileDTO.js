@@ -17,6 +17,10 @@ export class CreatorProfileDTO {
         this.platforms      = apiData.platforms ?? [];
 
         this.emotionalProfile = apiData.emotionalProfile ?? {};
+        this.previousEmotionalProfile = apiData.previousEmotionalProfile ?? {};
+        this.emotionRefreshRequired = apiData.emotionRefreshRequired ?? !apiData.hasEmotionalProfile;
+        this.contributingVideoCount = apiData.contributingVideoCount ?? 0;
+        this.awaitingRefreshCount = apiData.awaitingRefreshCount ?? 0;
 
         // false = the AI pipeline hasn't profiled them yet. defaulting to true would
         // hide the badge on any response that forgot the field, which is the wrong way

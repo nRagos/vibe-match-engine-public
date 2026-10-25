@@ -26,6 +26,9 @@ public class VibeSuggestionDTO {
     /** One-line plain-English read of the mood, shown under the brief box. */
     private String summary;
 
+    /** Actual Gemini model/version that produced this suggestion, including cached results. */
+    private String model;
+
     /**
      * False when the brief carried no readable mood — gibberish, bare numbers, or
      * text about nothing emotional. StepTwo shows {@code rejectionReason} and

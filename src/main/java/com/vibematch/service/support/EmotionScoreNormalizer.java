@@ -27,39 +27,9 @@ public class EmotionScoreNormalizer {
     }
 
     /**
-     * Returns a complete score map whose values sum to 1.0 when any input score exists.
-     *
-     * @param scores raw, possibly sparse emotion score map
-     * @return complete normalised score map
-     */
-    public static EnumMap<ProfileEmotions, Double> normalise(Map<ProfileEmotions, Double> scores) {
-        EnumMap<ProfileEmotions, Double> cleanedScores = zeroScores();
-        double total = 0.0;
-
-        if (scores != null) {
-            for (ProfileEmotions emotion : ProfileEmotions.values()) {
-                double score = Optional.ofNullable(scores.get(emotion)).orElse(0.0);
-                validateEmotionScore(emotion, score);
-                cleanedScores.put(emotion, score);
-                total += score;
-            }
-        }
-
-        if (total == 0.0) {
-            return cleanedScores;
-        }
-
-        for (ProfileEmotions emotion : ProfileEmotions.values()) {
-            cleanedScores.put(emotion, cleanedScores.get(emotion) / total);
-        }
-
-        return cleanedScores;
-    }
-
-    /**
      * Returns a complete map of independent emotion intensities.
      * <p>
-     * Unlike {@link #normalise(Map)}, this method does not divide one emotion by
+     * Unlike sum-to-one scaling, this method does not divide one emotion by
      * the combined score of the others. Every axis retains its own {@code 0.0} to
      * {@code 1.0} meaning, allowing several emotions to be strong simultaneously.
      * </p>
@@ -108,7 +78,8 @@ public class EmotionScoreNormalizer {
 
         EnumMap<ProfileEmotions, Double> clampedScores = new EnumMap<>(ProfileEmotions.class);
         for (Map.Entry<ProfileEmotions, Double> entry : scores.entrySet()) {
-            double score = Optional.ofNullable(entry.getValue()).orElse(0.0);
+            if (entry.getValue() == null) continue;
+            double score = entry.getValue();
             validateEmotionScore(entry.getKey(), score);
             clampedScores.put(entry.getKey(), clamp01(score));
         }
@@ -120,21 +91,8 @@ public class EmotionScoreNormalizer {
      * Clamps a numeric score into the inclusive range 0.0 to 1.0.
      */
     public static double clamp01(double value) {
+        if (!Double.isFinite(value)) throw new IllegalArgumentException("Emotion scores must be finite");
         return Math.max(0.0, Math.min(1.0, value));
-    }
-
-    /**
-     * Converts a score map into an {@link EmotionVector} with normalised weights.
-     */
-    public static EmotionVector toNormalisedEmotionVector(Map<ProfileEmotions, Double> scores) {
-        EmotionVector vector = EmotionVector.builder().build();
-        EnumMap<ProfileEmotions, Double> normalisedScores = normalise(scores);
-
-        for (ProfileEmotions emotion : ProfileEmotions.values()) {
-            vector.setWeight(emotion, normalisedScores.get(emotion));
-        }
-
-        return vector;
     }
 
     /**
@@ -167,7 +125,7 @@ public class EmotionScoreNormalizer {
      * Rejects invalid score values before they can enter the emotional profile model.
      */
     private static void validateEmotionScore(ProfileEmotions emotion, double score) {
-        if (Double.isNaN(score) || Double.isInfinite(score) || score < 0.0) {
+        if (!Double.isFinite(score) || score < 0.0 || score > 1.0) {
             throw new IllegalArgumentException("Invalid score for " + emotion + ": " + score);
         }
     }

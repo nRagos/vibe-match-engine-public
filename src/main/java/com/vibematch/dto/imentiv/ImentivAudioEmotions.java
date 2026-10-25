@@ -1,36 +1,33 @@
 package com.vibematch.dto.imentiv;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonCreator;
+import java.util.*;
 
-/**
- * Imentiv's nine audio emotion scores, each an independent 0.0 to 1.0 intensity.
- * <p>
- * Field names match Imentiv's real API response verbatim ({@code happy}, {@code sad},
- * {@code angry}, not the originally assumed {@code happiness}/{@code sadness}/{@code anger}).
- * There is no {@code boredom} field; instead Imentiv reports {@code other} and
- * {@code unknown} buckets for emotional content that doesn't fit its named categories.
- * </p>
- *
- * @param happy happiness intensity
- * @param sad sadness intensity
- * @param angry anger intensity
- * @param surprise surprise intensity
- * @param fear fear intensity
- * @param disgust disgust intensity
- * @param neutral neutral intensity
- * @param other intensity attributed to an emotion outside Imentiv's named categories
- * @param unknown intensity Imentiv could not confidently attribute to any category
- */
-@JsonIgnoreProperties(ignoreUnknown = true)
-public record ImentivAudioEmotions(
-        double happy,
-        double sad,
-        double angry,
-        double surprise,
-        double fear,
-        double disgust,
-        double neutral,
-        double other,
-        double unknown
-) {
+/** Provider-native scores. Unknown labels remain inside the adapter and require an explicit mapping. */
+public final class ImentivAudioEmotions extends NativeEmotionScores {
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+    public ImentivAudioEmotions(Map<String, Double> values) { super(values); }
+    public ImentivAudioEmotions(Double happy, Double sad, Double angry, Double surprise, Double fear, Double disgust, Double neutral, Double other, Double unknown) { this(known(happy, sad, angry, surprise, fear, disgust, neutral, other, unknown)); }
+    private static Map<String, Double> known(Double happy, Double sad, Double angry, Double surprise, Double fear, Double disgust, Double neutral, Double other, Double unknown) {
+        Map<String, Double> values = new LinkedHashMap<>();
+        if (happy != null) values.put("happy", happy);
+        if (sad != null) values.put("sad", sad);
+        if (angry != null) values.put("angry", angry);
+        if (surprise != null) values.put("surprise", surprise);
+        if (fear != null) values.put("fear", fear);
+        if (disgust != null) values.put("disgust", disgust);
+        if (neutral != null) values.put("neutral", neutral);
+        if (other != null) values.put("other", other);
+        if (unknown != null) values.put("unknown", unknown);
+        return values;
+    }
+    public Double happy() { return values().get("happy"); }
+    public Double sad() { return values().get("sad"); }
+    public Double angry() { return values().get("angry"); }
+    public Double surprise() { return values().get("surprise"); }
+    public Double fear() { return values().get("fear"); }
+    public Double disgust() { return values().get("disgust"); }
+    public Double neutral() { return values().get("neutral"); }
+    public Double other() { return values().get("other"); }
+    public Double unknown() { return values().get("unknown"); }
 }

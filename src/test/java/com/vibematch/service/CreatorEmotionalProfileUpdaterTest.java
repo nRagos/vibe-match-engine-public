@@ -56,7 +56,7 @@ class CreatorEmotionalProfileUpdaterTest {
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(builder);
         EmotionalProfile existingProfile = EmotionalProfile.builder()
                 .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
-                .emotions(new EmotionVector(1, 0, 0, 0, 0))
+                .emotions(new EmotionVector(1, 0, 0, 0, 0, 0, 0, 0))
                 .createdAt(NOW.minusSeconds(60))
                 .updatedAt(NOW.minusSeconds(60))
                 .build();
@@ -153,7 +153,7 @@ class CreatorEmotionalProfileUpdaterTest {
         );
         EmotionalProfile existingProfile = EmotionalProfile.builder()
                 .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
-                .emotions(new EmotionVector(0, 0, 0, 0, 1))
+                .emotions(new EmotionVector(0, 0, 0, 0, 0, 0, 1, 0))
                 .createdAt(NOW.minusSeconds(60))
                 .updatedAt(NOW.minusSeconds(60))
                 .build();
@@ -289,7 +289,7 @@ class CreatorEmotionalProfileUpdaterTest {
         // EmotionalProfile.shift isn't a required column
         EmotionalProfile existingProfile = EmotionalProfile.builder()
                 .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
-                .emotions(new EmotionVector(1, 0, 0, 0, 0))
+                .emotions(new EmotionVector(1, 0, 0, 0, 0, 0, 0, 0))
                 .createdAt(NOW.minusSeconds(60))
                 .updatedAt(NOW.minusSeconds(60))
                 .build();

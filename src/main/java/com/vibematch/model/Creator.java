@@ -251,6 +251,14 @@ public class Creator {
     @JoinColumn(name = "emotional_profile_id")
     private EmotionalProfile emotionalProfile;
 
+    /** Read-only pre-cutover result; never used for matching or current aggregation. */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "previous_emotion_profile")
+    private java.util.Map<String, Double> previousEmotionProfile;
+
+    @Column(name = "previous_analysed_content_count", nullable = false)
+    private int previousAnalysedContentCount;
+
     /**
      * Number of analysed content items already folded into {@link #emotionalProfile}.
      */

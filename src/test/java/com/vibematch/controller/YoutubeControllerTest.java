@@ -5,6 +5,7 @@ import com.vibematch.dto.youtube.YoutubeBatchAnalysisResponse;
 import com.vibematch.service.youtube.YoutubeCandidateBatchAnalysisService;
 import com.vibematch.service.youtube.YoutubeCandidateQueryService;
 import com.vibematch.service.youtube.YoutubeChannelSyncService;
+import com.vibematch.service.youtube.YoutubeCommentService;
 import com.vibematch.service.youtube.YoutubeStreamingAnalysisService;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +27,8 @@ class YoutubeControllerTest {
                 mock(YoutubeChannelSyncService.class),
                 mock(YoutubeCandidateQueryService.class),
                 batchAnalysisService,
-                mock(YoutubeStreamingAnalysisService.class));
+                mock(YoutubeStreamingAnalysisService.class),
+                mock(YoutubeCommentService.class));
         UUID candidateId = UUID.randomUUID();
         YoutubeAnalysisResponse latestAnalysis = mock(YoutubeAnalysisResponse.class);
         when(batchAnalysisService.analyse(List.of(candidateId)))
@@ -35,7 +37,7 @@ class YoutubeControllerTest {
                         List.of(latestAnalysis),
                         latestAnalysis));
 
-        YoutubeAnalysisResponse response = controller.analyseCandidate(candidateId);
+        YoutubeAnalysisResponse response = controller.analyseCandidate(candidateId, false);
 
         assertSame(latestAnalysis, response);
         verify(batchAnalysisService).analyse(List.of(candidateId));

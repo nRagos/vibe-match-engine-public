@@ -137,7 +137,7 @@ export function CampaignFlowDiagram({ accent }) {
                     heights={DIAL_HEIGHTS}
                     colours={EMOTION_KEYS.map((k) => EMOTION_COLOURS[k])}
                 />
-                <p style={panelNote}>twelve dials, each set on its own</p>
+                <p style={panelNote}>eight dials, each set on its own</p>
             </Panel>
 
             <Arrow />
@@ -347,12 +347,12 @@ export function ShortlistRankingDiagram({ accent }) {
 
 // two vibe dots per tile, picked so no two tiles look identical
 const TILE_VIBES = [
-    ["excitement", "joy"],
-    ["serenity", "warmth"],
-    ["edginess", "intensity"],
-    ["playfulness", "joy"],
-    ["inspiration", "empowerment"],
-    ["seriousness", "sadness"],
+    ["anticipation", "joy"],
+    ["trust", "joy"],
+    ["anger", "fear"],
+    ["surprise", "joy"],
+    ["trust", "anticipation"],
+    ["disgust", "sadness"],
 ];
 
 export function CreatorGridDiagram() {

@@ -6,11 +6,13 @@ import com.vibematch.dto.youtube.YoutubeBatchAnalysisRequest;
 import com.vibematch.dto.youtube.YoutubeBatchAnalysisResponse;
 import com.vibematch.dto.youtube.YoutubeChannelSyncRequest;
 import com.vibematch.dto.youtube.YoutubeChannelSyncResponse;
+import com.vibematch.dto.youtube.YoutubeCommentsResponse;
 import com.vibematch.dto.youtube.YoutubeShortCandidateResponse;
 import com.vibematch.model.enums.YoutubeShortConfidence;
 import com.vibematch.service.youtube.YoutubeCandidateBatchAnalysisService;
 import com.vibematch.service.youtube.YoutubeCandidateQueryService;
 import com.vibematch.service.youtube.YoutubeChannelSyncService;
+import com.vibematch.service.youtube.YoutubeCommentService;
 import com.vibematch.service.youtube.YoutubeStreamingAnalysisService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,6 +47,14 @@ import java.util.concurrent.CompletableFuture;
 @RequestMapping("/api/v1/youtube")
 public class YoutubeController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.vibematch.service.youtube.YoutubeCandidateAnalysisService individualAnalysis;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.vibematch.service.youtube.YoutubeAnalysisPersistenceService analysisPersistence;
+
+    @GetMapping("/short-candidates/{candidateId}/timeline")
+    public com.vibematch.dto.youtube.VideoTimeline timeline(@PathVariable UUID candidateId) { return analysisPersistence.timeline(candidateId); }
+
     /** {@link SseEmitter} timeout: 10 minutes, generous enough for Imentiv's polling queue. */
     private static final long STREAM_TIMEOUT_MS = 600_000L;
 
@@ -52,6 +62,7 @@ public class YoutubeController {
     private final YoutubeCandidateQueryService candidateQueryService;
     private final YoutubeCandidateBatchAnalysisService candidateBatchAnalysisService;
     private final YoutubeStreamingAnalysisService streamingAnalysisService;
+    private final YoutubeCommentService commentService;
 
     /**
      * Creates the YouTube API boundary with its discovery, query, and analysis workflows.
@@ -60,16 +71,37 @@ public class YoutubeController {
      * @param candidateQueryService service that reads persisted Short candidates
      * @param candidateBatchAnalysisService coordinator for ordered Gemini analysis
      * @param streamingAnalysisService coordinator for progress-streamed Gemini/Imentiv analysis
+     * @param commentService service that retrieves public comments and replies
      */
     public YoutubeController(
             YoutubeChannelSyncService channelSyncService,
             YoutubeCandidateQueryService candidateQueryService,
             YoutubeCandidateBatchAnalysisService candidateBatchAnalysisService,
-            YoutubeStreamingAnalysisService streamingAnalysisService) {
+            YoutubeStreamingAnalysisService streamingAnalysisService,
+            YoutubeCommentService commentService) {
         this.channelSyncService = channelSyncService;
         this.candidateQueryService = candidateQueryService;
         this.candidateBatchAnalysisService = candidateBatchAnalysisService;
         this.streamingAnalysisService = streamingAnalysisService;
+        this.commentService = commentService;
+    }
+
+    /** Returns one page of public top-level comments for a YouTube video or Short. */
+    @GetMapping("/videos/{videoId}/comments")
+    public YoutubeCommentsResponse listComments(
+            @PathVariable String videoId,
+            @RequestParam(defaultValue = "100") int maxResults,
+            @RequestParam(required = false) String pageToken) {
+        return commentService.listComments(videoId, maxResults, pageToken);
+    }
+
+    /** Returns one page of replies, addressed by the top-level comment's commentId. */
+    @GetMapping("/comments/{commentId}/replies")
+    public YoutubeCommentsResponse listCommentReplies(
+            @PathVariable String commentId,
+            @RequestParam(defaultValue = "100") int maxResults,
+            @RequestParam(required = false) String pageToken) {
+        return commentService.listReplies(commentId, maxResults, pageToken);
     }
 
     /**
@@ -124,8 +156,8 @@ public class YoutubeController {
      * @return the completed analysis and resulting creator emotion profile
      */
     @PostMapping("/short-candidates/{candidateId}/analyse")
-    public YoutubeAnalysisResponse analyseCandidate(@PathVariable UUID candidateId) {
-        return candidateBatchAnalysisService.analyse(List.of(candidateId)).latestAnalysis();
+    public YoutubeAnalysisResponse analyseCandidate(@PathVariable UUID candidateId, @RequestParam(defaultValue = "false") boolean refresh) {
+        return refresh ? individualAnalysis.analyse(candidateId, true) : candidateBatchAnalysisService.analyse(List.of(candidateId)).latestAnalysis();
     }
 
     /**
@@ -159,7 +191,7 @@ public class YoutubeController {
      * @return an open event stream; the connection closes once analysis completes or fails
      */
     @GetMapping("/short-candidates/{candidateId}/analyse-stream")
-    public SseEmitter analyseStream(@PathVariable UUID candidateId) {
+    public SseEmitter analyseStream(@PathVariable UUID candidateId, @RequestParam(defaultValue = "false") boolean refresh) {
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
 
         CompletableFuture.runAsync(() -> {
@@ -170,11 +202,15 @@ public class YoutubeController {
                                 "candidateId", candidateId.toString(),
                                 "models", List.of("gemini", "imentiv"))));
 
-                streamingAnalysisService.analyseWithProgress(candidateId, emitter);
+                streamingAnalysisService.analyseWithProgress(candidateId, emitter, refresh);
 
                 emitter.complete();
             } catch (Exception ex) {
-                emitter.completeWithError(ex);
+                try {
+                    String message = com.vibematch.service.youtube.AnalysisFailureDetails.message(ex);
+                    emitter.send(SseEmitter.event().name("analysis-failed").data(Map.of("error", message)));
+                    emitter.complete();
+                } catch (Exception disconnected) { emitter.completeWithError(disconnected); }
             }
         });
 

@@ -1,207 +1,93 @@
 package com.vibematch.service.youtube;
-
-import com.vibematch.dto.ContentEmotionOutput;
-import com.vibematch.dto.gemini.YoutubeVideoEmotionAnalysisResult;
-import com.vibematch.dto.youtube.YoutubeAnalysisResponse;
-import com.vibematch.service.GeminiYoutubeVideoAnalysisService;
-import com.vibematch.service.ImentivAudioEmotionService;
-import com.vibematch.service.ImentivTextEmotionService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.vibematch.dto.*;
+import com.vibematch.dto.gemini.*;
+import com.vibematch.dto.youtube.*;
+import com.vibematch.service.*;
+import com.vibematch.service.support.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.PreDestroy;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.BiConsumer;
 
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-
-/**
- * Coordinates Gemini analysis for one persisted YouTube Shorts candidate.
- * <p>
- * Work is serialised per creator so candidate state transitions and profile
- * updates cannot interleave. Completed candidates are idempotent: their stored
- * result is returned without a second provider call or profile update.
- * </p>
- * <p>
- * When an enabled {@link ImentivAudioEmotionService} is available, its result is folded
- * into the same completion as an additional audio signal for the content item. A failed
- * or disabled Imentiv call never fails the overall analysis - Gemini's result alone is
- * still a valid outcome.
- * </p>
- *
- * @author Gabriel Chetty
- * @version 2.0
- * @since 2026-08-09
- */
+/** One pipeline for synchronous, batch, streamed, refreshed, and cached analysis. */
 @Service
 public class YoutubeCandidateAnalysisService {
-
-    private static final Logger log = LoggerFactory.getLogger(YoutubeCandidateAnalysisService.class);
-
-    private final YoutubeAnalysisPersistenceService persistenceService;
-    private final GeminiYoutubeVideoAnalysisService geminiAnalysisService;
-    private final YoutubeCreatorAnalysisLockRegistry lockRegistry;
-    private final ImentivAudioEmotionService imentivAudioService;
-    private final ImentivTextEmotionService imentivTextService;
-
-    /**
-     * Creates the shared application service.
-     *
-     * @param persistenceService candidate state and profile persistence boundary
-     * @param geminiAnalysisService provider client for public YouTube URL analysis
-     * @param lockRegistry shared per-creator lock registry
-     * @param imentivAudioService optional Imentiv audio analysis service, or {@code null} when disabled
-     * @param imentivTextService optional Imentiv text analysis service, or {@code null} when disabled
-     */
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(YoutubeCandidateAnalysisService.class);
+    private final YoutubeAnalysisPersistenceService persistence;
+    private final GeminiYoutubeVideoAnalysisService gemini;
+    private final YoutubeCreatorAnalysisLockRegistry locks;
+    private final ImentivAudioEmotionService audio;
+    private final ImentivTextEmotionService text;
+    private final ExecutorService executor = new ThreadPoolExecutor(3, 3, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(12),
+            task -> { var thread = new Thread(task, "emotion-provider"); thread.setDaemon(true); return thread; }, new ThreadPoolExecutor.AbortPolicy());
     @Autowired
-    public YoutubeCandidateAnalysisService(
-            YoutubeAnalysisPersistenceService persistenceService,
-            GeminiYoutubeVideoAnalysisService geminiAnalysisService,
-            YoutubeCreatorAnalysisLockRegistry lockRegistry,
-            @Nullable ImentivAudioEmotionService imentivAudioService,
-            @Nullable ImentivTextEmotionService imentivTextService) {
-        this.persistenceService = persistenceService;
-        this.geminiAnalysisService = geminiAnalysisService;
-        this.lockRegistry = lockRegistry;
-        this.imentivAudioService = imentivAudioService;
-        this.imentivTextService = imentivTextService;
+    public YoutubeCandidateAnalysisService(YoutubeAnalysisPersistenceService persistence, GeminiYoutubeVideoAnalysisService gemini,
+            YoutubeCreatorAnalysisLockRegistry locks, @Nullable ImentivAudioEmotionService audio, @Nullable ImentivTextEmotionService text) {
+        this.persistence = persistence; this.gemini = gemini; this.locks = locks; this.audio = audio; this.text = text;
     }
-
-    /**
-     * Creates an independently locked service without Imentiv analysis, primarily
-     * for isolated use and tests.
-     *
-     * @param persistenceService candidate state and profile persistence boundary
-     * @param geminiAnalysisService provider client for public YouTube URL analysis
-     */
-    public YoutubeCandidateAnalysisService(
-            YoutubeAnalysisPersistenceService persistenceService,
-            GeminiYoutubeVideoAnalysisService geminiAnalysisService) {
-        this(
-                persistenceService,
-                geminiAnalysisService,
-                new YoutubeCreatorAnalysisLockRegistry(),
-                null,
-                null);
+    public YoutubeCandidateAnalysisService(YoutubeAnalysisPersistenceService persistence, GeminiYoutubeVideoAnalysisService gemini) {
+        this(persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(), null, null);
     }
-
-    /**
-     * Analyses a candidate or returns its previously completed result.
-     *
-     * @param candidateId identifier of the candidate to analyse
-     * @return persisted content scores and the refreshed creator profile
-     * @throws YoutubeCandidateNotFoundException if the candidate does not exist
-     * @throws YoutubeConflictException if its state cannot be claimed for analysis
-     */
-    public YoutubeAnalysisResponse analyse(UUID candidateId) {
-        UUID creatorId = persistenceService.getCreatorId(candidateId);
-        return lockRegistry.withCreatorLock(creatorId, () -> analyseWithLock(candidateId));
-    }
-
-    /**
-     * Returns an existing completed result under the same creator lock used by writes.
-     *
-     * @param candidateId identifier of an analysed candidate
-     * @return stored analysis and current creator profile
-     */
-    public YoutubeAnalysisResponse getCompletedResult(UUID candidateId) {
-        UUID creatorId = persistenceService.getCreatorId(candidateId);
-        return lockRegistry.withCreatorLock(
-                creatorId,
-                () -> persistenceService.getCompletedResult(candidateId));
-    }
-
-    /** Reports whether an enabled Imentiv audio service is available to call. */
-    private boolean isImentivEnabled() {
-        return imentivAudioService != null && imentivAudioService.isEnabled();
-    }
-
-    /** Reports whether an enabled Imentiv text service is available to call. */
-    private boolean isImentivTextEnabled() {
-        return imentivTextService != null && imentivTextService.isEnabled();
-    }
-
-    /** Owns the claim-call-complete state machine while the creator lock is held. */
-    private YoutubeAnalysisResponse analyseWithLock(UUID candidateId) {
-        YoutubeAnalysisClaim claim = persistenceService.claim(candidateId);
-        if (claim.alreadyAnalysed()) {
-            return persistenceService.getCompletedResult(candidateId);
-        }
-
-        try {
-            CompletableFuture<YoutubeVideoEmotionAnalysisResult> geminiFuture =
-                    CompletableFuture.supplyAsync(() ->
-                            geminiAnalysisService.analyse(candidateId, claim.watchUrl()));
-
-            CompletableFuture<ContentEmotionOutput> imentivFuture;
-            if (isImentivEnabled()) {
-                imentivFuture = CompletableFuture.supplyAsync(() ->
-                                imentivAudioService.analyseAudio(
-                                        candidateId,
-                                        claim.watchUrl(),
-                                        claim.publishedAt()))
-                        .exceptionally(ex -> {
-                            // Log warning but do not fail the analysis. Gemini's result is still valid.
-                            log.warn("Imentiv audio analysis failed for candidate {} "
-                                            + "(proceeding with Gemini only): {}",
-                                    candidateId, ex.getMessage());
-                            return null;
-                        });
-            } else {
-                imentivFuture = CompletableFuture.completedFuture(null);
+    public YoutubeAnalysisResponse analyse(UUID id) { return analyse(id, false, (event, data) -> {}); }
+    public YoutubeAnalysisResponse analyse(UUID id, boolean refresh) { return analyse(id, refresh, (event, data) -> {}); }
+    public YoutubeAnalysisResponse getCompletedResult(UUID id) { return persistence.getCompletedResult(id); }
+    public YoutubeAnalysisResponse analyse(UUID id, boolean refresh, BiConsumer<String, Object> progress) {
+        java.time.Instant requestedAt = java.time.Instant.now();
+        return locks.withCreatorLock(persistence.getCreatorId(id), () -> {
+            var claim = persistence.claim(id, refresh, requestedAt);
+            if (claim.alreadyAnalysed()) {
+                var stored = persistence.getCompletedResult(id);
+                replay(stored, progress); return stored;
             }
-
-            CompletableFuture<ContentEmotionOutput> textFuture;
-            if (isImentivTextEnabled()) {
-                textFuture = geminiFuture.thenApplyAsync(geminiResult -> {
-                    String summary = geminiResult.contentSummary();
-                    if (summary == null || summary.isBlank()) {
-                        log.warn("Gemini returned no content summary for candidate {} "
-                                + "-- skipping text analysis.", candidateId);
-                        return null;
-                    }
-                    return imentivTextService.analyseText(
-                            candidateId, summary, claim.publishedAt());
-                }).exceptionally(ex -> {
-                    Throwable cause = ex instanceof CompletionException
-                            ? ex.getCause() : ex;
-                    log.warn("Imentiv text analysis failed for candidate {} "
-                                    + "(proceeding without text signal): {}",
-                            candidateId, cause.getMessage());
-                    return null;
-                });
-            } else {
-                textFuture = CompletableFuture.completedFuture(null);
-            }
-
-            YoutubeVideoEmotionAnalysisResult result = geminiFuture.join();
-            ContentEmotionOutput audioOutput = imentivFuture.join();
-            ContentEmotionOutput textOutput = textFuture.join();
-
-            return persistenceService.complete(candidateId, result, audioOutput, textOutput);
-        } catch (RuntimeException failure) {
-            // CompletableFuture.join() wraps a supplier's exception in CompletionException;
-            // unwrap it so callers (e.g. YoutubeControllerAdvice's EmotionAnalysisException
-            // handler) still see the original provider failure type, matching the pre-concurrent
-            // behaviour where geminiAnalysisService.analyse(...) threw it directly.
-            RuntimeException cause = unwrapCompletionException(failure);
+            var stopVoicePolling = new java.util.concurrent.atomic.AtomicBoolean();
+            CompletableFuture<ProviderEmotionResult> voice = CompletableFuture.completedFuture(ProviderEmotionResult.unavailable("DISABLED"));
             try {
-                persistenceService.markFailed(candidateId, cause);
-            } catch (RuntimeException persistenceFailure) {
-                // Preserve the provider failure as the primary error while retaining any
-                // secondary state-transition failure for diagnostics.
-                cause.addSuppressed(persistenceFailure);
+                var video = CompletableFuture.supplyAsync(() -> gemini.analyse(id, claim.watchUrl(), claim.durationSeconds()), executor)
+                        .thenApply(result -> { emit(progress, "gemini-complete", Map.of("scores", EmotionBlend.named(result.aggregateScores()))); return result; });
+                voice = audio == null || !audio.isEnabled() ? CompletableFuture.completedFuture(ProviderEmotionResult.unavailable("DISABLED"))
+                        : CompletableFuture.supplyAsync(() -> audio.analyseDetailed(id, claim.watchUrl(), claim.publishedAt(), persistence.existingAudioJobId(id), job -> persistence.recordAudioJobId(id, claim.attemptId(), job), stopVoicePolling::get), executor)
+                                .exceptionally(failure -> ProviderEmotionResult.unavailable("FAILED"));
+                voice = voice.thenApply(result -> { sourceEvent(progress, "imentiv", result); return result; });
+                var language = text == null || !text.isEnabled() ? CompletableFuture.completedFuture(ProviderEmotionResult.unavailable("DISABLED"))
+                        : video.thenApplyAsync(result -> result.contentSummary() == null || result.contentSummary().isBlank()
+                                ? ProviderEmotionResult.unavailable("NO_SUMMARY") : text.analyseDetailed(id, result.contentSummary(), claim.publishedAt()), executor)
+                                .exceptionally(failure -> ProviderEmotionResult.unavailable("FAILED"));
+                language = language.thenApply(result -> { sourceEvent(progress, "text", result); return result; });
+                var result = persistence.completeDetailed(id, video.join(), voice.join(), language.join(), claim.attemptId());
+                emit(progress, "aggregation-complete", result);
+                return result;
+            } catch (RuntimeException failure) {
+                stopVoicePolling.set(true);
+                RuntimeException cause = failure instanceof CompletionException && failure.getCause() instanceof RuntimeException runtime ? runtime : failure;
+                try { persistence.markFailed(id, claim.attemptId(), cause); }
+                catch (RuntimeException saveFailure) { log.warn("Could not record failure for candidate {}: {}", id, saveFailure.getClass().getSimpleName()); }
+                voice.thenAccept(result -> {
+                    try { persistence.retainVoiceTimeline(id, claim.attemptId(), result); }
+                    catch (RuntimeException saveFailure) { log.warn("Could not retain voice timeline for candidate {}: {}", id, saveFailure.getClass().getSimpleName()); }
+                });
+                emit(progress, "analysis-failed", Map.of("error", AnalysisFailureDetails.message(cause)));
+                throw cause;
             }
-            throw cause;
-        }
+        });
     }
-
-    /** Unwraps a {@link CompletionException} to the original {@link RuntimeException} cause. */
-    private static RuntimeException unwrapCompletionException(RuntimeException failure) {
-        if (failure instanceof CompletionException && failure.getCause() instanceof RuntimeException cause) {
-            return cause;
+    private void replay(YoutubeAnalysisResponse result, BiConsumer<String, Object> progress) {
+        for (String source : List.of("gemini", "imentivAudio", "imentivText")) {
+            String event = source.equals("gemini") ? "gemini" : source.equals("imentivAudio") ? "imentiv" : "text";
+            boolean ready = "READY".equals(result.sourceStatuses().get(source));
+            emit(progress, event + (ready ? "-complete" : "-skipped"), ready
+                    ? Map.of("scores", result.providerScores().get(source)) : Map.of("reason", result.sourceStatuses().getOrDefault(source, "Refresh required")));
         }
-        return failure;
+        emit(progress, "aggregation-complete", result);
     }
+    private static void sourceEvent(BiConsumer<String, Object> progress, String event, ProviderEmotionResult result) {
+        emit(progress, event + (result.output() == null ? "-skipped" : "-complete"), result.output() == null
+                ? Map.of("reason", result.status()) : Map.of("scores", EmotionProfiles.named(result.output().emotionScores())));
+    }
+    private static void emit(BiConsumer<String, Object> progress, String event, Object data) {
+        try { progress.accept(event, data); } catch (RuntimeException ignored) { /* Client disconnect must not cancel persistence. */ }
+    }
+    @PreDestroy public void shutdown() { executor.shutdownNow(); }
 }

@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react";
-import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
+import { EMOTION_KEYS, EMOTION_COLOURS } from "./emotionHeatmapConfig";
 import { softPillStyle } from "../../utils/contrast";
 import CreatorAvatar from "./CreatorAvatar";
 // VibeRadar benched off the card - the profile page still uses it
@@ -40,7 +40,6 @@ export function GeneralCard({ title, content, icon: Icon, accent, ink }) {
     );
 }
 
-const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
 export function CampaignCard({ campaignName, brand = "", launchDate, onClick, onDelete, deleting = false, status = "NEW", creatorCount = null, emotionalProfile = {}, keywords = [], vibeThreshold = 70 }) {
     // top 2 emotions as vibe pills. keys stay lowercase for the colour lookup, uppercased at render

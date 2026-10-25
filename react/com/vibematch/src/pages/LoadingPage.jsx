@@ -1,9 +1,9 @@
-import { EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
+import { EMOTION_KEYS, EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 
 // five bars in five emotion colours, bouncing like an equaliser. the bounce lives
 // in .vibe-loader in index.css (and calms down for reduced-motion people).
 // we built it in CSS instead of a lottie file - no extra library, no download
-const BARS = ["excitement", "playfulness", "serenity", "intensity", "inspiration"];
+const BARS = EMOTION_KEYS.slice(0, 5);
 
 export default function LoadingPage({ label = "reading the vibes…" }) {
     return (

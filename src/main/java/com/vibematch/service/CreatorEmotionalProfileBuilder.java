@@ -30,7 +30,7 @@ import com.vibematch.model.enums.ProfileEmotions;
 @Service
 public class CreatorEmotionalProfileBuilder {
 
-    public static final String EMOTIONAL_MODEL_VERSION = "VIBEMATCH_PLUTCHIK_V1";
+    public static final String EMOTIONAL_MODEL_VERSION = "VIBEMATCH/" + com.vibematch.service.support.EmotionBlend.VERSION;
     public static final AggregationMethod AGGREGATION_METHOD =
             AggregationMethod.INCREMENTAL_RECENCY_WEIGHTED_MEAN;
 

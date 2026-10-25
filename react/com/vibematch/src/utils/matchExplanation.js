@@ -1,4 +1,5 @@
 import { clampPercent } from "./formatters";
+import { EMOTION_KEYS } from "../components/screen elements/emotionHeatmapConfig";
 
 // turns "campaign wanted X, creator gives Y" into words a brand manager can act on.
 // lives on its own so the pdf AND the on-screen explainability (#14) can share it
@@ -12,8 +13,9 @@ const ASKED_FOR = 30;
 // one row per emotion both sides have: target, measured, and the gap between them.
 // sorted worst gap first, because that's what drags the score down
 export function emotionGaps(campaignEmotions = {}, creatorEmotions = {}) {
-    return Object.keys(campaignEmotions)
-        .filter((key) => key in (creatorEmotions ?? {}))
+    return EMOTION_KEYS
+        .filter((key) => typeof campaignEmotions?.[key] === "number" && Number.isFinite(campaignEmotions[key])
+            && typeof creatorEmotions?.[key] === "number" && Number.isFinite(creatorEmotions[key]))
         .map((key) => {
             const target = clampPercent(campaignEmotions[key]);
             const measured = clampPercent(creatorEmotions[key]);
@@ -40,7 +42,7 @@ function describePenalty(g) {
     return `${direction} ${g.key} (wanted ${Math.round(g.target)}, got ${Math.round(g.measured)})`;
 }
 
-// e.g. "Strong on excitement and joy; penalised for low intensity (wanted 70, got 25)."
+// e.g. "Strong on anticipation and joy; penalised for low trust (wanted 70, got 25)."
 export function plainSummary(gaps) {
     const good = strengths(gaps).map((g) => g.key);
     const bad = penalties(gaps).map(describePenalty);

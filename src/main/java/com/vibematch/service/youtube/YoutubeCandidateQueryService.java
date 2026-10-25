@@ -135,6 +135,9 @@ public class YoutubeCandidateQueryService {
                 candidate.getPromptVersion(),
                 candidate.getAnalysisConfidence(),
                 candidate.getAnalysedAt(),
-                candidate.getFailureDetails());
+                candidate.getFailureDetails(),
+                candidate.getSourceSnapshot() != null && com.vibematch.service.support.EmotionBlend.VERSION.equals(candidate.getMappingVersion())
+                        ? candidate.getSourceSnapshot().contentScores() : java.util.Map.of(),
+                !com.vibematch.service.support.EmotionBlend.VERSION.equals(candidate.getMappingVersion()));
     }
 }

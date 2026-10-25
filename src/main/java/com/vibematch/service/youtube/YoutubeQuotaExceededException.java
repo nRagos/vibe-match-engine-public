@@ -16,6 +16,8 @@ public class YoutubeQuotaExceededException extends YoutubeApiException {
      * @param message description of the exhausted quota
      * @param cause provider exception that identified the quota condition
      */
+    public YoutubeQuotaExceededException(String message) { super(message, null); }
+
     public YoutubeQuotaExceededException(String message, Throwable cause) {
         super(message, cause);
     }
