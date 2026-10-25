@@ -487,4 +487,4 @@ Existing campaigns include `emotionReviewRequired=true`. Show the review editor 
 
 `GET /api/v1/youtube/short-candidates/{id}/timeline` returns versioned two-second samples. Playback does not request providers. Explicit `?refresh=true` on the existing analysis endpoints refreshes older videos, subject to the UTC daily allowance. The analysis page processes older videos first, then streams the latest once. It does not launch stream and batch requests for the same video.
 
-See [EIGHT_EMOTION_RELEASE.md](EIGHT_EMOTION_RELEASE.md) for current blending, mapping, migration, and resource limits.
+See the [project README](README.md#eight-emotion-release) for the eight-emotion overview and runtime configuration. Generated implementation notes are kept locally and excluded from Git.

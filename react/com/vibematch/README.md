@@ -17,4 +17,4 @@ If you are developing a production application, we recommend using TypeScript wi
 
 ## Eight-emotion release
 
-See [EIGHT_EMOTION_RELEASE.md](../../../EIGHT_EMOTION_RELEASE.md) for the canonical provider mapping, timeline, resource limits, migration, and verification commands.
+The UI uses the shared eight-emotion order and palette. See the [project README](../../../README.md#eight-emotion-release) for an overview and runtime configuration.

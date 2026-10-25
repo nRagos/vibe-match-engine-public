@@ -670,4 +670,4 @@ Maintain a minimum of 70% test coverage across service classes.
 
 ## Eight-emotion release
 
-See [EIGHT_EMOTION_RELEASE.md](EIGHT_EMOTION_RELEASE.md) for the canonical provider mapping, timeline, resource limits, migration, and verification commands.
+The application uses eight independent emotion strengths: joy, trust, fear, surprise, sadness, disgust, anger, and anticipation. Gemini and Imentiv readings are blended per available emotion. Generated implementation notes and QA outputs are kept locally and excluded from Git.
