@@ -50,6 +50,19 @@ describe("eight independent campaign strengths", () => {
         expect(screen.getByRole("slider",{name:"Joy"}).getAttribute("aria-valuenow")).toBe("10");
         expect(()=>validateSuggestedProfile({joy:70})).toThrow();expect(()=>validateSuggestedProfile({...profile,excitement:80})).toThrow();
     });
+    it("shows provider unavailability, keeps manual strengths, and waits for an explicit retry",async()=>{
+        const detail="Gemini suggestions are temporarily unavailable (HTTP 503). Try again later. Your strengths have been kept.";
+        suggestVibeWeights.mockRejectedValueOnce({response:{status:503,data:{code:"PROVIDER_UNAVAILABLE",detail}}});
+        const before=suggestVibeWeights.mock.calls.length;
+        render(<CampaignForm />);
+        fireEvent.keyDown(screen.getByRole("slider",{name:"Trust"}),{key:"End"});
+        fireEvent.click(screen.getByRole("button",{name:"SUGGEST WEIGHTS"}));
+        await screen.findByText(detail);
+        expect(screen.getByRole("slider",{name:"Trust"}).getAttribute("aria-valuenow")).toBe("100");
+        expect(screen.getByRole("slider",{name:"Joy"}).getAttribute("aria-valuenow")).toBe("0");
+        expect(screen.getByRole("button",{name:"SUGGEST WEIGHTS"}).disabled).toBe(false);
+        expect(suggestVibeWeights.mock.calls.length-before).toBe(1);
+    });
     it("reviews preserved targets through the eight-field patch contract",async()=>{
         reviewCampaignEmotions.mockResolvedValueOnce({id:"campaign",emotionalProfile:profile,emotionReviewRequired:false});
         const saved=vi.fn();render(<CampaignEmotionReview campaign={{id:"campaign",emotionalProfile:profile}} onSaved={saved}/>);

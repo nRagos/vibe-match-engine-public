@@ -26,6 +26,9 @@ server:
 gemini:
   api-key: ${GEMINI_API_KEY:}
   model: ${GEMINI_MODEL:gemini-3.8-flash}
+  fallback-models: ${GEMINI_FALLBACK_MODELS:gemini-3.6-flash,gemini-3.5-flash-lite}
+  fallback-cooldown-seconds: ${GEMINI_FALLBACK_COOLDOWN_SECONDS:60}
+  request-timeout-seconds: ${GEMINI_REQUEST_TIMEOUT_SECONDS:60}
   max-frames-per-request: 8
 
 youtube:

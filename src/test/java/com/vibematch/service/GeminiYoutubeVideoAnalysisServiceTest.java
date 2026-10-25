@@ -18,6 +18,36 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class GeminiYoutubeVideoAnalysisServiceTest {
 
+    @Test void retainsFallbackModelSummaryAndEightEmotionTimeline() throws Exception {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var mapper = new ObjectMapper();
+        var client = new GeminiGenerateContentClient(builder,"test-key",
+                java.util.List.of("gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite"),
+                java.time.Duration.ofSeconds(60),java.time.Clock.systemUTC());
+        var service = new GeminiYoutubeVideoAnalysisService(mapper,client);
+        var scores = Map.of("joy",.8,"trust",.4,"fear",0.,"surprise",.1,"sadness",0.,"disgust",0.,"anger",0.,"anticipation",.3);
+        String payload = mapper.writeValueAsString(Map.of("scores",scores,"confidence",.9,"dominantEmotion","joy",
+                "analysis",Map.of("summary","Cheerful delivery about a summer holiday."),
+                "timeline",java.util.List.of(Map.of("startSeconds",0,"endSeconds",2,"scores",scores))));
+        String response = mapper.writeValueAsString(Map.of("candidates",java.util.List.of(Map.of(
+                "finishReason","STOP","content",Map.of("parts",java.util.List.of(Map.of("text",payload)))))));
+        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withStatus(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE));
+        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent"))
+                .andExpect(jsonPath("$.contents[0].parts[1].file_data.file_uri").value("https://youtu.be/fixture"))
+                .andExpect(jsonPath("$.generationConfig.responseSchema.properties.scores.required.length()").value(8))
+                .andRespond(withSuccess(response,MediaType.APPLICATION_JSON));
+        var result = service.analyse(UUID.randomUUID(),"https://youtu.be/fixture",2);
+        assertEquals("gemini-3.6-flash",result.model());
+        assertEquals("Cheerful delivery about a summer holiday.",result.contentSummary());
+        assertEquals(1,result.timeline().size());
+        assertEquals(.8,result.timeline().getFirst().scores().joy());
+        server.verify();
+    }
+
     @Test void reportsUnavailableAndQuotaFailuresWithoutExposingProviderBodies() {
         var builder = RestClient.builder();
         var server = MockRestServiceServer.bindTo(builder).build();

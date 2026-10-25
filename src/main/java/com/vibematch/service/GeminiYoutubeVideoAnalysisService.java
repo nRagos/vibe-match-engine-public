@@ -10,7 +10,7 @@ import com.vibematch.service.parser.GeminiGenerateContentResponseParser;
 import com.vibematch.service.support.EmotionScoreNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -43,7 +43,6 @@ public class GeminiYoutubeVideoAnalysisService {
 
     /** Prompt contract version stored with each analysis for reproducibility. */
     public static final String PROMPT_VERSION = "plutchik-youtube-url-v2-timeline";
-    private static final String GEMINI_API_KEY_HEADER = "x-goog-api-key";
     private static final Set<String> ALLOWED_HOSTS =
             Set.of("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be");
 
@@ -67,10 +66,14 @@ public class GeminiYoutubeVideoAnalysisService {
             ),
             "required", List.of("scores", "dominantEmotion", "confidence", "evidence", "warnings", "analysis", "timeline"));
 
-    private final RestClient restClient;
     private final ObjectMapper objectMapper;
-    private final String apiKey;
-    private final String model;
+    private final GeminiGenerateContentClient gemini;
+
+    @Autowired
+    public GeminiYoutubeVideoAnalysisService(ObjectMapper objectMapper, GeminiGenerateContentClient gemini) {
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.gemini = Objects.requireNonNull(gemini, "gemini must not be null");
+    }
 
     /**
      * Creates a configured Gemini client for public YouTube URL analysis.
@@ -85,14 +88,8 @@ public class GeminiYoutubeVideoAnalysisService {
     public GeminiYoutubeVideoAnalysisService(
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
-            @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-3.8-flash}") String model) {
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.model = requireText(model, "gemini.model", null);
-        this.restClient = restClientBuilder
-                .baseUrl("https://generativelanguage.googleapis.com")
-                .build();
+            String apiKey, String model) {
+        this(objectMapper, GeminiGenerateContentClient.singleModel(restClientBuilder, apiKey, model));
     }
 
     /**
@@ -117,7 +114,7 @@ public class GeminiYoutubeVideoAnalysisService {
     public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl, long durationSeconds) {
         Objects.requireNonNull(candidateId, "candidateId must not be null");
         validateYoutubeUrl(youtubeWatchUrl);
-        if (apiKey.isBlank()) throw new EmotionAnalysisException("Gemini video analysis is not configured.");
+        if (!gemini.isConfigured()) throw new EmotionAnalysisException("Gemini video analysis is not configured.");
 
         try {
             List<Map<String, Object>> parts = List.of(
@@ -131,16 +128,9 @@ public class GeminiYoutubeVideoAnalysisService {
                             "responseMimeType", "application/json",
                             "responseSchema", RESPONSE_SCHEMA));
 
-            String rawResponse = restClient.post()
-                    .uri("/v1beta/models/{model}:generateContent", model)
-                    .header(GEMINI_API_KEY_HEADER, apiKey)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(String.class);
-
-
+            var generated = gemini.generate(requestBody);
             GeminiGenerateContentResponse envelope =
-                    objectMapper.readValue(rawResponse, GeminiGenerateContentResponse.class);
+                    objectMapper.readValue(generated.body(), GeminiGenerateContentResponse.class);
             String json = GeminiGenerateContentResponseParser.extractText(envelope);
             GeminiYoutubeEmotionResponse response =
                     objectMapper.readerFor(GeminiYoutubeEmotionResponse.class)
@@ -156,7 +146,7 @@ public class GeminiYoutubeVideoAnalysisService {
 
             return new YoutubeVideoEmotionAnalysisResult(
                     candidateId,
-                    envelope.modelVersion() == null ? model : envelope.modelVersion(),
+                    StringUtils.hasText(envelope.modelVersion()) ? envelope.modelVersion() : generated.model(),
                     PROMPT_VERSION,
                     scores,
                     response.dominantEmotion(),
@@ -166,6 +156,8 @@ public class GeminiYoutubeVideoAnalysisService {
                     contentSummary, parseTimeline(response.timeline()));
         } catch (EmotionAnalysisException ex) {
             throw ex;
+        } catch (GeminiGenerateContentClient.ModelsCoolingDownException ex) {
+            throw new EmotionAnalysisException("Gemini video analysis is temporarily unavailable. All configured models are cooling down; try again later.", ex);
         } catch (RestClientResponseException ex) {
             log.error("Gemini call failed for YouTube candidate {}: HTTP {}",
                     candidateId, ex.getStatusCode().value());
@@ -273,23 +265,4 @@ public class GeminiYoutubeVideoAnalysisService {
                         "sadness", "disgust", "anger", "anticipation"));
     }
 
-    /**
-     * Requires configuration text so provider calls fail at startup rather than mid-analysis.
-     *
-     * @param value configured value to validate
-     * @param propertyName application property named in validation messages
-     * @param environmentVariableName optional environment variable named in validation messages
-     * @return the trimmed configuration value
-     * @throws IllegalStateException if {@code value} is blank
-     */
-    private static String requireText(String value, String propertyName, String environmentVariableName) {
-        if (StringUtils.hasText(value)) {
-            return value.trim();
-        }
-        String message = propertyName + " must be configured";
-        if (StringUtils.hasText(environmentVariableName)) {
-            message += " through " + environmentVariableName;
-        }
-        throw new IllegalStateException(message);
-    }
 }

@@ -32,6 +32,7 @@ class GeminiCampaignVibeSuggestionServiceTest {
         var result = service.suggest("A reassuring home insurance campaign");
         assertTrue(result.isUsable()); assertEquals(80,result.getEmotionalProfile().getTrust());
         assertEquals(12.5,result.getEmotionalProfile().getJoy()); assertEquals(8,result.getEmotionalProfile().values().size());
+        assertEquals("provider-build",result.getModel());
         assertSame(result,service.suggest("A reassuring home insurance campaign")); server.verify();
     }
     @Test void rejectsPartialSuggestionsWithoutManufacturingMissingEmotions() throws Exception {
@@ -54,6 +55,59 @@ class GeminiCampaignVibeSuggestionServiceTest {
         server.expect(anything()).andRespond(withStatus(HttpStatus.NOT_FOUND));
         assertEquals("QUOTA_EXCEEDED",assertThrows(SuggestionException.class,()->service.suggest("beach")).code);
         assertEquals("PROVIDER_CONFIGURATION",assertThrows(SuggestionException.class,()->service.suggest("gym")).code);
+    }
+    @Test void reportsObservedUnavailableResponseAndAllowsAnExplicitRetry() throws Exception {
+        String fixture;
+        try (var stream = Objects.requireNonNull(getClass().getResourceAsStream("/fixtures/gemini/campaign-unavailable.json"))) {
+            fixture = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        server.expect(method(HttpMethod.POST)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                .contentType(MediaType.APPLICATION_JSON).body(fixture));
+        server.expect(method(HttpMethod.POST)).andRespond(withSuccess(envelope(validPayload(),"STOP"),MediaType.APPLICATION_JSON));
+        var failure = assertThrows(SuggestionException.class,()->service.suggest("A reassuring home insurance campaign"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE,failure.status);
+        assertEquals("PROVIDER_UNAVAILABLE",failure.code);
+        assertTrue(failure.getMessage().contains("HTTP 503"));
+        assertTrue(failure.getMessage().contains("Your strengths have been kept."));
+        assertFalse(failure.getMessage().contains("Spikes in demand"));
+        assertTrue(service.suggest("A reassuring home insurance campaign").isUsable());
+        server.verify();
+    }
+    @Test void distinguishesUpstreamTimeoutFromAnUnavailableProvider() {
+        server.expect(method(HttpMethod.POST)).andRespond(withStatus(HttpStatus.GATEWAY_TIMEOUT));
+        var failure = assertThrows(SuggestionException.class,()->service.suggest("A joyful beach campaign"));
+        assertEquals(HttpStatus.GATEWAY_TIMEOUT,failure.status);
+        assertEquals("PROVIDER_TIMEOUT",failure.code);
+        assertTrue(failure.getMessage().contains("HTTP 504"));
+        server.verify();
+    }
+    @Test void cachesTheActualFallbackModelAndDoesNotRetryMalformedSuccesses() throws Exception {
+        var client = new GeminiGenerateContentClient(builder,"fixture-key",List.of("gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite"),java.time.Duration.ZERO,java.time.Clock.systemUTC());
+        var fallbackService = new GeminiCampaignVibeSuggestionService(mapper,client);
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(envelope(validPayload(),"STOP"));
+        payload.remove("modelVersion");
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent"))
+                .andRespond(withSuccess(mapper.writeValueAsString(payload),MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                .andRespond(withSuccess(envelope("{broken","STOP"),MediaType.APPLICATION_JSON));
+        var result = fallbackService.suggest("A joyful beach campaign");
+        assertEquals("gemini-3.6-flash",result.getModel());
+        assertSame(result,fallbackService.suggest("A joyful beach campaign"));
+        assertEquals("INVALID_PROVIDER_RESPONSE",assertThrows(SuggestionException.class,()->fallbackService.suggest("A different brief")).code);
+        server.verify();
+    }
+    @Test void reportsCooldownWithoutMoreProviderRequests() {
+        var client = new GeminiGenerateContentClient(builder,"fixture-key",List.of("gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite"),java.time.Duration.ofSeconds(60),java.time.Clock.systemUTC());
+        var fallbackService = new GeminiCampaignVibeSuggestionService(mapper,client);
+        for (int i=0;i<3;i++) server.expect(method(HttpMethod.POST)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        assertEquals("PROVIDER_UNAVAILABLE",assertThrows(SuggestionException.class,()->fallbackService.suggest("A joyful beach campaign")).code);
+        var failure = assertThrows(SuggestionException.class,()->fallbackService.suggest("A different brief"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE,failure.status);
+        assertEquals("PROVIDER_UNAVAILABLE",failure.code);
+        assertTrue(failure.getMessage().contains("cooling down"));
+        server.verify();
     }
     @Test void missingCredentialsAreExplicit() {
         var missing = new GeminiCampaignVibeSuggestionService(RestClient.builder(),mapper,"","model");

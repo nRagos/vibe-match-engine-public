@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -52,11 +54,9 @@ public class GeminiFrameEmotionAnalysisService {
 
     private static final String FRAME_PROMPT_VERSION = "plutchik-frame-v1";
     private static final String IMAGE_PROMPT_VERSION = "plutchik-image-v1";
-    private static final String GEMINI_API_KEY_HEADER = "x-goog-api-key";
 
-    private final RestClient restClient;
+    private final GeminiGenerateContentClient gemini;
     private final ObjectMapper objectMapper;
-    private final String apiKey;
     private final String model;
     private final int maxFramesPerRequest;
 
@@ -189,29 +189,28 @@ public class GeminiFrameEmotionAnalysisService {
      * </p>
      *
      * @param objectMapper JSON mapper used for Gemini response envelopes and payloads
-     * @param apiKey Gemini API key supplied by application configuration
-     * @param model Gemini model name used by the generate-content endpoint
+     * @param gemini shared provider client with configured model fallback
      * @param maxFramesPerRequest maximum number of frames sent in one request batch
      * @throws NullPointerException if {@code objectMapper} is {@code null}
      * @throws IllegalStateException if required Gemini text configuration is missing
      * @throws IllegalArgumentException if {@code maxFramesPerRequest} is less than one
      */
+    @Autowired
+    public GeminiFrameEmotionAnalysisService(ObjectMapper objectMapper, GeminiGenerateContentClient gemini,
+            @Value("${gemini.max-frames-per-request:8}") int maxFramesPerRequest) {
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.gemini = Objects.requireNonNull(gemini, "gemini must not be null");
+        this.model = gemini.primaryModel();
+        if (maxFramesPerRequest < 1)
+            throw new IllegalArgumentException("gemini.max-frames-per-request must be greater than zero");
+        this.maxFramesPerRequest = maxFramesPerRequest;
+    }
+
     public GeminiFrameEmotionAnalysisService(
             ObjectMapper objectMapper,
-            @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-3.8-flash}") String model,
-            @Value("${gemini.max-frames-per-request:8}") int maxFramesPerRequest
+            String apiKey, String model, int maxFramesPerRequest
     ) {
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.model = requireText(model, "gemini.model", null);
-        if (maxFramesPerRequest < 1) {
-            throw new IllegalArgumentException("gemini.max-frames-per-request must be greater than zero");
-        }
-        this.maxFramesPerRequest = maxFramesPerRequest;
-        this.restClient = RestClient.builder()
-                .baseUrl("https://generativelanguage.googleapis.com")
-                .build();
+        this(objectMapper, GeminiGenerateContentClient.singleModel(RestClient.builder(), apiKey, model), maxFramesPerRequest);
     }
 
     /**
@@ -272,9 +271,12 @@ public class GeminiFrameEmotionAnalysisService {
 
             List<FrameEmotionScore> allFrameScores = new ArrayList<>();
             List<String> warnings = new ArrayList<>();
+            var usedModels = new LinkedHashSet<String>();
 
             for (List<FrameInput> batch : partition(frames, maxFramesPerRequest)) {
-                GeminiEmotionBatchResponse batchResponse = callGemini(batch);
+                var generated = callGemini(batch);
+                GeminiEmotionBatchResponse batchResponse = generated.value();
+                usedModels.add(generated.model());
                 allFrameScores.addAll(validateScores(batchResponse.frames()));
                 warnings.addAll(batchResponse.warnings() == null ? List.of() : batchResponse.warnings());
             }
@@ -283,7 +285,7 @@ public class GeminiFrameEmotionAnalysisService {
 
             return new VideoEmotionAnalysisResult(
                     contentId,
-                    model,
+                    String.join(",", usedModels),
                     FRAME_PROMPT_VERSION,
                     allFrameScores,
                     aggregate,
@@ -291,8 +293,8 @@ public class GeminiFrameEmotionAnalysisService {
             );
 
         } catch (RestClientResponseException ex) {
-            log.error("Gemini call failed for frame folder {} (content {}): HTTP {} - {}",
-                    folderPath, contentId, ex.getStatusCode().value(), ex.getResponseBodyAsString(), ex);
+            log.error("Gemini call failed for frame folder {} (content {}): HTTP {}",
+                    folderPath, contentId, ex.getStatusCode().value());
             throw new EmotionAnalysisException("Failed to analyse frame folder: " + folderPath, ex);
         } catch (Exception ex) {
             log.error("Gemini call failed for frame folder {} (content {})", folderPath, contentId, ex);
@@ -321,7 +323,8 @@ public class GeminiFrameEmotionAnalysisService {
                 throw new IllegalArgumentException("Unsupported image type: " + imagePath);
             }
 
-            GeminiImageEmotionResponse response = callGeminiForImage(imagePath);
+            var generated = callGeminiForImage(imagePath);
+            GeminiImageEmotionResponse response = generated.value();
             PlutchikScores scores = safeScores(response.scores()).clamp();
 
             return new ImageEmotionAnalysisResult(
@@ -329,7 +332,7 @@ public class GeminiFrameEmotionAnalysisService {
                     response.imageId() == null || response.imageId().isBlank()
                             ? imagePath.getFileName().toString()
                             : response.imageId(),
-                    model,
+                    generated.model(),
                     IMAGE_PROMPT_VERSION,
                     scores,
                     response.dominantEmotion(),
@@ -339,8 +342,8 @@ public class GeminiFrameEmotionAnalysisService {
                     response.warnings() == null ? List.of() : response.warnings()
             );
         } catch (RestClientResponseException ex) {
-            log.error("Gemini call failed for image {} (content {}): HTTP {} - {}",
-                    imagePath, contentId, ex.getStatusCode().value(), ex.getResponseBodyAsString(), ex);
+            log.error("Gemini call failed for image {} (content {}): HTTP {}",
+                    imagePath, contentId, ex.getStatusCode().value());
             throw new EmotionAnalysisException("Failed to analyse image: " + imagePath, ex);
         } catch (Exception ex) {
             log.error("Gemini call failed for image {} (content {})", imagePath, contentId, ex);
@@ -411,7 +414,7 @@ public class GeminiFrameEmotionAnalysisService {
      * @return raw structured batch response returned by Gemini
      * @throws IOException if a frame cannot be read or the response cannot be deserialised
      */
-    private GeminiEmotionBatchResponse callGemini(List<FrameInput> frames) throws IOException {
+    private ModelResult<GeminiEmotionBatchResponse> callGemini(List<FrameInput> frames) throws IOException {
         List<Map<String, Object>> parts = new ArrayList<>();
 
         parts.add(Map.of("text", buildFramePrompt(frames)));
@@ -432,9 +435,9 @@ public class GeminiFrameEmotionAnalysisService {
             ));
         }
 
-        String jsonText = generateJson(parts, FRAME_RESPONSE_SCHEMA);
+        var generated = generateJson(parts, FRAME_RESPONSE_SCHEMA);
 
-        return objectMapper.readValue(jsonText, GeminiEmotionBatchResponse.class);
+        return new ModelResult<>(objectMapper.readValue(generated.value(), GeminiEmotionBatchResponse.class), generated.model());
     }
 
     /**
@@ -444,7 +447,7 @@ public class GeminiFrameEmotionAnalysisService {
      * @return raw structured image response returned by Gemini
      * @throws IOException if the image cannot be read or the response cannot be deserialised
      */
-    private GeminiImageEmotionResponse callGeminiForImage(Path imagePath) throws IOException {
+    private ModelResult<GeminiImageEmotionResponse> callGeminiForImage(Path imagePath) throws IOException {
         List<Map<String, Object>> parts = List.of(
                 Map.of("text", buildImagePrompt(imagePath)),
                 Map.of(
@@ -456,8 +459,8 @@ public class GeminiFrameEmotionAnalysisService {
                 )
         );
 
-        String jsonText = generateJson(parts, IMAGE_RESPONSE_SCHEMA);
-        return objectMapper.readValue(jsonText, GeminiImageEmotionResponse.class);
+        var generated = generateJson(parts, IMAGE_RESPONSE_SCHEMA);
+        return new ModelResult<>(objectMapper.readValue(generated.value(), GeminiImageEmotionResponse.class), generated.model());
     }
 
     /**
@@ -468,7 +471,7 @@ public class GeminiFrameEmotionAnalysisService {
      * @return JSON text extracted from the first generated candidate
      * @throws IOException if the Gemini response envelope cannot be deserialised
      */
-    private String generateJson(List<Map<String, Object>> parts, Map<String, Object> responseSchema)
+    private ModelResult<String> generateJson(List<Map<String, Object>> parts, Map<String, Object> responseSchema)
             throws IOException {
         Map<String, Object> requestBody = Map.of(
                 "contents", List.of(Map.of("parts", parts)),
@@ -478,39 +481,16 @@ public class GeminiFrameEmotionAnalysisService {
                 )
         );
 
-        String rawResponse = restClient.post()
-                .uri("/v1beta/models/{model}:generateContent", model)
-                .header(GEMINI_API_KEY_HEADER, apiKey)
-                .body(requestBody)
-                .retrieve()
-                .body(String.class);
+        var generated = gemini.generate(requestBody);
 
         GeminiGenerateContentResponse geminiResponse =
-                objectMapper.readValue(rawResponse, GeminiGenerateContentResponse.class);
+                objectMapper.readValue(generated.body(), GeminiGenerateContentResponse.class);
 
-        return GeminiGenerateContentResponseParser.extractText(geminiResponse);
+        String actualModel = StringUtils.hasText(geminiResponse.modelVersion()) ? geminiResponse.modelVersion() : generated.model();
+        return new ModelResult<>(GeminiGenerateContentResponseParser.extractText(geminiResponse), actualModel);
     }
 
-    /**
-     * Requires configuration text so API calls fail at startup rather than mid-analysis.
-     *
-     * @param value configured value to validate
-     * @param propertyName application property named in validation messages
-     * @param environmentVariableName optional environment variable named in validation messages
-     * @return the trimmed configuration value
-     * @throws IllegalStateException if {@code value} is blank
-     */
-    private static String requireText(String value, String propertyName, String environmentVariableName) {
-        if (StringUtils.hasText(value)) {
-            return value.trim();
-        }
-
-        String message = propertyName + " must be configured";
-        if (StringUtils.hasText(environmentVariableName)) {
-            message += " through " + environmentVariableName;
-        }
-        throw new IllegalStateException(message);
-    }
+    private record ModelResult<T>(T value, String model) {}
 
     /**
      * Builds the prompt used for batch frame analysis.
