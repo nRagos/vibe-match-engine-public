@@ -8,6 +8,7 @@ charset-normalizer==3.4.7
 click==8.3.3
 colorama==0.4.6
 decorator==5.2.1
+deno==2.9.8
 fastapi==0.136.1
 filelock==3.29.0
 fsspec==2026.4.0
@@ -48,3 +49,4 @@ typing_extensions==4.15.0
 urllib3==2.7.0
 uvicorn==0.47.0
 yt-dlp==2026.10.21
+yt-dlp-ejs==0.8.0
