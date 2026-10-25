@@ -156,7 +156,7 @@ class CampaignServiceRunMatchingIT {
                 .proposition("Fresh energy")
                 .brand(brand)
                 .targetEmotionalProfile(EmotionalProfile.builder()
-                        .emotionalModel("PLUTCHIK")
+                        .emotionalModel(com.vibematch.service.CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
                         .emotions(new EmotionVector(1, 0, 0, 0, 0, 0, 0, 0))
                         .build())
                 .vibeMatchThreshold(new BigDecimal("0.70"))
@@ -180,6 +180,8 @@ class CampaignServiceRunMatchingIT {
     private Creator saveCreatorWithAccount(String name, SocialMediaAccount account) {
         Creator creator = Creator.builder()
                 .name(name)
+                .emotionalProfile(EmotionalProfile.builder().emotionalModel(com.vibematch.service.CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
+                        .emotions(new EmotionVector(.8,.2,0,0,0,0,0,0)).build())
                 .contentCategories(new ArrayList<>(List.of("fashion")))
                 .build();
         creator.addSocialMediaAccount(account);

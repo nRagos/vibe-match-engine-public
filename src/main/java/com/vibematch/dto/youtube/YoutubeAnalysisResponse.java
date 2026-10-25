@@ -39,6 +39,18 @@ public record YoutubeAnalysisResponse(
         Instant analysedAt,
         UUID creatorId,
         int analysedContentCount,
-        Map<String, Double> creatorEmotionalProfile
+        Map<String, Double> creatorEmotionalProfile,
+        Map<String, Map<String, Double>> providerScores,
+        Map<String, Double> contentScores,
+        Map<String, String> sourceStatuses,
+        Map<String, Map<String, Double>> effectiveWeights,
+        String mappingVersion,
+        long awaitingRefreshCount
 ) {
+    public YoutubeAnalysisResponse(UUID candidateId, YoutubeAnalysisState state, String model, String promptVersion,
+            PlutchikScores scores, double confidence, List<String> evidence, List<String> warnings, Instant analysedAt,
+            UUID creatorId, int analysedContentCount, Map<String, Double> creatorEmotionalProfile) {
+        this(candidateId, state, model, promptVersion, scores, confidence, evidence, warnings, analysedAt,
+                creatorId, analysedContentCount, creatorEmotionalProfile, Map.of(), Map.of(), Map.of(), Map.of(), null, 0);
+    }
 }

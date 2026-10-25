@@ -57,5 +57,7 @@ public class CreateCampaignDTO {
     @Max(100)
     private Integer vibeThreshold;
 
+    @jakarta.validation.Valid
+    @jakarta.validation.constraints.NotNull
     private EmotionalProfileDTO emotionalProfile;
 }

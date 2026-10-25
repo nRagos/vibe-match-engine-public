@@ -67,8 +67,6 @@ Then open `.env` and fill in any API keys your feature needs. The database defau
 DB_URL=jdbc:postgresql://localhost:5432/vibematch
 DB_USER=postgres
 DB_PASS=postgres
-# Hume AI (legacy -- only needed for the file-upload emotion pipeline)
-HUME_API_KEY=your_hume_api_key_here
 GEMINI_API_KEY=your_gemini_api_key_here
 YOUTUBE_API_KEY=your_youtube_data_api_key_here
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
@@ -79,6 +77,32 @@ IMENTIV_API_KEY=your_imentiv_api_key_here
 Keep API keys in `.env`; never hardcode or commit them. Gemini-backed analysis
 requires `GEMINI_API_KEY`, YouTube discovery requires `YOUTUBE_API_KEY`, and
 Imentiv audio and text analysis requires `IMENTIV_API_KEY` (optional).
+
+Gemini requests use the following model order by default:
+
+```env
+GEMINI_MODEL=gemini-3.8-flash
+GEMINI_FALLBACK_MODELS=gemini-3.6-flash,gemini-3.5-flash-lite
+GEMINI_FALLBACK_COOLDOWN_SECONDS=60
+GEMINI_REQUEST_TIMEOUT_SECONDS=60
+```
+
+For HTTP 500, 502, 503, or 504, the backend tries the next available model,
+sequentially, with at most one call per model and three calls total. Models that
+return those errors are skipped for 60 seconds across Gemini-backed requests.
+There are no background retries. Quota errors (429), billing, authentication,
+permissions, invalid requests, unusable briefs, and malformed outputs stop the
+operation. A network timeout also stops the operation because the provider may
+already be processing it. Each provider call has a five-second connection timeout
+and the configured response timeout.
+
+The same fallback client serves campaign suggestions, YouTube analysis, and
+image/frame analysis. Results retain the actual responding model/version; cached
+suggestions retain that metadata too. Fallback does not restart Imentiv or consume
+another local video-refresh allowance. Gemini's own limits still apply to each
+provider call, and availability across the three models is not guaranteed.
+Set `GEMINI_FALLBACK_MODELS=` to disable fallback. Restart the backend after
+changing these settings; the cooldown is held in memory and resets on restart.
 
 ## YouTube Shorts URL Analysis
 
@@ -178,6 +202,136 @@ The creator picker uses:
 curl "http://localhost:8080/api/v1/creators?query=creator&page=0&size=20"
 ```
 
+### Extract YouTube comments
+
+Comment extraction uses the same `YOUTUBE_API_KEY` as channel discovery. Enable
+YouTube Data API v3 for that key in Google Cloud. It retrieves published public
+comments from videos and Shorts; it does not invoke an LLM or save comments to
+the database. These endpoints take provider IDs, so channel sync is optional.
+
+Fetch top-level comments, newest first:
+
+```bash
+curl "http://localhost:8080/api/v1/youtube/videos/{videoId}/comments?maxResults=100"
+```
+
+Use the 11-character video ID from a watch URL's `v` parameter or a Shorts URL's
+`/shorts/{videoId}` path. Each response contains a `comments` array and
+`nextPageToken`. Each comment includes `commentId`, `videoId`, `parentId`,
+plain `text`, `authorDisplayName`, `authorChannelId`, `likeCount`, `publishedAt`,
+`updatedAt`, and `replyCount`. Author fields can be null if unavailable;
+`parentId` is null for top-level comments. Unicode and emoji are preserved.
+
+Both endpoints accept `maxResults` from `1` to `100` (default `100`). To continue,
+pass the returned token as `pageToken` with the same identifier and page size.
+URL-encode the token, for example:
+
+```bash
+curl --get "http://localhost:8080/api/v1/youtube/videos/{videoId}/comments" \
+  --data-urlencode "maxResults=100" \
+  --data-urlencode "pageToken={nextPageToken}"
+```
+
+Stop when `nextPageToken` is null. A video with no comments returns an empty
+array. To extract conversations, fetch replies for each comment with a positive
+`replyCount`, using its `commentId`, and follow each reply page's token:
+
+```bash
+curl "http://localhost:8080/api/v1/youtube/comments/{commentId}/replies?maxResults=100"
+```
+
+Replies include their `parentId`, have `replyCount=0`, and may have a null
+`videoId` if YouTube omits it. Keep the originating video's ID when collecting
+replies. Replies use the separate
+[YouTube comments API](https://developers.google.com/youtube/v3/docs/comments/list)
+to avoid relying on incomplete inline reply lists from the
+[comment threads API](https://developers.google.com/youtube/v3/docs/commentThreads/list).
+
+Invalid IDs, page sizes, and rejected page tokens return HTTP `400`; disabled
+comments return `403`; unavailable videos/comments return `404`; exhausted
+quota returns `429`; missing API configuration returns `503`; other provider
+failures return `502`. Errors use the existing problem-detail response shape.
+
+### Prepare comments for future analysis
+
+Open a Short on a creator's profile and click **Analyse comments**. This currently
+prepares the text and shows **Ready for analysis**; it does not call Imentiv or an
+LLM, generate emotion scores, or modify the creator's emotional profile. The
+existing Imentiv text path analyses Gemini's content summary, not these comments
+or the FastAPI transcript.
+
+Preparation is separate from video analysis and channel sync. It collects only
+top-level comments, newest first. A capped collection is explicitly marked as a
+recent sample. Closing the modal stops browser polling, not the background work.
+Clicking again refreshes the dataset; a failed refresh preserves the previous
+successful dataset until it expires.
+
+The backend endpoints accept the saved Short's UUID, not its YouTube video ID:
+
+```text
+POST /api/v1/youtube/short-candidates/{candidateId}/comments/prepare  -> 202
+GET  /api/v1/youtube/short-candidates/{candidateId}/comments/status
+```
+
+Status contains the attempt ID, state (`NOT_STARTED`, `QUEUED`, `FETCHING`,
+`READY`, `FAILED`, `EXPIRED`), timestamps, safe failure details, and a nullable
+`dataset` summary. The summary includes its ID, count, text bytes, sampling reason,
+collection time, and expiry. It never contains comment text. A busy queue returns
+`429`; missing candidates return `404`; missing YouTube configuration returns `503`.
+Provider failures after acceptance appear in the attempt's status.
+
+Neon storage is limited to one replaceable JSONB array per Short. Each stored
+comment has only `commentId`, `text`, `publishedAt`, and `updatedAt`. No author
+details, raw API responses, historical datasets, intermediate pages, or generated
+files are retained. JSON/index overhead and PostgreSQL's temporary old row
+versions are additional to the UTF-8 text budgets below.
+
+| Environment variable | Default | Purpose |
+| --- | ---: | --- |
+| `YOUTUBE_COMMENTS_MAX_COMMENTS` | 500 | Maximum unique comments per Short |
+| `YOUTUBE_COMMENTS_MAX_TEXT_BYTES` | 1048576 | Per-Short UTF-8 text budget (1 MiB) |
+| `YOUTUBE_COMMENTS_MAX_PAGES` | 5 | Maximum pages per preparation |
+| `YOUTUBE_COMMENTS_MAX_TOTAL_TEXT_BYTES` | 16777216 | Feature-wide text budget (16 MiB) |
+| `YOUTUBE_COMMENTS_RETENTION_DAYS` | 29 | Retention; configurable from 1 to 29 days |
+
+Limits stop collection without truncating individual comments. Global capacity
+checks and successful replacement are serialized with a PostgreSQL transaction
+advisory lock. Expired payloads are removed before preparation, at startup, and
+daily at 01:00 UTC. Reads reject expiry immediately. Short/creator deletion
+cascades to the comment row through the Short's database foreign key.
+
+One background worker and ten queued tasks are allowed per application instance.
+Database claims and two-minute renewable leases prevent concurrent workers from
+publishing the same attempt. Restart/status recovery retries from the first page;
+there is no continuous database job poll that keeps Neon compute awake. YouTube
+HTTP requests use 10-second connect and 30-second read timeouts. Transient server
+and network failures get up to three retries; quota and disabled-comment errors
+do not.
+
+For a future backend processor, inject `YoutubeCommentDatasetReader` and call
+`read(datasetId)` for individual inputs or `writeJsonl(datasetId, outputStream)`
+for UTF-8 JSON Lines. This loads one bounded, consistent dataset and rejects
+expired/superseded IDs. Each line includes schema version 1, dataset/Short/video
+IDs, comment ID, exact text, publication/update/collection times, and a computed
+SHA-256 text hash. Dataset metadata reports coverage and expiry. JSONL is produced
+on demand, not persisted or exposed as a user download. Audience reactions remain
+separate from content/transcript emotion signals.
+
+Run the comment tests with:
+
+```powershell
+.\mvnw.cmd "-Dtest=YoutubeComment*Test,YoutubeDataApiClientTest" test
+```
+
+PostgreSQL tests use a random isolated schema and run only when
+`COMMENT_TEST_POSTGRES_URL` points to an explicitly supplied local disposable
+PostgreSQL instance (`jdbc:postgresql://localhost:5432/comment_tests`). Set
+`COMMENT_TEST_POSTGRES_USER` and `COMMENT_TEST_POSTGRES_PASSWORD` if needed (both
+default to `postgres`). These tests apply V10 and verify concurrent budget checks,
+replacement, worker fencing, expiry, and cascading deletion. They never read
+database credentials from `.env` or connect to Neon. The comment-test GitHub
+Actions workflow supplies disposable PostgreSQL automatically.
+
 ### Optional: Run a Live YouTube API Smoke Test
 
 Normal tests use mocked HTTP responses and do not consume YouTube quota. To make
@@ -223,14 +377,19 @@ Open a terminal in the project root and run:
 On Windows:
 
 ```cmd
-mvnw.cmd spring-boot:run
+mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 On macOS/Linux/Git Bash:
 
 ```bash
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
+
+The `local` profile uses the Docker PostgreSQL database even if the root `.env`
+contains a remote `DB_URL`. API keys still come from `.env`. Override
+`LOCAL_DB_URL`, `LOCAL_DB_USER`, or `LOCAL_DB_PASS` if your local database differs
+from `docker-compose.yml`.
 
 The backend runs at:
 
@@ -249,6 +408,12 @@ Expected response:
 ```json
 {"status":"UP"}
 ```
+
+Keep this backend terminal running alongside Vite. If the frontend loads but
+adding a creator reports a connection error, check this health endpoint and the
+backend startup log first. A Flyway validation failure keeps the API offline
+even though the React page still loads. V12 upgrades the original V11 schema
+without resetting the database or disabling migration validation.
 
 ### 6. Run the React Frontend
 
@@ -419,13 +584,13 @@ Once inside, use these commands:
 Use the Maven wrapper:
 
 ```bash
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 On Windows:
 
 ```cmd
-mvnw.cmd spring-boot:run
+mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 ### 7. Verify It Works
@@ -502,3 +667,7 @@ Run the full test suite with:
 ```
 
 Maintain a minimum of 70% test coverage across service classes.
+
+## Eight-emotion release
+
+See [EIGHT_EMOTION_RELEASE.md](EIGHT_EMOTION_RELEASE.md) for the canonical provider mapping, timeline, resource limits, migration, and verification commands.

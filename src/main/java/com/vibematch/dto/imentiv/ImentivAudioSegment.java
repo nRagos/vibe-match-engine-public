@@ -15,8 +15,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ImentivAudioSegment(
-        @JsonProperty("start_millis") double startMillis,
-        @JsonProperty("end_millis") double endMillis,
+        @JsonProperty("start_millis") Double startMillis,
+        @JsonProperty("end_millis") Double endMillis,
         @JsonProperty("speaker_id") int speakerId,
         @JsonProperty("dominant_emotion") ImentivDominantEmotion dominantEmotion,
         ImentivAudioEmotions emotions

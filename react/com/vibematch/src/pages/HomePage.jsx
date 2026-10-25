@@ -65,7 +65,7 @@ export default function HomePage() {
                         muted so it doesn't fight the vivid pills elsewhere on the page */}
                     <div className="home-about-point" style={{ "--point": "#c17d54" }}>
                         <h3>Describe the <RainbowWord word="vibe" rainbow /></h3>
-                        <p>Set the 12 emotion dials yourself, or describe the brief and let AI place them.</p>
+                        <p>Set the 8 emotion dials yourself, or describe the brief and let AI place them.</p>
                     </div>
                     <div className="home-about-point" style={{ "--point": "#7fa88a" }}>
                         <h3>We read the creators</h3>

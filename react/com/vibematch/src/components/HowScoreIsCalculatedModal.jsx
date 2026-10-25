@@ -240,8 +240,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                     margin: 0,
                   }}
                 >
-                  The brand manager dials in 12 emotion sliders. These map onto
-                  Plutchik's 8 emotions via a theory-based mapping.
+                  The brand manager sets eight independent Plutchik emotion strengths. Matching compares these directly with the creator?s eight measured strengths.
                 </p>
               </div>
 
@@ -399,8 +398,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                 >
                   Emotional signals are measured by two complementary models: Gemini analyses the
                   full video holistically, while Imentiv AI independently measures vocal
-                  emotion from speech prosody (pitch, tone, rhythm) through audio analysis. Both
-                  signals are aggregated into a single emotional profile,
+                  emotion from speech prosody (pitch, tone, rhythm) through audio analysis. Imentiv also analyses the Gemini-generated content summary. Available readings are blended per emotion at base weights 0.60 / 0.40 / 0.20, then aggregated into a single emotional profile,
                   weighted more heavily toward recent content.
                 </p>
               </div>

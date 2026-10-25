@@ -17,5 +17,13 @@ public record ImentivTextResponse(
         @JsonProperty("id") String textId,
         String status,
         @JsonProperty("text_emotions") ImentivTextEmotionsWrapper textEmotions,
-        @JsonProperty("word_count") Integer wordCount
-) {}
+        @JsonProperty("word_count") Integer wordCount,
+        @com.fasterxml.jackson.annotation.JsonAlias("sentence_emotions") java.util.List<ImentivSentenceEmotion> segments
+) {
+    public ImentivTextResponse {
+        if (textEmotions == null && segments != null) textEmotions = new ImentivTextEmotionsWrapper(segments, null);
+    }
+    public ImentivTextResponse(String textId, String status, ImentivTextEmotionsWrapper emotions, Integer wordCount) {
+        this(textId, status, emotions, wordCount, null);
+    }
+}

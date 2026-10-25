@@ -1,396 +1,206 @@
 package com.vibematch.service.youtube;
-
-import com.vibematch.dto.ContentEmotionOutput;
-import com.vibematch.dto.gemini.PlutchikScores;
-import com.vibematch.dto.gemini.YoutubeVideoEmotionAnalysisResult;
-import com.vibematch.dto.youtube.YoutubeAnalysisResponse;
-import com.vibematch.model.Creator;
-import com.vibematch.model.EmotionVector;
-import com.vibematch.model.YoutubeShortCandidate;
-import com.vibematch.model.enums.ProfileEmotions;
-import com.vibematch.model.enums.YoutubeAnalysisState;
-import com.vibematch.repository.CreatorRepository;
-import com.vibematch.repository.YoutubeShortCandidateRepository;
-import com.vibematch.service.EmotionalProfileHandler;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vibematch.dto.*;
+import com.vibematch.dto.gemini.*;
+import com.vibematch.dto.youtube.*;
+import com.vibematch.model.*;
+import com.vibematch.model.enums.*;
+import com.vibematch.repository.*;
+import com.vibematch.service.*;
 import com.vibematch.service.mapper.GeminiEmotionAnalysisMapper;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.lang.Nullable;
+import com.vibematch.service.support.*;
+import jakarta.persistence.*;
+import org.springframework.beans.factory.annotation.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.*;
+import java.util.*;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
-/**
- * Transactional state and persistence boundary for YouTube emotion analysis.
- * <p>
- * The service atomically claims candidates, stores Gemini metadata and Plutchik
- * scores, updates the creator profile in the same completion transaction, and
- * exposes idempotent completed responses. Provider calls deliberately happen
- * outside these transactions through {@link YoutubeCandidateAnalysisService}.
- * </p>
- *
- * @author Gabriel Chetty
- * @version 2.0
- * @since 2026-08-09
- */
+/** Short transactions: claim/fence, persist all sources, replay canonical history. No provider calls here. */
 @Service
 public class YoutubeAnalysisPersistenceService {
-
-    /** Publication order used to protect mixed-source profile history. */
-    private static final Comparator<YoutubeShortCandidate> CHRONOLOGICAL_ORDER =
-            Comparator.comparing(YoutubeShortCandidate::getPublishedAt)
-                    .thenComparing(YoutubeShortCandidate::getYoutubeVideoId);
-
     private final YoutubeShortCandidateRepository candidateRepository;
     private final CreatorRepository creatorRepository;
-    private final EmotionalProfileHandler emotionalProfileHandler;
-    private final GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper;
+    private final EmotionalProfileHandler handler;
     private final Clock clock;
-
-    /**
-     * Creates the production persistence service using the system UTC clock.
-     *
-     * @param candidateRepository candidate state and analysis storage
-     * @param creatorRepository creator row-lock and profile storage
-     * @param emotionalProfileHandler shared creator profile update pipeline
-     * @param geminiEmotionAnalysisMapper mapper for Gemini result contracts
-     */
+    @PersistenceContext private EntityManager entityManager;
+    @Autowired(required=false) private VibeMatchScoreRepository scoreRepository;
+    @Autowired(required=false) private CreatorFilterService filterService;
+    @Value("${youtube.analysis.refresh-daily-limit:5}") private int refreshDailyLimit = 5;
+    private final ObjectMapper mapper = new ObjectMapper();
     @Autowired
-    public YoutubeAnalysisPersistenceService(
-            YoutubeShortCandidateRepository candidateRepository,
-            CreatorRepository creatorRepository,
-            EmotionalProfileHandler emotionalProfileHandler,
-            GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper) {
-        this(candidateRepository, creatorRepository, emotionalProfileHandler,
-                geminiEmotionAnalysisMapper, Clock.systemUTC());
+    public YoutubeAnalysisPersistenceService(YoutubeShortCandidateRepository candidates, CreatorRepository creators,
+            EmotionalProfileHandler handler, GeminiEmotionAnalysisMapper ignored) { this(candidates, creators, handler, ignored, Clock.systemUTC()); }
+    YoutubeAnalysisPersistenceService(YoutubeShortCandidateRepository candidates, CreatorRepository creators,
+            EmotionalProfileHandler handler, GeminiEmotionAnalysisMapper ignored, Clock clock) {
+        this.candidateRepository = candidates; this.creatorRepository = creators; this.handler = handler; this.clock = clock;
     }
-
-    /** Creates a persistence service with an injectable clock for deterministic tests. */
-    YoutubeAnalysisPersistenceService(
-            YoutubeShortCandidateRepository candidateRepository,
-            CreatorRepository creatorRepository,
-            EmotionalProfileHandler emotionalProfileHandler,
-            GeminiEmotionAnalysisMapper geminiEmotionAnalysisMapper,
-            Clock clock) {
-        this.candidateRepository = candidateRepository;
-        this.creatorRepository = creatorRepository;
-        this.emotionalProfileHandler = emotionalProfileHandler;
-        this.geminiEmotionAnalysisMapper = geminiEmotionAnalysisMapper;
-        this.clock = clock;
+    @Transactional(readOnly=true)
+    public UUID getCreatorId(UUID id) {
+        return candidateRepository.findCreatorIdByCandidateId(id).orElseThrow(() -> new YoutubeCandidateNotFoundException("YouTube Short not found: " + id));
     }
-
-    /**
-     * Resolves the owning creator without loading the full candidate graph.
-     *
-     * @param candidateId candidate whose creator is required for locking
-     * @return owning creator identifier
-     * @throws YoutubeCandidateNotFoundException if the candidate does not exist
-     */
-    @Transactional(readOnly = true)
-    public UUID getCreatorId(UUID candidateId) {
-        return candidateRepository.findCreatorIdByCandidateId(candidateId)
-                .orElseThrow(() -> new YoutubeCandidateNotFoundException(
-                        "YouTube Short candidate not found: " + candidateId));
+    private YoutubeShortCandidate detailed(UUID id) {
+        return candidateRepository.findDetailedById(id).orElseThrow(() -> new YoutubeCandidateNotFoundException("YouTube Short not found: " + id));
     }
-
-    /**
-     * Atomically transitions a pending or failed candidate to {@code ANALYSING}.
-     * Already completed candidates return an idempotent claim instead.
-     *
-     * @param candidateId candidate to reserve for a provider call
-     * @return provider input and whether a completed result already exists
-     * @throws YoutubeCandidateNotFoundException if the candidate does not exist
-     * @throws YoutubeConflictException if another analysis currently owns the claim
-     */
+    private YoutubeShortCandidate refreshForUpdate(YoutubeShortCandidate candidate) {
+        // An open request EntityManager may still hold the version from before an
+        // Imentiv worker saved its job ID. Refresh under the lock before checking
+        // the attempt fence or changing any fields.
+        if (entityManager != null) entityManager.refresh(candidate, LockModeType.PESSIMISTIC_WRITE);
+        return candidate;
+    }
     @Transactional
-    public YoutubeAnalysisClaim claim(UUID candidateId) {
-        YoutubeShortCandidate existing = candidateRepository.findById(candidateId)
-                .orElseThrow(() -> new YoutubeCandidateNotFoundException(
-                        "YouTube Short candidate not found: " + candidateId));
-
-        if (existing.getAnalysisState() == YoutubeAnalysisState.ANALYSED) {
-            return new YoutubeAnalysisClaim(
-                    existing.getId(),
-                    existing.getWatchUrl(),
-                    existing.getPublishedAt(),
-                    true);
-        }
-        if (existing.getAnalysisState() == YoutubeAnalysisState.ANALYSING) {
-            throw new YoutubeConflictException("This YouTube candidate is already being analysed.");
-        }
-
-        // The conditional update is the cross-transaction ownership check. Reading the
-        // entity above is not sufficient when two requests race on the same candidate.
-        int claimed = candidateRepository.claimForAnalysis(
-                candidateId,
-                YoutubeAnalysisState.ANALYSING,
-                List.of(YoutubeAnalysisState.PENDING, YoutubeAnalysisState.FAILED),
-                Instant.now(clock));
-        if (claimed == 0) {
-            YoutubeAnalysisState currentState = candidateRepository.findById(candidateId)
-                    .map(YoutubeShortCandidate::getAnalysisState)
-                    .orElseThrow(() -> new YoutubeCandidateNotFoundException(
-                            "YouTube Short candidate not found: " + candidateId));
-            if (currentState == YoutubeAnalysisState.ANALYSED) {
-                return new YoutubeAnalysisClaim(
-                        existing.getId(),
-                        existing.getWatchUrl(),
-                        existing.getPublishedAt(),
-                        true);
-            }
-            throw new YoutubeConflictException("This YouTube candidate is already being analysed.");
-        }
-
-        return new YoutubeAnalysisClaim(
-                existing.getId(),
-                existing.getWatchUrl(),
-                existing.getPublishedAt(),
-                false);
-    }
-
-    /**
-     * Persists a successful Gemini-only provider result and updates the creator profile
-     * atomically.
-     *
-     * @param candidateId claimed candidate being completed
-     * @param analysisResult validated Gemini analysis output
-     * @return stored candidate result and refreshed creator profile
-     * @throws YoutubeConflictException if the candidate is not claimed or would
-     *         violate mixed-source chronological history
-     */
+    public YoutubeAnalysisClaim claim(UUID id) { return claim(id, false); }
     @Transactional
-    public YoutubeAnalysisResponse complete(
-            UUID candidateId,
-            YoutubeVideoEmotionAnalysisResult analysisResult) {
-        return complete(candidateId, analysisResult, null, null);
-    }
-
-    /**
-     * Persists a successful provider result with an optional audio signal.
-     *
-     * @param candidateId claimed candidate being completed
-     * @param analysisResult validated Gemini analysis output
-     * @param audioOutput Imentiv audio-analysis signal for the same content item, or {@code null}
-     * @return stored candidate result and refreshed creator profile
-     * @throws YoutubeConflictException if the candidate is not claimed or would
-     *         violate mixed-source chronological history
-     */
+    public YoutubeAnalysisClaim claim(UUID id, boolean refresh) { return claim(id, refresh, clock.instant()); }
     @Transactional
-    public YoutubeAnalysisResponse complete(
-            UUID candidateId,
-            YoutubeVideoEmotionAnalysisResult analysisResult,
-            @Nullable ContentEmotionOutput audioOutput) {
-        return complete(candidateId, analysisResult, audioOutput, null);
+    public YoutubeAnalysisClaim claim(UUID id, boolean refresh, Instant requestedAt) {
+        YoutubeShortCandidate candidate = refreshForUpdate(candidateRepository.findById(id)
+                .orElseThrow(() -> new YoutubeCandidateNotFoundException("YouTube Short not found")));
+        if (candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSING && candidate.getAnalysisStartedAt() != null
+                && candidate.getAnalysisStartedAt().isAfter(clock.instant().minusSeconds(600)))
+            throw new YoutubeConflictException("This video is already being analysed. Reopen it to check progress.");
+        if (candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSED && (!refresh || (candidate.getAnalysedAt() != null && candidate.getAnalysedAt().isAfter(requestedAt)))) {
+            return new YoutubeAnalysisClaim(id, candidate.getWatchUrl(), candidate.getPublishedAt(), true, candidate.getDurationSeconds(), candidate.getAttemptId());
+        }
+        if (refresh && refreshDailyLimit <= 0) throw new YoutubeQuotaExceededException("Analysis refreshes are disabled.");
+        if (refresh && entityManager != null) {
+            var accepted = entityManager.createNativeQuery("INSERT INTO youtube_analysis_refresh_budget(budget_date, attempts) VALUES (:day, 1) "
+                    + "ON CONFLICT (budget_date) DO UPDATE SET attempts = youtube_analysis_refresh_budget.attempts + 1 "
+                    + "WHERE youtube_analysis_refresh_budget.attempts < :limit RETURNING attempts")
+                    .setParameter("day", LocalDate.now(clock)).setParameter("limit", refreshDailyLimit).getResultList();
+            if (refreshDailyLimit <= 0 || accepted.isEmpty()) throw new YoutubeQuotaExceededException("Today's analysis refresh allowance is exhausted. Try tomorrow.");
+        }
+        if (candidate.getSourceSnapshot() != null) candidate.setPreviousAnalysis(candidate.getSourceSnapshot());
+        candidate.setAttemptId(UUID.randomUUID()); candidate.setAnalysisState(YoutubeAnalysisState.ANALYSING);
+        candidate.setAnalysisStartedAt(clock.instant()); candidate.setFailureDetails(null);
+        candidateRepository.saveAndFlush(candidate);
+        return new YoutubeAnalysisClaim(id, candidate.getWatchUrl(), candidate.getPublishedAt(), false, candidate.getDurationSeconds(), candidate.getAttemptId());
     }
-
-    /**
-     * Persists a successful provider result and updates the creator profile atomically.
-     * <p>
-     * All non-null signal outputs (visual, audio, text) are collected and passed to
-     * {@link EmotionalProfileHandler#handleCreatorContentAnalysis} as a single content
-     * item with multiple signal channels.
-     * </p>
-     *
-     * @param candidateId claimed candidate being completed
-     * @param analysisResult validated Gemini analysis output
-     * @param audioOutput Imentiv audio-analysis signal for the same content item, or {@code null}
-     * @param textOutput Imentiv text-analysis signal for the same content item, or {@code null}
-     * @return stored candidate result and refreshed creator profile
-     * @throws YoutubeConflictException if the candidate is not claimed or would
-     *         violate mixed-source chronological history
-     */
     @Transactional
-    public YoutubeAnalysisResponse complete(
-            UUID candidateId,
-            YoutubeVideoEmotionAnalysisResult analysisResult,
-            @Nullable ContentEmotionOutput audioOutput,
-            @Nullable ContentEmotionOutput textOutput) {
-        UUID creatorId = candidateRepository.findCreatorIdByCandidateId(candidateId)
-                .orElseThrow(() -> new YoutubeCandidateNotFoundException(
-                        "YouTube Short candidate not found: " + candidateId));
-        Creator creator = creatorRepository.findByIdForUpdate(creatorId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Creator not found: " + creatorId));
-        YoutubeShortCandidate candidate = detailed(candidateId);
-        if (candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSING) {
-            throw new YoutubeConflictException(
-                    "Candidate is not in the ANALYSING state: " + candidateId);
-        }
-        ensureChronologicalInsertion(creator, candidate);
-
-        PlutchikScores scores = analysisResult.aggregateScores().clamp();
-        candidate.setAnalysisModel(analysisResult.model());
-        candidate.setPromptVersion(analysisResult.promptVersion());
-        candidate.setAnalysisConfidence(analysisResult.confidence());
-        candidate.setJoy(scores.joy());
-        candidate.setTrust(scores.trust());
-        candidate.setFear(scores.fear());
-        candidate.setSurprise(scores.surprise());
-        candidate.setSadness(scores.sadness());
-        candidate.setDisgust(scores.disgust());
-        candidate.setAnger(scores.anger());
-        candidate.setAnticipation(scores.anticipation());
-        candidate.getAnalysisEvidence().clear();
-        candidate.getAnalysisEvidence().addAll(analysisResult.evidence());
-        candidate.getAnalysisWarnings().clear();
-        candidate.getAnalysisWarnings().addAll(analysisResult.warnings());
-        candidate.setFailureDetails(null);
-
-        List<ContentEmotionOutput> outputs = new ArrayList<>();
-        ContentEmotionOutput visualOutput = geminiEmotionAnalysisMapper.toVisualAnalysisOutput(
-                analysisResult, candidate.getPublishedAt());
-        outputs.add(visualOutput);
-        if (audioOutput != null) {
-            outputs.add(audioOutput);
-        }
-        if (textOutput != null) {
-            outputs.add(textOutput);
-        }
-        emotionalProfileHandler.handleCreatorContentAnalysis(creator, outputs);
-
-        candidate.setAnalysisState(YoutubeAnalysisState.ANALYSED);
-        candidate.setAnalysedAt(Instant.now(clock));
+    public YoutubeAnalysisResponse complete(UUID id, YoutubeVideoEmotionAnalysisResult gemini) { return complete(id, gemini, null, null); }
+    @Transactional
+    public YoutubeAnalysisResponse complete(UUID id, YoutubeVideoEmotionAnalysisResult gemini, ContentEmotionOutput audio) { return complete(id, gemini, audio, null); }
+    @Transactional
+    public YoutubeAnalysisResponse complete(UUID id, YoutubeVideoEmotionAnalysisResult gemini, ContentEmotionOutput audio, ContentEmotionOutput text) {
+        return completeDetailed(id, gemini, audio == null ? null : new ProviderEmotionResult(audio, null, List.of(), List.of()),
+                text == null ? null : new ProviderEmotionResult(text, null, List.of(), List.of()), null);
+    }
+    @Transactional
+    public YoutubeAnalysisResponse completeDetailed(UUID id, YoutubeVideoEmotionAnalysisResult gemini,
+            ProviderEmotionResult audio, ProviderEmotionResult text, UUID attemptId) {
+        UUID creatorId = getCreatorId(id);
+        Creator creator = creatorRepository.findByIdForUpdate(creatorId).orElseThrow(() -> new IllegalArgumentException("Creator not found"));
+        YoutubeShortCandidate candidate = refreshForUpdate(detailed(id));
+        if (candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSING || (attemptId != null && !attemptId.equals(candidate.getAttemptId())))
+            throw new YoutubeConflictException("This analysis attempt has expired.");
+        var snapshot = EmotionBlend.snapshot(gemini, audio, text);
+        try {
+            if (mapper.writeValueAsBytes(snapshot).length > 24576) snapshot = snapshot.withoutNativeObservations();
+        } catch (Exception ex) { throw new IllegalArgumentException("Could not serialize analysis snapshot", ex); }
+        candidate.setSourceSnapshot(snapshot); candidate.setMappingVersion(EmotionBlend.VERSION);
+        var timeline = EmotionBlend.timeline(candidate.getDurationSeconds(), gemini.timeline(), audio == null ? List.of() : audio.audioSegments());
+        try { if (mapper.writeValueAsBytes(timeline).length <= 54000) candidate.setTimelineSnapshot(timeline);
+              else candidate.setTimelineSnapshot(VideoTimeline.missing(candidate.getDurationSeconds())); }
+        catch (Exception ignored) { candidate.setTimelineSnapshot(VideoTimeline.missing(candidate.getDurationSeconds())); }
+        var scores = gemini.aggregateScores();
+        candidate.setJoy(scores.joy()); candidate.setTrust(scores.trust()); candidate.setFear(scores.fear()); candidate.setSurprise(scores.surprise());
+        candidate.setSadness(scores.sadness()); candidate.setDisgust(scores.disgust()); candidate.setAnger(scores.anger()); candidate.setAnticipation(scores.anticipation());
+        candidate.setAnalysisModel(gemini.model()); candidate.setPromptVersion(gemini.promptVersion()); candidate.setAnalysisConfidence(gemini.confidence());
+        candidate.getAnalysisEvidence().clear(); candidate.getAnalysisEvidence().addAll(gemini.evidence());
+        candidate.getAnalysisWarnings().clear(); candidate.getAnalysisWarnings().addAll(gemini.warnings());
+        candidate.setAnalysedAt(clock.instant()); candidate.setFailureDetails(null); candidate.setAnalysisState(YoutubeAnalysisState.ANALYSED);
+        candidateRepository.saveAndFlush(candidate);
+        List<YoutubeShortCandidate> history = new ArrayList<>(candidateRepository.findAnalysedForProfileRebuild(creatorId, YoutubeAnalysisState.ANALYSED));
+        history.removeIf(c -> c.getId().equals(id)); history.add(candidate);
+        history.removeIf(c -> c.getSourceSnapshot() == null || !EmotionBlend.VERSION.equals(c.getMappingVersion()));
+        history.sort(Comparator.comparing(YoutubeShortCandidate::getPublishedAt).thenComparing(YoutubeShortCandidate::getYoutubeVideoId));
+        var readings = history.stream().map(c -> ContentEmotionOutput.defaultImportance(c.getId().toString(), ContentSignalType.VISUAL_ANALYSIS,
+                c.getPublishedAt(), EmotionProfiles.typed(c.getSourceSnapshot().contentScores()))).toList();
+        handler.rebuildCreatorProfile(creator, readings);
         creatorRepository.save(creator);
-        candidateRepository.save(candidate);
-        return toResponse(candidate, scores);
+        if (scoreRepository != null) scoreRepository.deleteByCreatorId(creatorId);
+        if (filterService != null) filterService.evictAllCachedCandidates();
+        return response(candidate);
     }
-
-    /**
-     * Rejects backdated YouTube insertion only when the profile contains history
-     * that cannot be reconstructed from stored YouTube candidates.
-     */
-    private void ensureChronologicalInsertion(
-            Creator creator,
-            YoutubeShortCandidate candidate) {
-        long analysedYoutubeCount = candidateRepository.countByCreatorIdAndAnalysisState(
-                creator.getId(),
-                YoutubeAnalysisState.ANALYSED);
-        if (creator.getAnalysedContentCount() == analysedYoutubeCount) {
-            return;
-        }
-
-        candidateRepository
-                .findFirstByYoutubeAccount_Creator_IdAndAnalysisStateOrderByPublishedAtDescYoutubeVideoIdDesc(
-                        creator.getId(),
-                        YoutubeAnalysisState.ANALYSED)
-                .filter(latest -> CHRONOLOGICAL_ORDER.compare(candidate, latest) < 0)
-                .ifPresent(latest -> {
-                    throw new YoutubeConflictException(
-                            "An older YouTube Short cannot be inserted after newer analysed content "
-                                    + "because this creator profile also contains non-YouTube history.");
-                });
-    }
-
-    /**
-     * Records a provider failure only while the caller still owns the analysis claim.
-     * Missing or concurrently completed candidates are intentionally left untouched.
-     *
-     * @param candidateId candidate whose attempt failed
-     * @param failure error whose concise message should be retained
-     */
     @Transactional
-    public void markFailed(UUID candidateId, Throwable failure) {
-        YoutubeShortCandidate candidate = candidateRepository.findById(candidateId)
-                .orElse(null);
-        if (candidate == null || candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSING) {
-            return;
-        }
-        candidate.setAnalysisState(YoutubeAnalysisState.FAILED);
-        candidate.setFailureDetails(truncateFailure(failure));
-        candidateRepository.save(candidate);
-    }
-
-    /**
-     * Returns the stored response for a completed candidate without another Gemini call.
-     *
-     * @param candidateId completed candidate identifier
-     * @return stored analysis together with the current creator profile
-     * @throws YoutubeConflictException if analysis has not completed
-     */
-    @Transactional(readOnly = true)
-    public YoutubeAnalysisResponse getCompletedResult(UUID candidateId) {
-        YoutubeShortCandidate candidate = detailed(candidateId);
-        if (candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSED) {
-            throw new YoutubeConflictException("Candidate has not completed analysis.");
-        }
-        return toResponse(candidate, storedScores(candidate));
-    }
-
-    /** Loads a candidate with the account, creator, evidence, and warning collections. */
-    private YoutubeShortCandidate detailed(UUID candidateId) {
-        return candidateRepository.findDetailedById(candidateId)
-                .orElseThrow(() -> new YoutubeCandidateNotFoundException(
-                        "YouTube Short candidate not found: " + candidateId));
-    }
-
-    /** Maps persisted analysis and current creator-profile state to the API response. */
-    private YoutubeAnalysisResponse toResponse(
-            YoutubeShortCandidate candidate,
-            PlutchikScores scores) {
-        Creator creator = candidate.getYoutubeAccount().getCreator();
-        return new YoutubeAnalysisResponse(
-                candidate.getId(),
-                candidate.getAnalysisState(),
-                candidate.getAnalysisModel(),
-                candidate.getPromptVersion(),
-                scores,
-                candidate.getAnalysisConfidence() == null ? 0.0 : candidate.getAnalysisConfidence(),
-                List.copyOf(candidate.getAnalysisEvidence()),
-                List.copyOf(candidate.getAnalysisWarnings()),
-                candidate.getAnalysedAt(),
-                creator.getId(),
-                creator.getAnalysedContentCount(),
-                creatorEmotionMap(creator));
-    }
-
-    /** Returns every profile emotion under the lower-case keys expected by the frontend. */
-    private Map<String, Double> creatorEmotionMap(Creator creator) {
-        EnumMap<ProfileEmotions, Double> values = new EnumMap<>(ProfileEmotions.class);
-        if (creator.getEmotionalProfile() != null
-                && creator.getEmotionalProfile().getEmotions() != null) {
-            EmotionVector vector = creator.getEmotionalProfile().getEmotions();
-            for (ProfileEmotions emotion : ProfileEmotions.values()) {
-                values.put(emotion, vector.getWeight(emotion));
+    public void markFailed(UUID id, Throwable failure) { markFailed(id, null, failure); }
+    @Transactional
+    public void markFailed(UUID id, UUID attempt, Throwable failure) {
+        candidateRepository.findById(id).ifPresent(candidate -> {
+            refreshForUpdate(candidate);
+            if (candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSING && (attempt == null || attempt.equals(candidate.getAttemptId()))) {
+                candidate.setAnalysisState(YoutubeAnalysisState.FAILED);
+                candidate.setFailureDetails(AnalysisFailureDetails.message(failure));
+                candidateRepository.save(candidate);
             }
+        });
+    }
+    @Transactional
+    public void retainVoiceTimeline(UUID id, UUID attempt, ProviderEmotionResult audio) {
+        if (audio == null || audio.output() == null || audio.audioSegments() == null || audio.audioSegments().isEmpty()) return;
+        var candidate = refreshForUpdate(candidateRepository.findById(id).orElseThrow());
+        if (candidate.getAnalysisState() != YoutubeAnalysisState.FAILED || !Objects.equals(attempt, candidate.getAttemptId())) return;
+        var previous = candidate.getTimelineSnapshot();
+        if (previous != null && "READY".equals(previous.status()) && EmotionBlend.VERSION.equals(previous.mappingVersion())) return;
+        var timed = EmotionBlend.timeline(candidate.getDurationSeconds(), List.of(), audio.audioSegments());
+        if (!"READY".equals(timed.status())) return;
+        var partial = new VideoTimeline("PARTIAL", timed.mappingVersion(), timed.durationSeconds(), timed.intervalSeconds(), timed.intervals());
+        try { if (mapper.writeValueAsBytes(partial).length > 54000) return; }
+        catch (Exception invalid) { return; }
+        // Visualization only: never replace content scores, source snapshots,
+        // mapping eligibility, or the creator profile with a partial analysis.
+        candidate.setTimelineSnapshot(partial); candidateRepository.saveAndFlush(candidate);
+    }
+    @Transactional(readOnly=true)
+    public YoutubeAnalysisResponse getCompletedResult(UUID id) {
+        var candidate = detailed(id);
+        if (candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSED) throw new YoutubeConflictException("Analysis has not completed.");
+        return response(candidate);
+    }
+    @Transactional
+    public void recordAudioJobId(UUID id, UUID attempt, String jobId) {
+        if (jobId == null || jobId.isBlank() || jobId.length() > 128) throw new IllegalArgumentException("Invalid audio job identifier");
+        var candidate = refreshForUpdate(candidateRepository.findById(id).orElseThrow());
+        if (candidate != null && Objects.equals(attempt, candidate.getAttemptId())) {
+            candidate.setImentivAudioJobId(jobId); candidateRepository.saveAndFlush(candidate);
         }
-
-        Map<String, Double> response = new java.util.LinkedHashMap<>();
-        values.forEach((emotion, value) ->
-                response.put(emotion.name().toLowerCase(), value));
-        return response;
     }
-
-    /** Reconstructs the eight provider scores, treating legacy null columns as zero. */
-    private PlutchikScores storedScores(YoutubeShortCandidate candidate) {
-        return new PlutchikScores(
-                value(candidate.getJoy()),
-                value(candidate.getTrust()),
-                value(candidate.getFear()),
-                value(candidate.getSurprise()),
-                value(candidate.getSadness()),
-                value(candidate.getDisgust()),
-                value(candidate.getAnger()),
-                value(candidate.getAnticipation()));
+    @Transactional(readOnly=true)
+    public String existingAudioJobId(UUID id) {
+        var candidate = detailed(id);
+        if (candidate.getImentivAudioJobId() != null) return candidate.getImentivAudioJobId();
+        var snapshot = candidate.getSourceSnapshot();
+        if (snapshot == null || snapshot.sources() == null) return null;
+        var source = snapshot.sources().get("imentivAudio");
+        return source != null && "READY".equals(source.status()) ? source.providerId() : null;
     }
-
-    /** Converts a nullable stored score into the primitive response contract. */
-    private double value(Double value) {
-        return value == null ? 0.0 : value;
+    @Transactional(readOnly=true)
+    public VideoTimeline timeline(UUID id) {
+        var candidate = detailed(id);
+        var stored = candidate.getTimelineSnapshot();
+        boolean usable = stored != null && EmotionBlend.VERSION.equals(stored.mappingVersion())
+                && (EmotionBlend.VERSION.equals(candidate.getMappingVersion()) || "PARTIAL".equals(stored.status()));
+        var timeline = usable ? stored : VideoTimeline.missing(candidate.getDurationSeconds());
+        String state = candidate.getAnalysisState().name();
+        if (candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSING && (candidate.getAnalysisStartedAt() == null
+                || !candidate.getAnalysisStartedAt().isAfter(clock.instant().minusSeconds(600)))) state = "INTERRUPTED";
+        return timeline.withAnalysisStatus(state, candidate.getFailureDetails());
     }
-
-    /** Produces a bounded diagnostic suitable for the candidate database column. */
-    private String truncateFailure(Throwable failure) {
-        String message = failure == null ? "Unknown analysis failure" : failure.getMessage();
-        if (message == null || message.isBlank()) {
-            message = failure == null ? "Unknown analysis failure" : failure.getClass().getSimpleName();
-        }
-        return message.length() <= 2000 ? message : message.substring(0, 2000);
+    private YoutubeAnalysisResponse response(YoutubeShortCandidate candidate) {
+        var creator = candidate.getYoutubeAccount().getCreator();
+        var snapshot = candidate.getSourceSnapshot();
+        var scores = new PlutchikScores(z(candidate.getJoy()),z(candidate.getTrust()),z(candidate.getFear()),z(candidate.getSurprise()),
+                z(candidate.getSadness()),z(candidate.getDisgust()),z(candidate.getAnger()),z(candidate.getAnticipation()));
+        var profile = creator.getEmotionalProfile();
+        Map<String, Double> creatorScores = !EmotionProfiles.isCurrent(profile) ? EmotionBlend.missing() : EmotionProfiles.named(profile.getEmotions().getEmotionWeights());
+        long pending = candidateRepository.countAwaitingRefresh(creator.getId(), EmotionBlend.VERSION);
+        return new YoutubeAnalysisResponse(candidate.getId(), candidate.getAnalysisState(), candidate.getAnalysisModel(), candidate.getPromptVersion(), scores,
+                z(candidate.getAnalysisConfidence()), List.copyOf(candidate.getAnalysisEvidence()), List.copyOf(candidate.getAnalysisWarnings()), candidate.getAnalysedAt(),
+                creator.getId(), creator.getAnalysedContentCount(), creatorScores,
+                snapshot == null ? Map.of() : snapshot.providerScores(), snapshot == null ? EmotionBlend.missing() : snapshot.contentScores(),
+                snapshot == null ? Map.of("gemini", "LEGACY", "imentivAudio", "LEGACY", "imentivText", "LEGACY") : snapshot.sourceStatuses(),
+                snapshot == null ? Map.of() : snapshot.effectiveWeights(), snapshot == null ? null : snapshot.mappingVersion(), pending);
     }
+    private static double z(Double value) { return value == null ? 0 : value; }
 }

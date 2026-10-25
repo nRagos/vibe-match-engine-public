@@ -34,6 +34,12 @@ public record YoutubeVideoEmotionAnalysisResult(
         double confidence,
         List<String> evidence,
         List<String> warnings,
-        @Nullable String contentSummary
+        @Nullable String contentSummary,
+        List<GeminiTimelineInterval> timeline
 ) {
+    public YoutubeVideoEmotionAnalysisResult(UUID contentId, String model, String promptVersion,
+            PlutchikScores aggregateScores, String dominantEmotion, double confidence,
+            List<String> evidence, List<String> warnings, String contentSummary) {
+        this(contentId, model, promptVersion, aggregateScores, dominantEmotion, confidence, evidence, warnings, contentSummary, List.of());
+    }
 }

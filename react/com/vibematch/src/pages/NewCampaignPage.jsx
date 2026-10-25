@@ -1,4 +1,5 @@
-﻿import { useState } from "react";
+import { EMPTY_EMOTIONS } from "../components/screen elements/emotionHeatmapConfig";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ExitButton } from "../components/screen elements/Exit";
 // Stepper benched along with the breadcrumb below
@@ -31,18 +32,7 @@ export default function NewCampaignPage() {
         keywords: '', // raw comma-separated string, gets split into a list at submit time
         vibeThreshold: 70, // % a creator must score to make the shortlist
         // Step 2: Creator Criteria
-        excitement: 0,
-        serenity: 0,
-        empowerment: 0,
-        playfulness: 0,
-        warmth: 0,
-        joy: 0,
-        anger: 0,
-        sadness: 0,
-        intensity: 0,
-        edginess: 0,
-        inspiration: 0,
-        seriousness: 0,
+        ...EMPTY_EMOTIONS,
     });
 
     async function handleSubmit() {

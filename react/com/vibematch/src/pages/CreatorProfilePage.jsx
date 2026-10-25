@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
 import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
-import { EMOTION_COLOURS, EMOTION_NOISE_FLOOR } from "../components/screen elements/emotionHeatmapConfig";
+import { EMOTION_KEYS, EMOTION_COLOURS, EMOTION_NOISE_FLOOR } from "../components/screen elements/emotionHeatmapConfig";
 import VibeRadar from "../components/screen elements/VibeRadar";
 import RainbowWord from "../components/screen elements/RainbowWord";
 import PlutchikWheel from "../components/screen elements/PlutchikWheel";
@@ -12,19 +12,21 @@ import EmotionTimeline from "../components/screen elements/EmotionTimeline";
 import CreatorAvatar from "../components/screen elements/CreatorAvatar";
 import CreatorContent from "../components/screen elements/CreatorContent";
 import ScoreInfoButton from "../components/screen elements/ScoreInfoButton";
-import { fetchCreatorEmotionHeatmap, fetchCreatorContent } from "../controllers/creatorController";
+import { fetchCreatorEmotionHeatmap, fetchCreatorContent, fetchCreatorProfile } from "../controllers/creatorController";
 import { formatScore } from "../utils/formatters";
 import { softPillStyle } from "../utils/contrast";
 import { exportProfileAsTxt, exportProfileAsCsv, exportProfileAsXlsx } from "../utils/exportCreators";
 
-const EMOTION_KEYS = ["excitement","playfulness","edginess","serenity","empowerment","warmth","joy","anger","sadness","intensity","inspiration","seriousness"];
 
 // posts per chart view - more than this and you get the pager instead of a squished chart
 const WINDOW_SIZE = 20;
 
 export default function CreatorProfilePage() {
     const location = useLocation();
-    const { creator, campaign } = location.state ?? {};
+    const { creator: initialCreator, campaign } = location.state ?? {};
+    const [liveCreator, setLiveCreator] = useState(null);
+    const [scoreStale, setScoreStale] = useState(false);
+    const creator = liveCreator?.id === initialCreator?.id ? liveCreator : initialCreator;
 
     const [heatmapResult, setHeatmapResult] = useState(null);
     const [content, setContent] = useState([]);
@@ -33,37 +35,23 @@ export default function CreatorProfilePage() {
     const [windowEnd, setWindowEnd] = useState(null);
 
     useEffect(() => {
-        if (!creator?.id) return;
-
-        let cancelled = false;
-        fetchCreatorEmotionHeatmap(creator.id)
-            .then((data) => {
-                if (!cancelled) setHeatmapResult({ creatorId: creator.id, data, error: "" });
-            })
-            .catch(() => {
-                if (!cancelled) {
-                    setHeatmapResult({
-                        creatorId: creator.id,
-                        data: null,
-                        error: "Could not load the emotion heatmap for this creator.",
-                    });
-                }
-            });
-
-        return () => { cancelled = true; };
-    }, [creator?.id]);
-
-    // their shorts for the content grid. same cancelled guard - strict mode double-fires effects
-    useEffect(() => {
-        if (!creator?.id) return;
-
-        let cancelled = false;
-        fetchCreatorContent(creator.id)
-            .then((data) => { if (!cancelled) setContent(data); })
-            .catch(() => { if (!cancelled) setContent([]); });
-
-        return () => { cancelled = true; };
-    }, [creator?.id]);
+        if (!initialCreator?.id) return;
+        let cancelled = false, revision = 0;
+        async function reload(updated = false) {
+            const current = ++revision;
+            const results = await Promise.allSettled([fetchCreatorProfile(initialCreator.id), fetchCreatorEmotionHeatmap(initialCreator.id), fetchCreatorContent(initialCreator.id)]);
+            if (cancelled || current !== revision) return;
+            if (results[0].status === "fulfilled") setLiveCreator({ ...initialCreator, ...results[0].value, vibeMatchScore: initialCreator.vibeMatchScore });
+            setHeatmapResult({ creatorId: initialCreator.id, data: results[1].status === "fulfilled" ? results[1].value : null,
+                error: results[1].status === "fulfilled" ? "" : "Could not load the emotion heatmap." });
+            if (results[2].status === "fulfilled") setContent(results[2].value);
+            if (updated) setScoreStale(true);
+        }
+        function refresh(event) { if (event.detail?.creatorId === initialCreator.id) reload(true); }
+        reload();
+        window.addEventListener("vibematch:analysis-updated", refresh);
+        return () => { cancelled = true; window.removeEventListener("vibematch:analysis-updated", refresh); };
+    }, [initialCreator]);
 
     const currentHeatmapResult = heatmapResult?.creatorId === creator?.id ? heatmapResult : null;
     const heatmap = currentHeatmapResult?.data ?? null;
@@ -140,7 +128,7 @@ export default function CreatorProfilePage() {
                     {/* no campaign = no score to show. browsing creators straight from
                         View Creators has nothing to match against, and "0.00% match"
                         reads like a real bad grade */}
-                    {campaign && (
+                    {campaign && !scoreStale && (
                         <>
                             {/* same big coloured score as the shortlist cards - green when they
                                 cleared the campaign's bar, amber when they only just made it */}
@@ -157,6 +145,21 @@ export default function CreatorProfilePage() {
                     )}
                 </div>
             </div>
+
+            {scoreStale && campaign && <p role="status">Profile updated. Rerun campaign matching to calculate a fresh score.</p>}
+            <p className="form-label" role="status">
+                {creator.emotionRefreshRequired ? "Refresh a video below to build the current eight-emotion profile." : `${creator.contributingVideoCount ?? 0} videos contribute to this profile.`}
+                {creator.awaitingRefreshCount > 0 && ` ${creator.awaitingRefreshCount} videos await refresh.`}
+            </p>
+            {Object.keys(creator.previousEmotionalProfile ?? {}).length > 0 && (
+                <details style={{ marginBottom: "1rem" }}>
+                    <summary>Previous profile ? reference only</summary>
+                    <p>These earlier results are excluded from current matching.</p>
+                    <div className="timeline-legend">
+                        {EMOTION_KEYS.map(key => <span key={key} style={{ color: EMOTION_COLOURS[key] }}>{key} {Math.round(creator.previousEmotionalProfile[key] ?? 0)}%</span>)}
+                    </div>
+                </details>
+            )}
 
             {/* grab-and-go copies of everything on this page, as one tidy toolbar */}
             <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem", flexWrap: "wrap", alignItems: "center" }}>

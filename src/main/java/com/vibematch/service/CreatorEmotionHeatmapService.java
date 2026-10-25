@@ -16,7 +16,7 @@ import com.vibematch.model.EmotionalArc;
 import com.vibematch.model.EmotionalArcSegment;
 import com.vibematch.model.EmotionalProfile;
 import com.vibematch.repository.CreatorRepository;
-import com.vibematch.service.support.EmotionTheoryMapper;
+
 
 /**
  * Builds the creator emotion heatmap payload for the React profile page.
@@ -24,10 +24,7 @@ import com.vibematch.service.support.EmotionTheoryMapper;
  * The heatmap is a projection of data the analysis pipeline already stores:
  * the creator's consolidated {@link EmotionalProfile} supplies the aggregate
  * ("overall") column, and each {@link EmotionalArcSegment} of the profile's
- * emotional arc supplies one time-ordered column. Plutchik vectors are
- * translated to the UI's twelve vibe axes through {@link EmotionTheoryMapper},
- * the same projection used for the shortlist's emotion breakdown, so both
- * views speak the same emotional language.
+ * emotional arc supplies one time-ordered column. All charts use the same eight independent Plutchik strengths.
  * </p>
  */
 @Service
@@ -65,7 +62,7 @@ public class CreatorEmotionHeatmapService {
         Creator creator = creatorRepository.findByIdWithFullGraph(creatorId)
                 .orElseThrow(() -> new IllegalArgumentException("Creator not found: " + creatorId));
 
-        EmotionalProfile profile = creator.getEmotionalProfile();
+        EmotionalProfile profile = com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()) ? creator.getEmotionalProfile() : null;
         EmotionalArc arc = profile != null ? profile.getShift() : null;
 
         return CreatorEmotionHeatmapDTO.builder()
@@ -82,7 +79,7 @@ public class CreatorEmotionHeatmapService {
         if (profile == null || profile.getEmotions() == null) {
             return new LinkedHashMap<>();
         }
-        return toVibeMap(EmotionTheoryMapper.plutchikToCampaignVibes(profile.getEmotions()));
+        return toVibeMap(EmotionalProfileDTO.fromVector(profile.getEmotions()));
     }
 
     private List<EmotionHeatmapSegmentDTO> toSegmentDTOs(EmotionalArc arc) {
@@ -100,7 +97,7 @@ public class CreatorEmotionHeatmapService {
                 .endPosition(segment.getEndPosition())
                 .startSecond(segment.getStartSecond())
                 .endSecond(segment.getEndSecond())
-                .emotions(toVibeMap(EmotionTheoryMapper.plutchikToCampaignVibes(segment.getEmotionVector())))
+                .emotions(toVibeMap(EmotionalProfileDTO.fromVector(segment.getEmotionVector())))
                 .build();
     }
 
@@ -110,19 +107,6 @@ public class CreatorEmotionHeatmapService {
      * across segments without client-side sorting.
      */
     private Map<String, Double> toVibeMap(EmotionalProfileDTO vibe) {
-        Map<String, Double> emotions = new LinkedHashMap<>();
-        emotions.put("excitement", vibe.getExcitement());
-        emotions.put("playfulness", vibe.getPlayfulness());
-        emotions.put("edginess", vibe.getEdginess());
-        emotions.put("serenity", vibe.getSerenity());
-        emotions.put("empowerment", vibe.getEmpowerment());
-        emotions.put("warmth", vibe.getWarmth());
-        emotions.put("joy", vibe.getJoy());
-        emotions.put("anger", vibe.getAnger());
-        emotions.put("sadness", vibe.getSadness());
-        emotions.put("intensity", vibe.getIntensity());
-        emotions.put("inspiration", vibe.getInspiration());
-        emotions.put("seriousness", vibe.getSeriousness());
-        return emotions;
+        return vibe.values();
     }
 }

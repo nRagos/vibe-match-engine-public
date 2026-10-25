@@ -223,19 +223,14 @@
    the old pastels were made for the cream background and looked washed out here.
    heads up: EmotionHeatmap.jsx has its own JS copy of these, keep them matching! */
 .emotion-colours {
-    --excitement: #f97316;
-    --serenity: #38bdf8;
-    --empowerment: #ef4444;
-    --playfulness: #4ade80;
-    --warmth: #fb923c;
     --joy: #fde047;
+    --trust: #4ade80;
+    --fear: #6366f1;
+    --surprise: #38bdf8;
+    --sadness: #3b82f6;
+    --disgust: #a855f7;
     --anger: #dc2626;
-    --sadness: #6366f1;
-    --intensity: #a855f7;
-    --edginess: #f43f5e;
-    --inspiration: #ec4899;
-    --seriousness: #3b82f6;
-
+    --anticipation: #f97316;
 }
 
 
@@ -2545,3 +2540,38 @@ textarea.form-input {
         padding-right: 0;
     }
 }
+/* Eight-emotion provider comparison and synchronized video timeline. */
+.provider-cards { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .65rem; }
+.provider-cards strong { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--text-h); }
+.provider-colour-marker { display: inline-block; width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; }
+.provider-emotion-label { display: inline-flex; align-items: center; gap: .4rem; color: var(--text-h); }
+.provider-cards p { font-size: .8rem; margin: .4rem 0; }
+.provider-view-toggle { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.provider-view-toggle [aria-pressed="true"] { background: var(--secondary-container); color: var(--text-h); }
+.provider-emotion-row { display: grid; grid-template-columns: 100px 1fr; gap: .7rem; align-items: center; margin: .8rem 0; text-transform: capitalize; }
+.provider-reading { display: flex; gap: .5rem; align-items: center; margin: .25rem 0; }
+.provider-reading .progress-track { flex: 1; }
+.provider-reading small { width: 40px; text-align: right; }
+.controlled-youtube-player { height: clamp(220px, 34dvh, 340px); min-width: 200px; overflow: hidden; border-radius: 10px; background: #090d12; }
+.controlled-youtube-player iframe { width: 100%; height: 100%; border: 0; }
+.video-external-link { display: inline-block; margin-top: .65rem; color: var(--secondary); font-size: .8rem; }
+.video-vibe-timeline { margin-top: 1rem; padding: .9rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-container); }
+.vibe-timeline-heading { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.vibe-timeline-heading .form-label { margin: 0; }
+.vibe-timeline-time { font: 11px var(--custom-badge); white-space: nowrap; }
+.vibe-timeline-reading { display: flex; align-items: center; gap: .5rem; margin: .75rem 0 .2rem; text-transform: capitalize; font-size: .85rem; }
+.vibe-timeline-reading > span:last-child { margin-left: auto; font-size: .75rem; color: var(--text); }
+.vibe-timeline-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.vibe-timeline-scrubber { position: relative; cursor: grab; touch-action: pan-y; user-select: none; overflow: hidden; border-radius: 8px; }
+.vibe-timeline-scrubber:active { cursor: grabbing; }
+.vibe-timeline-scrubber:focus-visible { outline: 3px solid var(--secondary); outline-offset: 3px; }
+.vibe-timeline-scrubber svg { display: block; width: 100%; height: 96px; }
+.vibe-timeline-position-dot { position: absolute; left: 50%; width: 10px; height: 10px; border: 2px solid var(--surface-container-low); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.vibe-timeline-scrubber.is-playing .vibe-timeline-track { transition: transform 250ms linear; }
+.vibe-timeline-legend { display: flex; flex-wrap: wrap; gap: .3rem .65rem; margin: .5rem 0; font-size: .65rem; text-transform: capitalize; }
+.vibe-timeline-legend span { display: inline-flex; align-items: center; gap: .3rem; }
+.vibe-timeline-legend i { width: 6px; height: 6px; display: inline-block; border-radius: 50%; }
+.vibe-timeline-caption { font-size: .65rem; margin: .35rem 0 0; color: var(--text); line-height: 1.5; }
+.vibe-timeline-empty { font-size: .85rem; line-height: 1.5; }
+@media (max-width: 600px) { .provider-cards { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .vibe-timeline-track { transition: none !important; } }

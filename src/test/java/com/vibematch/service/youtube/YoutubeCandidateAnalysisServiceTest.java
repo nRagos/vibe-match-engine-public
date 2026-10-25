@@ -55,6 +55,22 @@ class YoutubeCandidateAnalysisServiceTest {
         assertSame(failure, persistence.markedFailure);
     }
 
+    @Test void streamedFailureKeepsTheProviderReasonEvenIfSavingTheFailureFails() {
+        UUID id = UUID.randomUUID();
+        var failure = new com.vibematch.service.exception.EmotionAnalysisException("Gemini temporarily unavailable (HTTP 503). Try again later.");
+        var persistence = new RecordingPersistence(new YoutubeAnalysisClaim(id, "https://youtu.be/fixture", Instant.now(), false), null);
+        persistence.saveFailure = new IllegalStateException("private persistence details");
+        var gemini = new RecordingGemini(); gemini.failure = failure;
+        var service = new YoutubeCandidateAnalysisService(persistence, gemini);
+        var events = new java.util.ArrayList<Object>();
+        try {
+            assertSame(failure, assertThrows(RuntimeException.class, () -> service.analyse(id, false,
+                    (event, data) -> { if (event.equals("analysis-failed")) events.add(data); })));
+            org.junit.jupiter.api.Assertions.assertTrue(events.getFirst().toString().contains("503"));
+            org.junit.jupiter.api.Assertions.assertFalse(events.getFirst().toString().contains("private"));
+        } finally { service.shutdown(); }
+    }
+
     private YoutubeAnalysisResponse response(UUID candidateId) {
         return new YoutubeAnalysisResponse(
                 candidateId,
@@ -75,6 +91,7 @@ class YoutubeCandidateAnalysisServiceTest {
         private final YoutubeAnalysisClaim claim;
         private final YoutubeAnalysisResponse stored;
         private Throwable markedFailure;
+        private RuntimeException saveFailure;
 
         RecordingPersistence(YoutubeAnalysisClaim claim, YoutubeAnalysisResponse stored) {
             super(null, null, null, null, java.time.Clock.systemUTC());
@@ -88,7 +105,7 @@ class YoutubeCandidateAnalysisServiceTest {
         }
 
         @Override
-        public YoutubeAnalysisClaim claim(UUID candidateId) {
+        public YoutubeAnalysisClaim claim(UUID candidateId, boolean refresh, Instant requestedAt) {
             return claim;
         }
 
@@ -107,8 +124,9 @@ class YoutubeCandidateAnalysisServiceTest {
         }
 
         @Override
-        public void markFailed(UUID candidateId, Throwable failure) {
+        public void markFailed(UUID candidateId, UUID attemptId, Throwable failure) {
             this.markedFailure = failure;
+            if (saveFailure != null) throw saveFailure;
         }
     }
 
@@ -121,7 +139,7 @@ class YoutubeCandidateAnalysisServiceTest {
         }
 
         @Override
-        public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl) {
+        public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl, long durationSeconds) {
             calls++;
             if (failure != null) {
                 throw failure;

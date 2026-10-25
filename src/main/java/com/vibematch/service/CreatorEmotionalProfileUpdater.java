@@ -82,10 +82,11 @@ public class CreatorEmotionalProfileUpdater {
 
         int previousAnalysedContentCount = Math.max(0, creator.getAnalysedContentCount());
         EmotionalProfile existingProfile = creator.getEmotionalProfile();
+        if (!com.vibematch.service.support.EmotionProfiles.isCurrent(existingProfile)) previousAnalysedContentCount = 0;
         EmotionalProfile newContentProfile = builder.buildCreatorEmotionalProfile(emotionOutputs);
         EmotionalProfile emotionalProfile = newContentProfile;
 
-        if (existingProfile != null && existingProfile.getEmotions() != null && previousAnalysedContentCount > 0) {
+        if (com.vibematch.service.support.EmotionProfiles.isCurrent(existingProfile) && previousAnalysedContentCount > 0) {
             int effectivePreviousContentCount = Math.max(1, previousAnalysedContentCount);
             emotionalProfile = updateExistingProfile(
                     existingProfile,

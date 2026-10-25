@@ -51,4 +51,8 @@ public class CreatorProfileDTO {
     // false when the AI pipeline hasn't profiled them yet - the card shows a badge and
     // no vibe pills, because there genuinely is nothing to show
     private boolean hasEmotionalProfile;
+    private boolean emotionRefreshRequired;
+    private int contributingVideoCount;
+    private long awaitingRefreshCount;
+    private Map<String, Double> previousEmotionalProfile;
 }

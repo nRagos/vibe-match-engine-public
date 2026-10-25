@@ -110,6 +110,14 @@ public class ImentivTextEmotionService {
      * @throws IllegalStateException    if no Imentiv API key was configured
      */
     public ContentEmotionOutput analyseText(UUID contentId, String text, Instant postedAt) {
+        return analyseDetailed(contentId, text, postedAt).output();
+    }
+
+    public com.vibematch.dto.ProviderEmotionResult analyseDetailed(UUID contentId, String text, Instant postedAt) {
+        return analyseDetailed(contentId, text, postedAt, null);
+    }
+
+    public com.vibematch.dto.ProviderEmotionResult analyseDetailed(UUID contentId, String text, Instant postedAt, String existingTextId) {
         Objects.requireNonNull(contentId, "contentId must not be null");
         if (!StringUtils.hasText(text)) {
             throw new IllegalArgumentException("text must not be blank.");
@@ -120,14 +128,25 @@ public class ImentivTextEmotionService {
         }
 
         try {
-            String textId = submit(contentId, text);
+            String textId = StringUtils.hasText(existingTextId) ? existingTextId : submit(contentId, text);
             ImentivTextResponse completed = pollUntilComplete(textId);
-            return mapToOutput(contentId, completed, postedAt);
+            var observations = completed.textEmotions().sentenceEmotions().stream()
+                    .filter(s -> s != null && s.emotions() != null).map(s -> com.vibematch.service.mapper.ImentivPlutchikMapping.nativeScores(s.emotions())).toList();
+            if (observations.isEmpty()) throw new EmotionAnalysisException("No usable sentence readings.");
+            java.util.Map<com.vibematch.model.enums.ProfileEmotions, Double> totals = new java.util.EnumMap<>(com.vibematch.model.enums.ProfileEmotions.class);
+            java.util.Map<com.vibematch.model.enums.ProfileEmotions, Integer> counts = new java.util.EnumMap<>(com.vibematch.model.enums.ProfileEmotions.class);
+            for (var observation : observations) com.vibematch.service.mapper.ImentivPlutchikMapping.text(observation).forEach((e, v) -> {
+                totals.merge(e, v, Double::sum); counts.merge(e, 1, Integer::sum);
+            });
+            totals.replaceAll((e, v) -> v / counts.get(e));
+            var output = new ContentEmotionOutput(contentId.toString(), com.vibematch.model.enums.ContentSignalType.CAPTION_TEXT, postedAt, totals, 1);
+            return new com.vibematch.dto.ProviderEmotionResult(output, textId, observations, java.util.List.of());
         } catch (EmotionAnalysisException ex) {
+            log.warn("Optional Imentiv analysis did not complete for {}: {}", contentId, ex.getMessage());
             throw ex;
         } catch (RestClientResponseException ex) {
-            log.error("Imentiv text call failed for content {}: HTTP {} - {}",
-                    contentId, ex.getStatusCode().value(), ex.getResponseBodyAsString(), ex);
+            log.error("Imentiv text call failed for content {}: HTTP {}",
+                    contentId, ex.getStatusCode().value());
             throw new EmotionAnalysisException(
                     "Imentiv failed to analyse text for content " + contentId, ex);
         } catch (Exception ex) {
@@ -154,7 +173,6 @@ public class ImentivTextEmotionService {
                 .retrieve()
                 .body(String.class);
 
-        log.debug("Imentiv submit raw response: {}", rawSubmitResponse);
 
         ImentivTextResponse response = objectMapper.readValue(rawSubmitResponse, ImentivTextResponse.class);
         if (response == null || !StringUtils.hasText(response.textId())) {
@@ -185,7 +203,6 @@ public class ImentivTextEmotionService {
                         .retrieve()
                         .body(String.class);
 
-                log.debug("Imentiv raw response: {}", rawResponse);
 
                 ImentivTextResponse response = objectMapper.readValue(rawResponse, ImentivTextResponse.class);
                 if (response == null || response.status() == null) {
@@ -215,84 +232,6 @@ public class ImentivTextEmotionService {
                         ex.getStatusCode().value(), textId, ex.getMessage());
             }
         }
-    }
-
-    private ContentEmotionOutput mapToOutput(UUID contentId, ImentivTextResponse response, Instant postedAt) {
-        ImentivTextEmotionScores averaged = averageAcrossSentences(
-                response.textEmotions().sentenceEmotions());
-
-        log.info("Imentiv text averaged emotions (28): admiration={}, amusement={}, anger={}, "
-                        + "annoyance={}, approval={}, caring={}, confusion={}, curiosity={}, desire={}, "
-                        + "disappointment={}, disapproval={}, disgust={}, embarrassment={}, excitement={}, "
-                        + "fear={}, gratitude={}, grief={}, joy={}, love={}, nervousness={}, optimism={}, "
-                        + "pride={}, realization={}, relief={}, remorse={}, sadness={}, surprise={}, neutral={}",
-                averaged.admiration(), averaged.amusement(), averaged.anger(),
-                averaged.annoyance(), averaged.approval(), averaged.caring(),
-                averaged.confusion(), averaged.curiosity(), averaged.desire(),
-                averaged.disappointment(), averaged.disapproval(), averaged.disgust(),
-                averaged.embarrassment(), averaged.excitement(), averaged.fear(),
-                averaged.gratitude(), averaged.grief(), averaged.joy(),
-                averaged.love(), averaged.nervousness(), averaged.optimism(),
-                averaged.pride(), averaged.realization(), averaged.relief(),
-                averaged.remorse(), averaged.sadness(), averaged.surprise(),
-                averaged.neutral());
-
-        return ImentivTextEmotionMapper.toTextAnalysisOutput(
-                contentId.toString(), averaged, postedAt);
-    }
-
-    private ImentivTextEmotionScores averageAcrossSentences(List<ImentivSentenceEmotion> sentences) {
-        int n = sentences.size();
-        if (n == 0) {
-            throw new EmotionAnalysisException("No sentence emotions returned.");
-        }
-
-        double admiration = 0, amusement = 0, anger = 0, annoyance = 0, approval = 0,
-               caring = 0, confusion = 0, curiosity = 0, desire = 0, disappointment = 0,
-               disapproval = 0, disgust = 0, embarrassment = 0, excitement = 0, fear = 0,
-               gratitude = 0, grief = 0, joy = 0, love = 0, nervousness = 0,
-               optimism = 0, pride = 0, realization = 0, relief = 0, remorse = 0,
-               sadness = 0, surprise = 0, neutral = 0;
-
-        for (ImentivSentenceEmotion s : sentences) {
-            ImentivTextEmotionScores e = s.emotions();
-            admiration += e.admiration();
-            amusement += e.amusement();
-            anger += e.anger();
-            annoyance += e.annoyance();
-            approval += e.approval();
-            caring += e.caring();
-            confusion += e.confusion();
-            curiosity += e.curiosity();
-            desire += e.desire();
-            disappointment += e.disappointment();
-            disapproval += e.disapproval();
-            disgust += e.disgust();
-            embarrassment += e.embarrassment();
-            excitement += e.excitement();
-            fear += e.fear();
-            gratitude += e.gratitude();
-            grief += e.grief();
-            joy += e.joy();
-            love += e.love();
-            nervousness += e.nervousness();
-            optimism += e.optimism();
-            pride += e.pride();
-            realization += e.realization();
-            relief += e.relief();
-            remorse += e.remorse();
-            sadness += e.sadness();
-            surprise += e.surprise();
-            neutral += e.neutral();
-        }
-
-        return new ImentivTextEmotionScores(
-                admiration/n, amusement/n, anger/n, annoyance/n, approval/n,
-                caring/n, confusion/n, curiosity/n, desire/n, disappointment/n,
-                disapproval/n, disgust/n, embarrassment/n, excitement/n, fear/n,
-                gratitude/n, grief/n, joy/n, love/n, nervousness/n,
-                optimism/n, pride/n, realization/n, relief/n, remorse/n,
-                sadness/n, surprise/n, neutral/n);
     }
 
     /**

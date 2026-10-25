@@ -63,21 +63,7 @@ CORS (Cross-Origin Resource Sharing) is a browser security mechanism: a script r
 
 ### Where the allowed origins are declared
 
-In this codebase, the allowed origins are currently declared in five separate places, all pinned to the same two local values, `http://localhost:5173` and `http://localhost:3000`:
-
-1. The `CorsConfigurationSource` bean in `src/main/java/com/vibematch/config/SecurityConfig.java`, which Spring Security's CORS filter uses.
-2. The `@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})` annotation on `CampaignController`.
-3. The same annotation on `CreatorController`.
-4. The same annotation on `StatsController`.
-5. The same annotation on `YoutubeController`.
-
-Because both mechanisms are present, all five need to be kept in sync. Updating only the `SecurityConfig` bean while leaving a controller's `@CrossOrigin` annotation pointed at the old origins would still leave that controller's endpoints unreachable from the new origin.
-
-### The fix
-
-Once a deployed frontend URL exists (Vercel, Netlify, or similar), or a teammate needs to run the frontend on a different port, the backend team needs to add that URL to all five locations above.
-
-As a quick fix during active development, the allowed origins can be temporarily widened to `*` (all origins) in the `CorsConfigurationSource` bean and each `@CrossOrigin` annotation. This is not safe for a public-facing release: it allows any website to call the API from a user's browser, so it must be replaced with an explicit list of trusted origins before the project is shown to anyone outside the team.
+CORS origins are configured centrally in `SecurityConfig.corsConfigurationSource()`. Use an origin already allowed there for local development, or add the project's actual frontend origin to that explicit list. Controllers do not need separate CORS annotations.
 
 ## 3. API Endpoints Reference
 
@@ -101,9 +87,9 @@ Request body (`CreateCampaignDTO`):
 | `platformRequirements` | array of `{ platform: string, followerMin: number, followerMax: number }` | no, defaults to `[]` |
 | `keywords` | array of strings | no, defaults to `[]` |
 | `vibeThreshold` | integer, 0 to 100 | no, server defaults to 70 when omitted |
-| `emotionalProfile` | object, see below | no |
+| `emotionalProfile` | object, see below | yes |
 
-`emotionalProfile` (also used in responses and in `suggest-vibe`) is a flat object with these twelve numeric fields: `excitement`, `serenity`, `empowerment`, `playfulness`, `warmth`, `joy`, `anger`, `sadness`, `intensity`, `edginess`, `inspiration`, `seriousness`.
+`emotionalProfile` (also used in responses and in `suggest-vibe`) is a flat object with exactly eight numeric fields: `joy`, `trust`, `fear`, `surprise`, `sadness`, `disgust`, `anger`, `anticipation`. All fields are independent strengths from 0 to 100; at least one must be positive.
 
 Response: `201 Created`, body `CampaignResponseDTO`:
 
@@ -121,7 +107,7 @@ Response: `201 Created`, body `CampaignResponseDTO`:
 | `platformRequirements` | array of `{ platform, followerMin, followerMax }` |
 | `keywords` | array of strings |
 | `vibeThreshold` | integer, 0 to 100 |
-| `emotionalProfile` | object, the twelve axes |
+| `emotionalProfile` | object, the eight emotions |
 
 Newly created campaigns are saved with `status` already set to `APPROVED`; there is no separate manual approval step wired up yet, despite `PENDING_APPROVAL` existing as a status value.
 
@@ -129,7 +115,7 @@ Errors: `400` if `campaignName` or `brand` is blank, or `vibeThreshold` is outsi
 
 #### `POST /api/v1/campaigns/suggest-vibe`
 
-Proposes starting positions for the twelve vibe sliders from a plain-language campaign brief, using Gemini. This is advisory only: the frontend seeds the sliders with the result and the user remains free to edit them by hand.
+Proposes starting positions for the eight emotion controls from a plain-language campaign brief, using Gemini. This is advisory only: the frontend seeds the sliders with the result and the user remains free to edit them by hand.
 
 Request body (`SuggestVibeRequestDTO`):
 
@@ -141,16 +127,16 @@ Response: `200 OK`, body `VibeSuggestionDTO`:
 
 | Field | Type |
 |---|---|
-| `emotionalProfile` | object, the twelve axes, each 0 to 100 |
+| `emotionalProfile` | object, the eight emotions, each 0 to 100 |
 | `summary` | string, one sentence describing the mood |
+| `usable` | boolean; apply the profile only when true |
+| `rejectionReason` | explanation when unusable |
 
 Errors: `400` blank or missing description, `503` no Gemini API key configured, `502` the Gemini call failed or returned an unusable payload. See Section 5 for how the frontend should handle these.
 
 #### `GET /api/v1/campaigns`
 
-Returns every campaign.
-
-No request body or parameters. Response: `200 OK`, array of `CampaignResponseDTO` (same shape as the `POST /campaigns` response).
+Returns a page of campaigns. Optional `page`, `size`, and `query` parameters select the page. Response: `200 OK`, an object with `content`, `page`, `size`, `totalElements`, and `totalPages`. `content` contains campaign DTOs.
 
 #### `GET /api/v1/campaigns/{id}/creators`
 
@@ -492,3 +478,13 @@ For a frontend developer who has just cloned the repository and wants to run the
 4. Open the URL Vite prints in the terminal (by default `http://localhost:5173`) in a browser.
 
 This only works once the hosted backend's CORS configuration allows the origin the dev server is actually running on. By default that is `http://localhost:5173`, which is already permitted (see Section 2), so no backend change should be needed for this specific workflow. If Vite falls back to a different port because 5173 is already in use, or the app is later deployed rather than run locally, the backend's allowed origins will need updating first, or requests will fail with a CORS error in the browser console rather than a clear HTTP error.
+
+## Eight-emotion review and timeline contracts
+
+Existing campaigns include `emotionReviewRequired=true`. Show the review editor and submit all eight percentages to `PATCH /api/v1/campaigns/{id}/emotional-profile` before requesting new matching. New campaigns are already reviewed. Suggestion failures use ProblemDetail with an actionable `detail` and `code`: 429 quota, 503 configuration, 504 timeout, or 502 upstream/response failure. Invalid or unusable briefs preserve manual controls.
+
+`GET /api/v1/creators/{id}` supplies the current profile, contribution/refresh counts, and the archived prior profile for reference. Analysis scores use independent 0?1 strengths; creator/campaign display DTOs use percentages. Analysis responses separate `providerScores`, `contentScores`, and `creatorEmotionalProfile`; never substitute the creator aggregate for the current video's blend. Unmeasured provider dimensions are null.
+
+`GET /api/v1/youtube/short-candidates/{id}/timeline` returns versioned two-second samples. Playback does not request providers. Explicit `?refresh=true` on the existing analysis endpoints refreshes older videos, subject to the UTC daily allowance. The analysis page processes older videos first, then streams the latest once. It does not launch stream and batch requests for the same video.
+
+See [EIGHT_EMOTION_RELEASE.md](EIGHT_EMOTION_RELEASE.md) for current blending, mapping, migration, and resource limits.
