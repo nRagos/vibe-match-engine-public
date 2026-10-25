@@ -10,9 +10,12 @@ import com.vibematch.service.parser.GeminiGenerateContentResponseParser;
 import com.vibematch.service.support.EmotionScoreNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -59,14 +62,21 @@ public class GeminiYoutubeVideoAnalysisService {
                                     "sadness", "disgust", "anger", "anticipation")),
                     "confidence", Map.of("type", "number", "minimum", 0, "maximum", 1),
                     "evidence", Map.of("type", "array", "items", Map.of("type", "string")),
-                    "warnings", Map.of("type", "array", "items", Map.of("type", "string"))
+                    "warnings", Map.of("type", "array", "items", Map.of("type", "string")),
+                    "analysis", Map.of(
+                            "type", "object",
+                            "properties", Map.of("summary", Map.of("type", "string")),
+                            "required", List.of("summary"))
             ),
-            "required", List.of("scores", "dominantEmotion", "confidence", "evidence", "warnings"));
+            "required", List.of(
+                    "scores", "dominantEmotion", "confidence", "evidence", "warnings", "analysis"));
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
     private final String apiKey;
     private final String model;
+    @Nullable
+    private final String fallbackModel;
 
     /**
      * Creates a configured Gemini client for public YouTube URL analysis.
@@ -81,11 +91,27 @@ public class GeminiYoutubeVideoAnalysisService {
     public GeminiYoutubeVideoAnalysisService(
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
+            String apiKey,
+            String model) {
+        this(restClientBuilder, objectMapper, apiKey, model, null);
+    }
+
+    /**
+     * Creates a configured Gemini client with an optional backup model.
+     *
+     * @param fallbackModel model used once when {@code model} returns HTTP 503, or blank to disable
+     */
+    @Autowired
+    public GeminiYoutubeVideoAnalysisService(
+            RestClient.Builder restClientBuilder,
+            ObjectMapper objectMapper,
             @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-3.5-flash}") String model) {
+            @Value("${gemini.model:gemini-3.7-flash}") String model,
+            @Value("${gemini.fallback-model:}") @Nullable String fallbackModel) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.apiKey = requireText(apiKey, "gemini.api-key", "GEMINI_API_KEY");
         this.model = requireText(model, "gemini.model", null);
+        this.fallbackModel = StringUtils.hasText(fallbackModel) ? fallbackModel.trim() : null;
         this.restClient = restClientBuilder
                 .baseUrl("https://generativelanguage.googleapis.com")
                 .build();
@@ -122,12 +148,19 @@ public class GeminiYoutubeVideoAnalysisService {
                             "responseMimeType", "application/json",
                             "responseSchema", RESPONSE_SCHEMA));
 
-            String rawResponse = restClient.post()
-                    .uri("/v1beta/models/{model}:generateContent", model)
-                    .header(GEMINI_API_KEY_HEADER, apiKey)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(String.class);
+            String usedModel = model;
+            String rawResponse;
+            try {
+                rawResponse = generateContent(model, requestBody);
+            } catch (HttpServerErrorException.ServiceUnavailable ex) {
+                if (fallbackModel == null) {
+                    throw ex;
+                }
+                log.warn("Gemini model {} unavailable (HTTP 503) for YouTube candidate {}; "
+                        + "trying fallback model {}", model, candidateId, fallbackModel);
+                usedModel = fallbackModel;
+                rawResponse = generateContent(fallbackModel, requestBody);
+            }
 
             log.debug("Gemini full raw response: {}", rawResponse);
 
@@ -147,7 +180,7 @@ public class GeminiYoutubeVideoAnalysisService {
 
             return new YoutubeVideoEmotionAnalysisResult(
                     candidateId,
-                    model,
+                    usedModel,
                     PROMPT_VERSION,
                     scores,
                     response.dominantEmotion(),
@@ -169,6 +202,15 @@ public class GeminiYoutubeVideoAnalysisService {
                     "Gemini failed to analyse YouTube candidate " + candidateId,
                     ex);
         }
+    }
+
+    private String generateContent(String modelName, Map<String, Object> requestBody) {
+        return restClient.post()
+                .uri("/v1beta/models/{model}:generateContent", modelName)
+                .header(GEMINI_API_KEY_HEADER, apiKey)
+                .body(requestBody)
+                .retrieve()
+                .body(String.class);
     }
 
     /**
@@ -213,6 +255,9 @@ public class GeminiYoutubeVideoAnalysisService {
                 - Scores are independent intensities from 0.0 to 1.0 and need not sum to 1.
                 - Use low confidence and warnings when the video is unavailable, ambiguous,
                   mostly text, or contains weak emotional evidence.
+                - In analysis.summary, give a neutral 2-4 sentence description of what is
+                  said and shown in the video, without emotion scores. It is used as input
+                  for a separate text emotion analysis.
                 - Return JSON only and follow the supplied response schema.
                 """;
     }

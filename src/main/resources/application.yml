@@ -25,7 +25,9 @@ server:
 
 gemini:
   api-key: ${GEMINI_API_KEY:}
-  model: gemini-3.5-flash
+  model: ${GEMINI_MODEL:gemini-3.7-flash}
+  # used once when the primary model returns HTTP 503; blank disables it
+  fallback-model: ${GEMINI_FALLBACK_MODEL:}
   max-frames-per-request: 8
 
 youtube:
