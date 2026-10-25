@@ -60,8 +60,6 @@ class GeminiYoutubeVideoAnalysisServiceTest {
                         .value("https://www.youtube.com/watch?v=abc123"))
                 .andExpect(jsonPath("$.generationConfig.responseMimeType")
                         .value("application/json"))
-                .andExpect(jsonPath("$.generationConfig.responseSchema.properties.analysis.properties.summary.type")
-                        .value("string"))
                 .andRespond(withSuccess(envelope, MediaType.APPLICATION_JSON));
 
         UUID candidateId = UUID.randomUUID();

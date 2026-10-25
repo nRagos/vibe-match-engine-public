@@ -9,6 +9,7 @@ import com.vibematch.model.enums.ProfileEmotions;
 import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.service.GeminiYoutubeVideoAnalysisService;
 import com.vibematch.service.ImentivAudioEmotionService;
+import com.vibematch.service.ImentivTextEmotionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.lang.Nullable;
 import org.springframework.web.client.RestClient;
@@ -18,8 +19,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -78,13 +81,61 @@ class YoutubeCandidateAnalysisServiceTest {
                 Map.of(ProfileEmotions.JOY, 0.5));
         YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
                 persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
-                new FakeImentivAudio(audio, null), null);
+                new FakeImentivAudio(audio, null), null, null);
 
         assertSame(stored, service.analyse(candidateId));
         assertTrue(persistence.completeCalled);
         assertNull(persistence.completedResult);
         assertSame(audio, persistence.completedAudio);
         assertNull(persistence.markedFailure);
+    }
+
+    @Test
+    void textAnalysisUsesTranscriptEvenWhenGeminiFails() {
+        UUID candidateId = UUID.randomUUID();
+        String url = "https://www.youtube.com/watch?v=abc";
+        RecordingPersistence persistence = new RecordingPersistence(
+                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
+                response(candidateId));
+        RecordingGemini gemini = new RecordingGemini();
+        gemini.failure = new RuntimeException("503 Service Unavailable");
+        ContentEmotionOutput audio = output(candidateId, ContentSignalType.AUDIO_ANALYSIS);
+        ContentEmotionOutput text = output(candidateId, ContentSignalType.CAPTION_TEXT);
+        FakeImentivText imentivText = new FakeImentivText(text);
+        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
+                persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
+                new FakeImentivAudio(audio, null), imentivText,
+                new FakeTranscript(Optional.of("I love this new camera.")));
+
+        service.analyse(candidateId);
+
+        assertEquals("I love this new camera.", imentivText.analysedText);
+        assertSame(text, persistence.completedText);
+        assertSame(audio, persistence.completedAudio);
+    }
+
+    @Test
+    void videoWithoutSpeechSkipsTextAnalysis() {
+        UUID candidateId = UUID.randomUUID();
+        String url = "https://www.youtube.com/watch?v=abc";
+        RecordingPersistence persistence = new RecordingPersistence(
+                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
+                response(candidateId));
+        FakeImentivText imentivText = new FakeImentivText(output(candidateId, ContentSignalType.CAPTION_TEXT));
+        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
+                persistence, new RecordingGemini(), new YoutubeCreatorAnalysisLockRegistry(),
+                null, imentivText, new FakeTranscript(Optional.empty()));
+
+        service.analyse(candidateId);
+
+        assertNull(imentivText.analysedText);
+        assertTrue(persistence.completeCalled);
+        assertNull(persistence.completedText);
+    }
+
+    private ContentEmotionOutput output(UUID candidateId, ContentSignalType type) {
+        return ContentEmotionOutput.defaultImportance(
+                candidateId.toString(), type, Instant.now(), Map.of(ProfileEmotions.JOY, 0.5));
     }
 
     @Test
@@ -99,7 +150,7 @@ class YoutubeCandidateAnalysisServiceTest {
         gemini.failure = geminiFailure;
         YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
                 persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
-                new FakeImentivAudio(null, new RuntimeException("imentiv down")), null);
+                new FakeImentivAudio(null, new RuntimeException("imentiv down")), null, null);
 
         assertSame(geminiFailure, assertThrows(RuntimeException.class, () -> service.analyse(candidateId)));
         assertSame(geminiFailure, persistence.markedFailure);
@@ -129,6 +180,7 @@ class YoutubeCandidateAnalysisServiceTest {
         private boolean completeCalled;
         private YoutubeVideoEmotionAnalysisResult completedResult;
         private ContentEmotionOutput completedAudio;
+        private ContentEmotionOutput completedText;
 
         RecordingPersistence(YoutubeAnalysisClaim claim, YoutubeAnalysisResponse stored) {
             super(null, null, null, null, java.time.Clock.systemUTC());
@@ -160,6 +212,7 @@ class YoutubeCandidateAnalysisServiceTest {
             this.completeCalled = true;
             this.completedResult = analysisResult;
             this.completedAudio = audioOutput;
+            this.completedText = textOutput;
             return stored;
         }
 
@@ -212,6 +265,36 @@ class YoutubeCandidateAnalysisServiceTest {
                 throw failure;
             }
             return output;
+        }
+    }
+
+    private static class FakeImentivText extends ImentivTextEmotionService {
+        private final ContentEmotionOutput output;
+        private volatile String analysedText;
+
+        FakeImentivText(ContentEmotionOutput output) {
+            super(RestClient.builder(), new ObjectMapper(), "key", "http://localhost", 1, 1);
+            this.output = output;
+        }
+
+        @Override
+        public ContentEmotionOutput analyseText(UUID contentId, String text, Instant postedAt) {
+            this.analysedText = text;
+            return output;
+        }
+    }
+
+    private static class FakeTranscript extends YoutubeTranscriptService {
+        private final Optional<String> transcript;
+
+        FakeTranscript(Optional<String> transcript) {
+            super(RestClient.create());
+            this.transcript = transcript;
+        }
+
+        @Override
+        public Optional<String> fetchTranscript(UUID candidateId, String youtubeWatchUrl) {
+            return transcript;
         }
     }
 }

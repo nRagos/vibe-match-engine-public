@@ -62,14 +62,9 @@ public class GeminiYoutubeVideoAnalysisService {
                                     "sadness", "disgust", "anger", "anticipation")),
                     "confidence", Map.of("type", "number", "minimum", 0, "maximum", 1),
                     "evidence", Map.of("type", "array", "items", Map.of("type", "string")),
-                    "warnings", Map.of("type", "array", "items", Map.of("type", "string")),
-                    "analysis", Map.of(
-                            "type", "object",
-                            "properties", Map.of("summary", Map.of("type", "string")),
-                            "required", List.of("summary"))
+                    "warnings", Map.of("type", "array", "items", Map.of("type", "string"))
             ),
-            "required", List.of(
-                    "scores", "dominantEmotion", "confidence", "evidence", "warnings", "analysis"));
+            "required", List.of("scores", "dominantEmotion", "confidence", "evidence", "warnings"));
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -255,9 +250,6 @@ public class GeminiYoutubeVideoAnalysisService {
                 - Scores are independent intensities from 0.0 to 1.0 and need not sum to 1.
                 - Use low confidence and warnings when the video is unavailable, ambiguous,
                   mostly text, or contains weak emotional evidence.
-                - In analysis.summary, give a neutral 2-4 sentence description of what is
-                  said and shown in the video, without emotion scores. It is used as input
-                  for a separate text emotion analysis.
                 - Return JSON only and follow the supplied response schema.
                 """;
     }

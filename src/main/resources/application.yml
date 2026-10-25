@@ -48,6 +48,11 @@ hume:
   initial-poll-interval-ms: 2000 # 2s initial, doubles up to 30s cap
   callback-url: null # optional: our public webhook endpoint
 
+transcript:
+  # FastAPI transcript service root (e.g. http://localhost:8000); blank disables text analysis
+  base-url: ${TRANSCRIPT_SERVICE_URL:}
+  read-timeout-seconds: ${TRANSCRIPT_READ_TIMEOUT_SECONDS:120}
+
 imentiv:
   api-key: ${IMENTIV_API_KEY:}
   base-url: https://api.imentiv.ai

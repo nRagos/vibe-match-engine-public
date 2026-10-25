@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -31,6 +32,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * still a valid outcome. Likewise a failed Gemini call falls back to the Imentiv audio
  * signal alone; the analysis only fails when neither provider produced a result.
  * </p>
+ * <p>
+ * Text analysis runs on the video's transcript from {@link YoutubeTranscriptService},
+ * in parallel with Gemini and Imentiv audio, so it does not depend on Gemini succeeding.
+ * </p>
  *
  * @author Gabriel Chetty
  * @version 2.0
@@ -46,6 +51,7 @@ public class YoutubeCandidateAnalysisService {
     private final YoutubeCreatorAnalysisLockRegistry lockRegistry;
     private final ImentivAudioEmotionService imentivAudioService;
     private final ImentivTextEmotionService imentivTextService;
+    private final YoutubeTranscriptService transcriptService;
 
     /**
      * Creates the shared application service.
@@ -55,6 +61,7 @@ public class YoutubeCandidateAnalysisService {
      * @param lockRegistry shared per-creator lock registry
      * @param imentivAudioService optional Imentiv audio analysis service, or {@code null} when disabled
      * @param imentivTextService optional Imentiv text analysis service, or {@code null} when disabled
+     * @param transcriptService optional transcript source for text analysis, or {@code null} when disabled
      */
     @Autowired
     public YoutubeCandidateAnalysisService(
@@ -62,12 +69,14 @@ public class YoutubeCandidateAnalysisService {
             GeminiYoutubeVideoAnalysisService geminiAnalysisService,
             YoutubeCreatorAnalysisLockRegistry lockRegistry,
             @Nullable ImentivAudioEmotionService imentivAudioService,
-            @Nullable ImentivTextEmotionService imentivTextService) {
+            @Nullable ImentivTextEmotionService imentivTextService,
+            @Nullable YoutubeTranscriptService transcriptService) {
         this.persistenceService = persistenceService;
         this.geminiAnalysisService = geminiAnalysisService;
         this.lockRegistry = lockRegistry;
         this.imentivAudioService = imentivAudioService;
         this.imentivTextService = imentivTextService;
+        this.transcriptService = transcriptService;
     }
 
     /**
@@ -84,6 +93,7 @@ public class YoutubeCandidateAnalysisService {
                 persistenceService,
                 geminiAnalysisService,
                 new YoutubeCreatorAnalysisLockRegistry(),
+                null,
                 null,
                 null);
     }
@@ -122,6 +132,10 @@ public class YoutubeCandidateAnalysisService {
     /** Reports whether an enabled Imentiv text service is available to call. */
     private boolean isImentivTextEnabled() {
         return imentivTextService != null && imentivTextService.isEnabled();
+    }
+
+    private boolean isTranscriptEnabled() {
+        return transcriptService != null && transcriptService.isEnabled();
     }
 
     /** Owns the claim-call-complete state machine while the creator lock is held. */
@@ -164,19 +178,17 @@ public class YoutubeCandidateAnalysisService {
             }
 
             CompletableFuture<ContentEmotionOutput> textFuture;
-            if (isImentivTextEnabled()) {
-                textFuture = geminiFuture.thenApplyAsync(geminiResult -> {
-                    if (geminiResult == null) {
-                        return null;
-                    }
-                    String summary = geminiResult.contentSummary();
-                    if (summary == null || summary.isBlank()) {
-                        log.warn("Gemini returned no content summary for candidate {} "
-                                + "-- skipping text analysis.", candidateId);
+            if (isImentivTextEnabled() && isTranscriptEnabled()) {
+                textFuture = CompletableFuture.supplyAsync(() -> {
+                    Optional<String> transcript =
+                            transcriptService.fetchTranscript(candidateId, claim.watchUrl());
+                    if (transcript.isEmpty()) {
+                        log.info("Video for candidate {} has no speech -- skipping text analysis.",
+                                candidateId);
                         return null;
                     }
                     return imentivTextService.analyseText(
-                            candidateId, summary, claim.publishedAt());
+                            candidateId, transcript.get(), claim.publishedAt());
                 }).exceptionally(ex -> {
                     Throwable cause = ex instanceof CompletionException
                             ? ex.getCause() : ex;

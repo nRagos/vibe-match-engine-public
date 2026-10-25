@@ -18,6 +18,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -51,6 +52,7 @@ public class YoutubeStreamingAnalysisService {
     private final YoutubeCreatorAnalysisLockRegistry lockRegistry;
     private final ImentivAudioEmotionService imentivAudioService;
     private final ImentivTextEmotionService imentivTextService;
+    private final YoutubeTranscriptService transcriptService;
 
     /**
      * Creates the streaming analysis coordinator.
@@ -60,18 +62,21 @@ public class YoutubeStreamingAnalysisService {
      * @param lockRegistry shared per-creator lock registry, same one used by the synchronous endpoint
      * @param imentivAudioService optional Imentiv audio analysis service, or {@code null} when disabled
      * @param imentivTextService optional Imentiv text analysis service, or {@code null} when disabled
+     * @param transcriptService optional transcript source for text analysis, or {@code null} when disabled
      */
     public YoutubeStreamingAnalysisService(
             YoutubeAnalysisPersistenceService persistenceService,
             GeminiYoutubeVideoAnalysisService geminiAnalysisService,
             YoutubeCreatorAnalysisLockRegistry lockRegistry,
             @Nullable ImentivAudioEmotionService imentivAudioService,
-            @Nullable ImentivTextEmotionService imentivTextService) {
+            @Nullable ImentivTextEmotionService imentivTextService,
+            @Nullable YoutubeTranscriptService transcriptService) {
         this.persistenceService = persistenceService;
         this.geminiAnalysisService = geminiAnalysisService;
         this.lockRegistry = lockRegistry;
         this.imentivAudioService = imentivAudioService;
         this.imentivTextService = imentivTextService;
+        this.transcriptService = transcriptService;
     }
 
     /**
@@ -156,21 +161,17 @@ public class YoutubeStreamingAnalysisService {
         }
 
         CompletableFuture<ContentEmotionOutput> textFuture;
-        if (isImentivTextEnabled()) {
-            textFuture = geminiFuture.thenApplyAsync(geminiResult -> {
-                if (geminiResult == null) {
+        if (isImentivTextEnabled() && isTranscriptEnabled()) {
+            textFuture = CompletableFuture.supplyAsync(() -> {
+                Optional<String> transcript =
+                        transcriptService.fetchTranscript(candidateId, claim.watchUrl());
+                if (transcript.isEmpty()) {
                     sendEvent(emitter, candidateId, "text-skipped", Map.of(
-                            "reason", "Gemini analysis was unavailable, so there is no content summary."));
-                    return null;
-                }
-                String summary = geminiResult.contentSummary();
-                if (summary == null || summary.isBlank()) {
-                    sendEvent(emitter, candidateId, "text-skipped", Map.of(
-                            "reason", "No content summary from Gemini."));
+                            "reason", "The video has no speech to transcribe."));
                     return null;
                 }
                 ContentEmotionOutput textOutput = imentivTextService.analyseText(
-                        candidateId, summary, claim.publishedAt());
+                        candidateId, transcript.get(), claim.publishedAt());
                 sendEvent(emitter, candidateId, "text-complete", Map.of(
                         "scores", contentEmotionOutputToMap(textOutput),
                         "elapsedMs", System.currentTimeMillis() - startedAt));
@@ -188,7 +189,9 @@ public class YoutubeStreamingAnalysisService {
         } else {
             textFuture = CompletableFuture.completedFuture(null);
             sendEvent(emitter, candidateId, "text-skipped", Map.of(
-                    "reason", "Imentiv text analysis is not enabled."));
+                    "reason", isImentivTextEnabled()
+                            ? "The transcript service is not configured."
+                            : "Imentiv text analysis is not enabled."));
         }
 
         YoutubeVideoEmotionAnalysisResult geminiResult;
@@ -240,6 +243,10 @@ public class YoutubeStreamingAnalysisService {
     /** Reports whether an enabled Imentiv text service is available to call. */
     private boolean isImentivTextEnabled() {
         return imentivTextService != null && imentivTextService.isEnabled();
+    }
+
+    private boolean isTranscriptEnabled() {
+        return transcriptService != null && transcriptService.isEnabled();
     }
 
     /** The {@link ContentSignalType} base weights actually used to build this profile update. */
