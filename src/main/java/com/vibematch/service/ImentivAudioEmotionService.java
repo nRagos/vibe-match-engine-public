@@ -134,6 +134,10 @@ public class ImentivAudioEmotionService {
     }
 
     public com.vibematch.dto.ProviderEmotionResult analyseDetailed(UUID contentId, String youtubeWatchUrl, Instant postedAt, String existingAudioId, java.util.function.Consumer<String> onJobCreated) {
+        return analyseDetailed(contentId, youtubeWatchUrl, postedAt, existingAudioId, onJobCreated, () -> false);
+    }
+
+    public com.vibematch.dto.ProviderEmotionResult analyseDetailed(UUID contentId, String youtubeWatchUrl, Instant postedAt, String existingAudioId, java.util.function.Consumer<String> onJobCreated, java.util.function.BooleanSupplier cancelled) {
         Objects.requireNonNull(contentId, "contentId must not be null");
         if (!StringUtils.hasText(youtubeWatchUrl)) {
             throw new IllegalArgumentException("youtubeWatchUrl must not be blank.");
@@ -146,7 +150,7 @@ public class ImentivAudioEmotionService {
         try {
             String audioId = StringUtils.hasText(existingAudioId) ? existingAudioId : submit(youtubeWatchUrl);
             onJobCreated.accept(audioId);
-            ImentivAudioResponse completed = pollUntilComplete(audioId);
+            ImentivAudioResponse completed = pollUntilComplete(audioId, cancelled);
 
             var output = ImentivAudioEmotionMapper.toAudioAnalysisOutput(contentId.toString(), completed.averageAudioEmotions(), postedAt);
             return new com.vibematch.dto.ProviderEmotionResult(output, audioId,
@@ -199,10 +203,12 @@ public class ImentivAudioEmotionService {
     /**
      * Polls Imentiv for the audio analysis until it completes, fails, or times out.
      */
-    private ImentivAudioResponse pollUntilComplete(String audioId) throws Exception {
+    private ImentivAudioResponse pollUntilComplete(String audioId, java.util.function.BooleanSupplier cancelled) throws Exception {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(pollTimeoutSeconds));
 
         while (true) {
+            if (cancelled.getAsBoolean()) throw new EmotionAnalysisException(
+                    "Imentiv polling stopped because video analysis did not complete. The submitted job can be reused.");
             if (Instant.now().isAfter(deadline)) {
                 throw new EmotionAnalysisException(
                         "Timed out after " + pollTimeoutSeconds
@@ -210,6 +216,7 @@ public class ImentivAudioEmotionService {
             }
 
             sleep(pollIntervalMs);
+            if (cancelled.getAsBoolean()) continue;
 
             try {
                 String rawResponse = restClient.get()
@@ -242,8 +249,8 @@ public class ImentivAudioEmotionService {
                 }
             } catch (HttpServerErrorException ex) {
                 // Treat server errors as transient; keep polling until the deadline above is hit.
-                log.warn("Imentiv poll returned {} for audio {} (will retry): {}",
-                        ex.getStatusCode().value(), audioId, ex.getMessage());
+                log.warn("Imentiv poll returned {} for audio {}; retaining the submitted job until the polling deadline.",
+                        ex.getStatusCode().value(), audioId);
             }
         }
     }

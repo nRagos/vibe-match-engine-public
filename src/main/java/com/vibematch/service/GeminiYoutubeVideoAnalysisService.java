@@ -86,7 +86,7 @@ public class GeminiYoutubeVideoAnalysisService {
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
             @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-3.5-flash}") String model) {
+            @Value("${gemini.model:gemini-3.8-flash}") String model) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = requireText(model, "gemini.model", null);
@@ -127,7 +127,6 @@ public class GeminiYoutubeVideoAnalysisService {
             Map<String, Object> requestBody = Map.of(
                     "contents", List.of(Map.of("role", "user", "parts", parts)),
                     "generationConfig", Map.of(
-                            "temperature", 0.1,
                             "maxOutputTokens", 16384,
                             "responseMimeType", "application/json",
                             "responseSchema", RESPONSE_SCHEMA));
@@ -171,7 +170,7 @@ public class GeminiYoutubeVideoAnalysisService {
             log.error("Gemini call failed for YouTube candidate {}: HTTP {}",
                     candidateId, ex.getStatusCode().value());
             throw new EmotionAnalysisException(
-                    "Gemini failed to analyse YouTube candidate " + candidateId,
+                    httpFailureMessage(ex.getStatusCode().value()),
                     ex);
         } catch (Exception ex) {
             log.error("Gemini call failed for YouTube candidate {}", candidateId, ex);
@@ -179,6 +178,17 @@ public class GeminiYoutubeVideoAnalysisService {
                     "Gemini failed to analyse YouTube candidate " + candidateId,
                     ex);
         }
+    }
+
+    private static String httpFailureMessage(int status) {
+        return switch (status) {
+            case 429 -> "Gemini's video-analysis quota is exhausted (HTTP 429). Try again later.";
+            case 401, 403 -> "Gemini video analysis is not authorized. Check the server's Gemini API configuration.";
+            case 404 -> "The configured Gemini model was not found. Check the server's Gemini model setting.";
+            case 408, 504 -> "Gemini video analysis timed out. Try again later.";
+            case 500, 502, 503 -> "Gemini video analysis is temporarily unavailable (HTTP " + status + "). Try again later.";
+            default -> "Gemini could not process this video (HTTP " + status + ").";
+        };
     }
 
     private List<com.vibematch.dto.gemini.GeminiTimelineInterval> parseTimeline(com.fasterxml.jackson.databind.JsonNode node) {

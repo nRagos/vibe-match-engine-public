@@ -199,7 +199,7 @@ public class GeminiFrameEmotionAnalysisService {
     public GeminiFrameEmotionAnalysisService(
             ObjectMapper objectMapper,
             @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-3.5-flash}") String model,
+            @Value("${gemini.model:gemini-3.8-flash}") String model,
             @Value("${gemini.max-frames-per-request:8}") int maxFramesPerRequest
     ) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
@@ -473,7 +473,6 @@ public class GeminiFrameEmotionAnalysisService {
         Map<String, Object> requestBody = Map.of(
                 "contents", List.of(Map.of("parts", parts)),
                 "generationConfig", Map.of(
-                        "temperature", 0.1,
                         "responseMimeType", "application/json",
                         "responseSchema", responseSchema
                 )

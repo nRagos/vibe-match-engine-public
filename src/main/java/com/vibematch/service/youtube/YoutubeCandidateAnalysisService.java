@@ -15,6 +15,7 @@ import java.util.function.BiConsumer;
 /** One pipeline for synchronous, batch, streamed, refreshed, and cached analysis. */
 @Service
 public class YoutubeCandidateAnalysisService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(YoutubeCandidateAnalysisService.class);
     private final YoutubeAnalysisPersistenceService persistence;
     private final GeminiYoutubeVideoAnalysisService gemini;
     private final YoutubeCreatorAnalysisLockRegistry locks;
@@ -41,11 +42,13 @@ public class YoutubeCandidateAnalysisService {
                 var stored = persistence.getCompletedResult(id);
                 replay(stored, progress); return stored;
             }
+            var stopVoicePolling = new java.util.concurrent.atomic.AtomicBoolean();
+            CompletableFuture<ProviderEmotionResult> voice = CompletableFuture.completedFuture(ProviderEmotionResult.unavailable("DISABLED"));
             try {
                 var video = CompletableFuture.supplyAsync(() -> gemini.analyse(id, claim.watchUrl(), claim.durationSeconds()), executor)
                         .thenApply(result -> { emit(progress, "gemini-complete", Map.of("scores", EmotionBlend.named(result.aggregateScores()))); return result; });
-                var voice = audio == null || !audio.isEnabled() ? CompletableFuture.completedFuture(ProviderEmotionResult.unavailable("DISABLED"))
-                        : CompletableFuture.supplyAsync(() -> audio.analyseDetailed(id, claim.watchUrl(), claim.publishedAt(), persistence.existingAudioJobId(id), job -> persistence.recordAudioJobId(id, claim.attemptId(), job)), executor)
+                voice = audio == null || !audio.isEnabled() ? CompletableFuture.completedFuture(ProviderEmotionResult.unavailable("DISABLED"))
+                        : CompletableFuture.supplyAsync(() -> audio.analyseDetailed(id, claim.watchUrl(), claim.publishedAt(), persistence.existingAudioJobId(id), job -> persistence.recordAudioJobId(id, claim.attemptId(), job), stopVoicePolling::get), executor)
                                 .exceptionally(failure -> ProviderEmotionResult.unavailable("FAILED"));
                 voice = voice.thenApply(result -> { sourceEvent(progress, "imentiv", result); return result; });
                 var language = text == null || !text.isEnabled() ? CompletableFuture.completedFuture(ProviderEmotionResult.unavailable("DISABLED"))
@@ -57,9 +60,15 @@ public class YoutubeCandidateAnalysisService {
                 emit(progress, "aggregation-complete", result);
                 return result;
             } catch (RuntimeException failure) {
+                stopVoicePolling.set(true);
                 RuntimeException cause = failure instanceof CompletionException && failure.getCause() instanceof RuntimeException runtime ? runtime : failure;
-                persistence.markFailed(id, claim.attemptId(), cause);
-                emit(progress, "analysis-failed", Map.of("error", "Analysis did not complete. Retry explicitly; previous results are preserved."));
+                try { persistence.markFailed(id, claim.attemptId(), cause); }
+                catch (RuntimeException saveFailure) { log.warn("Could not record failure for candidate {}: {}", id, saveFailure.getClass().getSimpleName()); }
+                voice.thenAccept(result -> {
+                    try { persistence.retainVoiceTimeline(id, claim.attemptId(), result); }
+                    catch (RuntimeException saveFailure) { log.warn("Could not retain voice timeline for candidate {}: {}", id, saveFailure.getClass().getSimpleName()); }
+                });
+                emit(progress, "analysis-failed", Map.of("error", AnalysisFailureDetails.message(cause)));
                 throw cause;
             }
         });

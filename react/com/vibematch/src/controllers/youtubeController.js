@@ -110,10 +110,18 @@ export function analyseWithStream(candidateId, callbacks, refresh = false) {
 // prefer the backend's actionable detail, then its general message, before the
 // caller's context-specific fallback
 export function apiErrorMessage(error, fallback) {
-    return error?.response?.data?.detail
+    const detail = error?.response?.data?.detail
         ?? error?.response?.data?.error
-        ?? error?.response?.data?.message
-        ?? fallback;
+        ?? error?.response?.data?.message;
+    if (detail != null) return detail;
+    if (!error?.response && (error?.code === "ERR_NETWORK" || error?.message === "Network Error")) {
+        const localOrigin = API_BASE?.match(/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?=\/|$)/i)?.[0];
+        if (import.meta.env.DEV && localOrigin) {
+            return `Cannot reach the local backend at ${localOrigin}. Start the backend and check its startup log, then try again.`;
+        }
+        return "Cannot reach VibeMatch. Check your connection and try again.";
+    }
+    return fallback;
 }
 
 export async function fetchVideoTimeline(candidateId, signal) {

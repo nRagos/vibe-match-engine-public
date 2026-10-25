@@ -42,15 +42,21 @@ public class YoutubeAnalysisPersistenceService {
     private YoutubeShortCandidate detailed(UUID id) {
         return candidateRepository.findDetailedById(id).orElseThrow(() -> new YoutubeCandidateNotFoundException("YouTube Short not found: " + id));
     }
+    private YoutubeShortCandidate refreshForUpdate(YoutubeShortCandidate candidate) {
+        // An open request EntityManager may still hold the version from before an
+        // Imentiv worker saved its job ID. Refresh under the lock before checking
+        // the attempt fence or changing any fields.
+        if (entityManager != null) entityManager.refresh(candidate, LockModeType.PESSIMISTIC_WRITE);
+        return candidate;
+    }
     @Transactional
     public YoutubeAnalysisClaim claim(UUID id) { return claim(id, false); }
     @Transactional
     public YoutubeAnalysisClaim claim(UUID id, boolean refresh) { return claim(id, refresh, clock.instant()); }
     @Transactional
     public YoutubeAnalysisClaim claim(UUID id, boolean refresh, Instant requestedAt) {
-        YoutubeShortCandidate candidate = entityManager == null ? candidateRepository.findById(id).orElseThrow(() -> new YoutubeCandidateNotFoundException("YouTube Short not found"))
-                : entityManager.find(YoutubeShortCandidate.class, id, LockModeType.PESSIMISTIC_WRITE);
-        if (candidate == null) throw new YoutubeCandidateNotFoundException("YouTube Short not found");
+        YoutubeShortCandidate candidate = refreshForUpdate(candidateRepository.findById(id)
+                .orElseThrow(() -> new YoutubeCandidateNotFoundException("YouTube Short not found")));
         if (candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSING && candidate.getAnalysisStartedAt() != null
                 && candidate.getAnalysisStartedAt().isAfter(clock.instant().minusSeconds(600)))
             throw new YoutubeConflictException("This video is already being analysed. Reopen it to check progress.");
@@ -85,7 +91,7 @@ public class YoutubeAnalysisPersistenceService {
             ProviderEmotionResult audio, ProviderEmotionResult text, UUID attemptId) {
         UUID creatorId = getCreatorId(id);
         Creator creator = creatorRepository.findByIdForUpdate(creatorId).orElseThrow(() -> new IllegalArgumentException("Creator not found"));
-        YoutubeShortCandidate candidate = detailed(id);
+        YoutubeShortCandidate candidate = refreshForUpdate(detailed(id));
         if (candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSING || (attemptId != null && !attemptId.equals(candidate.getAttemptId())))
             throw new YoutubeConflictException("This analysis attempt has expired.");
         var snapshot = EmotionBlend.snapshot(gemini, audio, text);
@@ -122,12 +128,29 @@ public class YoutubeAnalysisPersistenceService {
     @Transactional
     public void markFailed(UUID id, UUID attempt, Throwable failure) {
         candidateRepository.findById(id).ifPresent(candidate -> {
+            refreshForUpdate(candidate);
             if (candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSING && (attempt == null || attempt.equals(candidate.getAttemptId()))) {
                 candidate.setAnalysisState(YoutubeAnalysisState.FAILED);
-                candidate.setFailureDetails("Analysis did not complete. Previous results are preserved; retry explicitly.");
+                candidate.setFailureDetails(AnalysisFailureDetails.message(failure));
                 candidateRepository.save(candidate);
             }
         });
+    }
+    @Transactional
+    public void retainVoiceTimeline(UUID id, UUID attempt, ProviderEmotionResult audio) {
+        if (audio == null || audio.output() == null || audio.audioSegments() == null || audio.audioSegments().isEmpty()) return;
+        var candidate = refreshForUpdate(candidateRepository.findById(id).orElseThrow());
+        if (candidate.getAnalysisState() != YoutubeAnalysisState.FAILED || !Objects.equals(attempt, candidate.getAttemptId())) return;
+        var previous = candidate.getTimelineSnapshot();
+        if (previous != null && "READY".equals(previous.status()) && EmotionBlend.VERSION.equals(previous.mappingVersion())) return;
+        var timed = EmotionBlend.timeline(candidate.getDurationSeconds(), List.of(), audio.audioSegments());
+        if (!"READY".equals(timed.status())) return;
+        var partial = new VideoTimeline("PARTIAL", timed.mappingVersion(), timed.durationSeconds(), timed.intervalSeconds(), timed.intervals());
+        try { if (mapper.writeValueAsBytes(partial).length > 54000) return; }
+        catch (Exception invalid) { return; }
+        // Visualization only: never replace content scores, source snapshots,
+        // mapping eligibility, or the creator profile with a partial analysis.
+        candidate.setTimelineSnapshot(partial); candidateRepository.saveAndFlush(candidate);
     }
     @Transactional(readOnly=true)
     public YoutubeAnalysisResponse getCompletedResult(UUID id) {
@@ -138,8 +161,7 @@ public class YoutubeAnalysisPersistenceService {
     @Transactional
     public void recordAudioJobId(UUID id, UUID attempt, String jobId) {
         if (jobId == null || jobId.isBlank() || jobId.length() > 128) throw new IllegalArgumentException("Invalid audio job identifier");
-        var candidate = entityManager == null ? candidateRepository.findById(id).orElseThrow()
-                : entityManager.find(YoutubeShortCandidate.class, id, LockModeType.PESSIMISTIC_WRITE);
+        var candidate = refreshForUpdate(candidateRepository.findById(id).orElseThrow());
         if (candidate != null && Objects.equals(attempt, candidate.getAttemptId())) {
             candidate.setImentivAudioJobId(jobId); candidateRepository.saveAndFlush(candidate);
         }
@@ -156,8 +178,14 @@ public class YoutubeAnalysisPersistenceService {
     @Transactional(readOnly=true)
     public VideoTimeline timeline(UUID id) {
         var candidate = detailed(id);
-        return EmotionBlend.VERSION.equals(candidate.getMappingVersion()) && candidate.getTimelineSnapshot() != null
-                ? candidate.getTimelineSnapshot() : VideoTimeline.missing(candidate.getDurationSeconds());
+        var stored = candidate.getTimelineSnapshot();
+        boolean usable = stored != null && EmotionBlend.VERSION.equals(stored.mappingVersion())
+                && (EmotionBlend.VERSION.equals(candidate.getMappingVersion()) || "PARTIAL".equals(stored.status()));
+        var timeline = usable ? stored : VideoTimeline.missing(candidate.getDurationSeconds());
+        String state = candidate.getAnalysisState().name();
+        if (candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSING && (candidate.getAnalysisStartedAt() == null
+                || !candidate.getAnalysisStartedAt().isAfter(clock.instant().minusSeconds(600)))) state = "INTERRUPTED";
+        return timeline.withAnalysisStatus(state, candidate.getFailureDetails());
     }
     private YoutubeAnalysisResponse response(YoutubeShortCandidate candidate) {
         var creator = candidate.getYoutubeAccount().getCreator();

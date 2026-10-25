@@ -4,6 +4,13 @@ import { analyseWithStream, fetchVideoTimeline } from "../../controllers/youtube
 import { buildTimeline, clampTime, clickTime, dragTime, formatVideoTime, timelineReading } from "../../utils/videoTimeline";
 
 const cache = new Map();
+function rememberTimeline(key, data) {
+    cache.delete(key);
+    if (data.status === "READY" && !data.failureDetails && (!data.analysisState || data.analysisState === "ANALYSED")) {
+        cache.set(key, data);
+        if (cache.size > 20) cache.delete(cache.keys().next().value);
+    }
+}
 const W = 600, H = 96, SCALE = W / 30;
 const y = strength => H - 12 - strength * (H - 24);
 
@@ -17,10 +24,10 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
     useEffect(() => {
         mounted.current = true;
         const controller = new AbortController();
-        if (cache.has(cacheKey)) Promise.resolve().then(() => { if (mounted.current) setLoaded(cache.get(cacheKey)); });
+        if (cache.has(cacheKey)) Promise.resolve().then(() => { if (mounted.current) { setError(""); setLoaded(cache.get(cacheKey)); } });
         else fetchVideoTimeline(video.id, controller.signal).then(data => {
-            cache.set(cacheKey, data); if (cache.size > 20) cache.delete(cache.keys().next().value);
-            if (mounted.current) setLoaded(data);
+            rememberTimeline(cacheKey, data);
+            if (mounted.current) { setError(""); setLoaded(data); }
         }).catch(failure => { if (!controller.signal.aborted) setError(failure.response?.data?.detail || "Could not load this timeline."); });
         return () => { mounted.current = false; controller.abort(); stream.current?.close(); };
     }, [video.id, cacheKey]);
@@ -32,20 +39,27 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
     const colour = reading ? EMOTION_COLOURS[reading.emotion] : "var(--border)";
 
     function refresh() {
-        if (busy) return;
+        if (busy || loaded?.analysisState === "ANALYSING") return;
         setBusy(true); setError("");
         stream.current = analyseWithStream(video.id, {
             onAggregationComplete: async () => {
                 try {
                     const data = await fetchVideoTimeline(video.id);
-                    cache.set(cacheKey, data); if (mounted.current) {
+                    rememberTimeline(cacheKey, data); if (mounted.current) {
                         setLoaded(data);
                         window.dispatchEvent(new CustomEvent("vibematch:analysis-updated", { detail: { creatorId: video.creatorId } }));
                     }
                 } catch { if (mounted.current) setError("Analysis completed, but the timeline could not be loaded. Reopen this video."); }
                 finally { stream.current?.close(); if (mounted.current) setBusy(false); }
             },
-            onFailed: failure => { stream.current?.close(); if (mounted.current) { setBusy(false); setError(failure.error || failure.message || "Analysis could not complete. Retry later."); } },
+            onFailed: async failure => {
+                stream.current?.close(); cache.delete(cacheKey);
+                if (!mounted.current) return;
+                setError(failure.error || failure.message || "Analysis could not complete. Retry later.");
+                try { const data = await fetchVideoTimeline(video.id); if (mounted.current) setLoaded(data); }
+                catch { /* Keep the original analysis error and any previous graph. */ }
+                finally { if (mounted.current) setBusy(false); }
+            },
         }, true);
     }
     function finish(event, cancelled = false) {
@@ -74,7 +88,8 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
             <span className="form-label">VIBE TIMELINE</span>
             <span className="vibe-timeline-time">{formatVideoTime(position)} / {formatVideoTime(duration)}</span>
         </div>
-        {loaded?.status === "READY" ? <>
+        {["READY", "PARTIAL"].includes(loaded?.status) ? <>
+            {loaded.status === "PARTIAL" && <p role="status" className="vibe-timeline-caption">Partial timeline · Imentiv voice only. VibeMatch scores have not been updated.</p>}
             <div className="vibe-timeline-reading"><span className="vibe-timeline-dot" style={{ background: colour }} />
                 <strong>{reading?.emotion || "No timed reading"}</strong>
                 {reading && <span>{Math.round(reading.intensity * 100)}% - {reading.intensity >= .65 ? "Strong" : reading.intensity >= .3 ? "Moderate" : "Subtle"}</span>}
@@ -107,11 +122,16 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
             </div>
             <div className="vibe-timeline-legend">{present.map(emotion => <span key={emotion}><i style={{ background: EMOTION_COLOURS[emotion] }} />{emotion}</span>)}</div>
             <p className="vibe-timeline-caption">Estimated every 2 seconds · Drag to preview, release to seek.</p>
-            <p className="vibe-timeline-caption">{reading?.audioCoverage > 0 ? "Video + available voice" : "Video estimate / no voice reading here"} · Text contributes to the whole-video blend.</p>
+            <p className="vibe-timeline-caption">{!reading ? "No timed reading here" : loaded.status === "PARTIAL" ? "Voice estimate"
+                : reading.hasVideoReading && reading.hasAudioReading ? "Video + voice estimate" : reading.hasAudioReading ? "Voice estimate"
+                : reading.hasVideoReading ? "Video estimate" : "Timed emotion estimate"} · Whole-video text is excluded from timestamps.</p>
+            {loaded.status === "PARTIAL" && <button className="btn-secondary" type="button" disabled={busy || loaded.analysisState === "ANALYSING"} onClick={refresh}>{busy ? "Refreshing analysis…" : loaded.analysisState === "ANALYSING" ? "Analysis in progress…" : "Retry full analysis"}</button>}
         </> : <div className="vibe-timeline-empty">
-            <p>{loaded ? "Refresh this video to generate the blended timeline and update its emotion analysis." : error ? "Timeline unavailable." : "Loading timeline…"}</p>
-            {loaded && <button className="btn-secondary" type="button" disabled={busy} onClick={refresh}>{busy ? "Refreshing analysis…" : "Refresh analysis & timeline"}</button>}
+            <p>{loaded?.analysisState === "ANALYSING" ? "Analysis is still running. Reopen this video to check progress."
+                : loaded?.analysisState === "INTERRUPTED" ? "The previous analysis was interrupted. Refresh to try again."
+                : loaded ? "Refresh this video to generate the blended timeline and update its emotion analysis." : error ? "Timeline unavailable." : "Loading timeline…"}</p>
+            {loaded && <button className="btn-secondary" type="button" disabled={busy || loaded.analysisState === "ANALYSING"} onClick={refresh}>{busy ? "Refreshing analysis…" : loaded.analysisState === "ANALYSING" ? "Analysis in progress…" : "Refresh analysis & timeline"}</button>}
         </div>}
-        {error && <p role="alert" className="error-text">{error}</p>}
+        {(error || loaded?.failureDetails) && <p role="alert" className="error-text">{error || loaded.failureDetails}</p>}
     </section>;
 }

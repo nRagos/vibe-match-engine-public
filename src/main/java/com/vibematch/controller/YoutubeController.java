@@ -207,8 +207,7 @@ public class YoutubeController {
                 emitter.complete();
             } catch (Exception ex) {
                 try {
-                    String message = ex instanceof com.vibematch.service.youtube.YoutubeQuotaExceededException || ex instanceof com.vibematch.service.youtube.YoutubeConflictException
-                            ? ex.getMessage() : "Analysis could not complete. Your previous results are preserved.";
+                    String message = com.vibematch.service.youtube.AnalysisFailureDetails.message(ex);
                     emitter.send(SseEmitter.event().name("analysis-failed").data(Map.of("error", message)));
                     emitter.complete();
                 } catch (Exception disconnected) { emitter.completeWithError(disconnected); }

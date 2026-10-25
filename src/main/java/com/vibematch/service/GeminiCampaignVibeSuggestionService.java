@@ -21,7 +21,7 @@ public class GeminiCampaignVibeSuggestionService {
     private final String apiKey, model;
     private final Cache<String, VibeSuggestionDTO> cache = Caffeine.newBuilder().maximumSize(128).expireAfterWrite(Duration.ofHours(1)).build();
     public GeminiCampaignVibeSuggestionService(RestClient.Builder builder, ObjectMapper mapper,
-            @Value("${gemini.api-key:}") String apiKey, @Value("${gemini.model:gemini-3.5-flash}") String model) {
+            @Value("${gemini.api-key:}") String apiKey, @Value("${gemini.model:gemini-3.8-flash}") String model) {
         this.mapper = mapper; this.apiKey = apiKey == null ? "" : apiKey.trim(); this.model = model;
         this.client = builder.baseUrl("https://generativelanguage.googleapis.com").build();
     }
@@ -56,7 +56,7 @@ public class GeminiCampaignVibeSuggestionService {
                     Campaign brief:
                     """ + brief;
             var request = Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
-                    "generationConfig", Map.of("temperature", .2, "maxOutputTokens", 4096, "responseMimeType", "application/json", "responseSchema", schema));
+                    "generationConfig", Map.of("maxOutputTokens", 4096, "responseMimeType", "application/json", "responseSchema", schema));
             String raw = client.post().uri("/v1beta/models/{model}:generateContent", model).header("x-goog-api-key", apiKey).body(request).retrieve().body(String.class);
             var envelope = mapper.readValue(raw, GeminiGenerateContentResponse.class);
             var result = mapper.readValue(GeminiGenerateContentResponseParser.extractText(envelope), GeminiVibeSuggestionResponse.class);

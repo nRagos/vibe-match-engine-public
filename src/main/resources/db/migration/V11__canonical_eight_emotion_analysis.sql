@@ -21,7 +21,6 @@ ALTER TABLE youtube_short_candidates ADD COLUMN source_snapshot jsonb;
 ALTER TABLE youtube_short_candidates ADD COLUMN timeline_snapshot jsonb;
 ALTER TABLE youtube_short_candidates ADD COLUMN mapping_version varchar(80);
 ALTER TABLE youtube_short_candidates ADD COLUMN attempt_id uuid;
-ALTER TABLE youtube_short_candidates ADD COLUMN imentiv_audio_job_id varchar(128);
 ALTER TABLE youtube_short_candidates ADD COLUMN previous_analysis jsonb;
 ALTER TABLE youtube_short_candidates ADD CONSTRAINT ck_timeline_snapshot_size
     CHECK (timeline_snapshot IS NULL OR octet_length(timeline_snapshot::text) <= 65536);
@@ -31,12 +30,3 @@ CREATE TABLE youtube_analysis_refresh_budget (
     budget_date date PRIMARY KEY,
     attempts integer NOT NULL CHECK (attempts >= 0)
 );
-
--- Keep the old creator result for reference before the first refreshed video replaces it.
-ALTER TABLE creators ADD COLUMN previous_emotion_profile jsonb;
-ALTER TABLE creators ADD COLUMN previous_analysed_content_count integer NOT NULL DEFAULT 0;
-UPDATE creators c SET previous_emotion_profile = (
-    SELECT jsonb_object_agg(lower(w.emotion), w.weight)
-    FROM emotional_profiles p JOIN emotion_vector_weights w ON w.emotion_vector_id = p.emotion_vector_id
-    WHERE p.id = c.emotional_profile_id
-), previous_analysed_content_count = c.uploaded_content_count;

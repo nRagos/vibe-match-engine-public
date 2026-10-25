@@ -16,7 +16,7 @@ class GeminiCampaignVibeSuggestionServiceTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    private final GeminiCampaignVibeSuggestionService service = new GeminiCampaignVibeSuggestionService(builder,mapper,"fixture-key","fixture-model");
+    private final GeminiCampaignVibeSuggestionService service = new GeminiCampaignVibeSuggestionService(builder,mapper,"fixture-key","gemini-3.8-flash");
 
     private String envelope(String payload, String finish) throws Exception {
         int split = payload.length()/2;
@@ -25,7 +25,9 @@ class GeminiCampaignVibeSuggestionServiceTest {
     }
     private String validPayload() { return "{\"usable\":true,\"summary\":\"Calm reassurance\",\"rejectionReason\":\"\",\"weights\":{\"joy\":12.5,\"trust\":80,\"fear\":0,\"surprise\":0,\"sadness\":0,\"disgust\":0,\"anger\":0,\"anticipation\":5}}"; }
     @Test void acceptsProviderMetadataAndMultipleTextPartsAndCachesIdenticalBriefs() throws Exception {
-        server.expect(method(HttpMethod.POST)).andExpect(jsonPath("$.generationConfig.responseSchema.properties.weights.properties.trust.maximum").value(100))
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                .andExpect(method(HttpMethod.POST)).andExpect(jsonPath("$.generationConfig.temperature").doesNotExist())
+                .andExpect(jsonPath("$.generationConfig.responseSchema.properties.weights.properties.trust.maximum").value(100))
                 .andRespond(withSuccess(envelope(validPayload(),"STOP"),MediaType.APPLICATION_JSON));
         var result = service.suggest("A reassuring home insurance campaign");
         assertTrue(result.isUsable()); assertEquals(80,result.getEmotionalProfile().getTrust());
@@ -59,7 +61,7 @@ class GeminiCampaignVibeSuggestionServiceTest {
     }
     @Test @EnabledIfEnvironmentVariable(named="VIBEMATCH_LIVE_SUGGESTION",matches="true")
     void realBriefReturnsEightEditableStrengths() {
-        var live = new GeminiCampaignVibeSuggestionService(RestClient.builder(),mapper,System.getenv("GEMINI_API_KEY"),System.getenv().getOrDefault("GEMINI_MODEL","gemini-3.5-flash"));
+        var live = new GeminiCampaignVibeSuggestionService(RestClient.builder(),mapper,System.getenv("GEMINI_API_KEY"),System.getenv().getOrDefault("GEMINI_MODEL","gemini-3.8-flash"));
         var result = live.suggest("A joyful summer beach campaign for a sunscreen brand, with reassuring safety advice and anticipation for a holiday.");
         assertTrue(result.isUsable());assertTrue(result.getEmotionalProfile().isValidTarget());assertEquals(8,result.getEmotionalProfile().values().size());
     }

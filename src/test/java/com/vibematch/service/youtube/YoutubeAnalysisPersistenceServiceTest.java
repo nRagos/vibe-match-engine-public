@@ -66,4 +66,48 @@ class YoutubeAnalysisPersistenceServiceTest {
         current.setAnalysisStartedAt(Instant.parse("2026-10-23T23:00:00Z"));
         var token=current.getAttemptId();assertFalse(service.claim(current.getId()).alreadyAnalysed());assertNotEquals(token,current.getAttemptId());
     }
+    @Test void failedRefreshExposesItsReasonWithoutReplacingThePreviousTimeline() throws Exception {
+        var current=candidate("video","2026-10-02T00:00:00Z");
+        // Persisted timelines from before the status fields were added remain readable.
+        var stored=new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                "{\"status\":\"READY\",\"mappingVersion\":\""+EmotionBlend.VERSION+"\",\"durationSeconds\":4,\"intervalSeconds\":2,\"intervals\":[]}", VideoTimeline.class);
+        current.setTimelineSnapshot(stored);current.setMappingVersion(EmotionBlend.VERSION);
+        current.setAnalysisState(YoutubeAnalysisState.FAILED);current.setFailureDetails("Gemini unavailable (HTTP 503).");
+        var result=service.timeline(current.getId());
+        assertEquals("READY",result.status());assertEquals("FAILED",result.analysisState());assertTrue(result.failureDetails().contains("503"));
+        assertSame(stored.intervals(),result.intervals());assertNull(current.getTimelineSnapshot().failureDetails());
+    }
+    @Test void expiredTimelineClaimsAreShownAsInterruptedRatherThanRunningForever() {
+        var current=candidate("video","2026-10-02T00:00:00Z");
+        current.setAnalysisStartedAt(Instant.parse("2026-10-23T23:00:00Z"));
+        assertEquals("INTERRUPTED",service.timeline(current.getId()).analysisState());
+    }
+    @Test void usableVoiceCanProduceAPartialTimelineWithoutChangingAnyScoringInputs() {
+        var current=candidate("voice-only","2026-10-02T00:00:00Z");
+        current.setAnalysisState(YoutubeAnalysisState.FAILED);current.setMappingVersion("legacy");current.setJoy(.4);
+        current.setFailureDetails("Gemini unavailable (HTTP 503).");
+        when(candidates.findById(current.getId())).thenReturn(Optional.of(current));
+        service.retainVoiceTimeline(current.getId(),current.getAttemptId(),voice(current));
+        var result=service.timeline(current.getId());
+        assertEquals("PARTIAL",result.status());assertEquals("FAILED",result.analysisState());
+        assertEquals(.8,result.intervals().getFirst().scores().get("joy"));
+        assertNull(result.intervals().getFirst().scores().get("trust"));assertNull(result.intervals().getFirst().scores().get("anticipation"));
+        assertTrue(result.intervals().get(1).scores().values().stream().allMatch(Objects::isNull));
+        assertEquals(.4,current.getJoy());assertEquals("legacy",current.getMappingVersion());assertNull(current.getSourceSnapshot());
+        verifyNoInteractions(handler,creators);
+    }
+    @Test void voiceFallbackNeverReplacesAPreviousCompleteTimeline() {
+        var current=candidate("complete-timeline","2026-10-02T00:00:00Z");
+        current.setAnalysisState(YoutubeAnalysisState.FAILED);
+        var full=new VideoTimeline("READY",EmotionBlend.VERSION,4,2,List.of());current.setTimelineSnapshot(full);
+        when(candidates.findById(current.getId())).thenReturn(Optional.of(current));
+        service.retainVoiceTimeline(current.getId(),current.getAttemptId(),voice(current));
+        assertSame(full,current.getTimelineSnapshot());
+    }
+    private ProviderEmotionResult voice(YoutubeShortCandidate candidate) {
+        var output=new ContentEmotionOutput("voice",ContentSignalType.AUDIO_ANALYSIS,candidate.getPublishedAt(),Map.of(ProfileEmotions.JOY,.8),1);
+        var segment=new com.vibematch.dto.imentiv.ImentivAudioSegment(0.0,2000.0,1,null,
+                new com.vibematch.dto.imentiv.ImentivAudioEmotions(.8,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0));
+        return new ProviderEmotionResult(output,"retained-job",List.of(),List.of(segment));
+    }
 }

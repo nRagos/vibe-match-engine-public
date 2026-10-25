@@ -18,6 +18,25 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class GeminiYoutubeVideoAnalysisServiceTest {
 
+    @Test void reportsUnavailableAndQuotaFailuresWithoutExposingProviderBodies() {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var service = new GeminiYoutubeVideoAnalysisService(builder, new ObjectMapper(), "test-key", "test-model");
+        for (var status : java.util.List.of(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, org.springframework.http.HttpStatus.TOO_MANY_REQUESTS)) {
+            server.expect(method(org.springframework.http.HttpMethod.POST)).andRespond(
+                    org.springframework.test.web.client.response.MockRestResponseCreators.withStatus(status)
+                            .body("private upstream diagnostic").contentType(MediaType.APPLICATION_JSON));
+        }
+        var unavailable = assertThrows(com.vibematch.service.exception.EmotionAnalysisException.class,
+                () -> service.analyse(UUID.randomUUID(), "https://youtu.be/fixture"));
+        org.junit.jupiter.api.Assertions.assertTrue(unavailable.getMessage().contains("503"));
+        org.junit.jupiter.api.Assertions.assertFalse(unavailable.getMessage().contains("private"));
+        var quota = assertThrows(com.vibematch.service.exception.EmotionAnalysisException.class,
+                () -> service.analyse(UUID.randomUUID(), "https://youtu.be/fixture"));
+        org.junit.jupiter.api.Assertions.assertTrue(quota.getMessage().contains("quota"));
+        server.verify();
+    }
+
     @Test void rejectsMissingAndNullScoresRatherThanInventingMeasuredZeroes() throws Exception {
         var builder=RestClient.builder();var server=MockRestServiceServer.bindTo(builder).build();var mapper=new ObjectMapper();
         var service=new GeminiYoutubeVideoAnalysisService(builder,mapper,"test-key","test-model");
@@ -43,7 +62,7 @@ class GeminiYoutubeVideoAnalysisServiceTest {
                         builder,
                         objectMapper,
                         "test-key",
-                        "gemini-test-model");
+                        "gemini-3.8-flash");
 
         String generatedJson = objectMapper.writeValueAsString(Map.of(
                 "scores", Map.of(
@@ -64,7 +83,10 @@ class GeminiYoutubeVideoAnalysisServiceTest {
                         "content", Map.of(
                                 "parts", java.util.List.of(Map.of("text", generatedJson)))))));
 
-        server.expect(method(org.springframework.http.HttpMethod.POST))
+        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
+                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                .andExpect(method(org.springframework.http.HttpMethod.POST))
+                .andExpect(jsonPath("$.generationConfig.temperature").doesNotExist())
                 .andExpect(jsonPath("$.contents[0].parts[1].file_data.file_uri")
                         .value("https://www.youtube.com/watch?v=abc123"))
                 .andExpect(jsonPath("$.contents[0].parts[1].file_data.mime_type").value("video/mp4"))
@@ -79,7 +101,7 @@ class GeminiYoutubeVideoAnalysisServiceTest {
                 service.analyse(candidateId, "https://www.youtube.com/watch?v=abc123");
 
         assertEquals(candidateId, result.contentId());
-        assertEquals("gemini-test-model", result.model());
+        assertEquals("gemini-3.8-flash", result.model());
         assertEquals(GeminiYoutubeVideoAnalysisService.PROMPT_VERSION, result.promptVersion());
         assertEquals(0.8, result.aggregateScores().joy(), 0.0001);
         assertEquals(0.9, result.confidence(), 0.0001);

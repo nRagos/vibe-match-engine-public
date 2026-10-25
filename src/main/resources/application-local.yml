@@ -1,0 +1,7 @@
+# Explicit local Docker database; API keys still come from the root .env.
+# LOCAL_DB_* overrides keep local development separate from a remote DB_URL.
+spring:
+  datasource:
+    url: ${LOCAL_DB_URL:jdbc:postgresql://127.0.0.1:5432/vibematch}
+    username: ${LOCAL_DB_USER:postgres}
+    password: ${LOCAL_DB_PASS:postgres}

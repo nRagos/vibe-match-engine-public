@@ -351,14 +351,19 @@ Open a terminal in the project root and run:
 On Windows:
 
 ```cmd
-mvnw.cmd spring-boot:run
+mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 On macOS/Linux/Git Bash:
 
 ```bash
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
+
+The `local` profile uses the Docker PostgreSQL database even if the root `.env`
+contains a remote `DB_URL`. API keys still come from `.env`. Override
+`LOCAL_DB_URL`, `LOCAL_DB_USER`, or `LOCAL_DB_PASS` if your local database differs
+from `docker-compose.yml`.
 
 The backend runs at:
 
@@ -377,6 +382,12 @@ Expected response:
 ```json
 {"status":"UP"}
 ```
+
+Keep this backend terminal running alongside Vite. If the frontend loads but
+adding a creator reports a connection error, check this health endpoint and the
+backend startup log first. A Flyway validation failure keeps the API offline
+even though the React page still loads. V12 upgrades the original V11 schema
+without resetting the database or disabling migration validation.
 
 ### 6. Run the React Frontend
 
@@ -547,13 +558,13 @@ Once inside, use these commands:
 Use the Maven wrapper:
 
 ```bash
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 On Windows:
 
 ```cmd
-mvnw.cmd spring-boot:run
+mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 ### 7. Verify It Works

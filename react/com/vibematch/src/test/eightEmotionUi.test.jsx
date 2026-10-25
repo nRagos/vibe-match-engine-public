@@ -8,7 +8,7 @@ import MultimodalAnalysisPanel from "../components/MultimodalAnalysisPanel";
 import { EMOTION_KEYS, EMPTY_EMOTIONS, validateSuggestedProfile } from "../components/screen elements/emotionHeatmapConfig";
 import { buildTimeline, clickTime, dragTime, timelineReading } from "../utils/videoTimeline";
 import { suggestVibeWeights, reviewCampaignEmotions } from "../controllers/campaignController";
-import { fetchVideoTimeline } from "../controllers/youtubeController";
+import { analyseWithStream, fetchVideoTimeline } from "../controllers/youtubeController";
 
 vi.mock("../controllers/campaignController", () => ({ suggestVibeWeights: vi.fn(), reviewCampaignEmotions: vi.fn() }));
 vi.mock("../controllers/youtubeController", () => ({ fetchVideoTimeline: vi.fn(), analyseWithStream: vi.fn() }));
@@ -74,6 +74,37 @@ it("keeps missing voice dimensions distinct when switching provider views",()=>{
 
 describe("video timeline",()=>{
     const intervals=[{startSeconds:0,endSeconds:2,scores:{joy:.8},audioCoverage:.5},{startSeconds:2,endSeconds:4,scores:{joy:null}},{startSeconds:4,endSeconds:6,scores:{anger:.6}}];
+    it("shows the saved provider failure without caching it or starting another analysis",async()=>{
+        const before=fetchVideoTimeline.mock.calls.length, jobs=analyseWithStream.mock.calls.length;
+        fetchVideoTimeline.mockResolvedValueOnce({status:"NOT_GENERATED",durationSeconds:60,intervals:[],analysisState:"FAILED",failureDetails:"Gemini temporarily unavailable (HTTP 503). Try again later."});
+        const props={video:{id:"failed-timeline",durationSeconds:60},playerRef:{current:null},time:0,playing:false,onSeek:vi.fn()};
+        const first=render(<VideoVibeTimeline {...props}/>);
+        expect((await screen.findByRole("alert")).textContent).toContain("503");
+        expect(analyseWithStream.mock.calls.length).toBe(jobs);
+        first.unmount();
+        fetchVideoTimeline.mockResolvedValueOnce({status:"READY",durationSeconds:60,intervals,analysisState:"ANALYSED"});
+        render(<VideoVibeTimeline {...props}/>);
+        await screen.findByRole("slider");
+        expect(fetchVideoTimeline.mock.calls.length-before).toBe(2);
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+    it.each(["NOT_GENERATED","PARTIAL"])("does not resubmit a %s video while its analysis is running",async(status)=>{
+        fetchVideoTimeline.mockResolvedValueOnce({status,durationSeconds:60,intervals,analysisState:"ANALYSING"});
+        const jobs=analyseWithStream.mock.calls.length;
+        render(<VideoVibeTimeline video={{id:`running-timeline-${status}`,durationSeconds:60}} playerRef={{current:null}} time={0} playing={false} onSeek={vi.fn()}/>);
+        const button=await screen.findByRole("button",{name:"Analysis in progress…"});
+        expect(button.disabled).toBe(true);fireEvent.click(button);
+        expect(analyseWithStream.mock.calls.length).toBe(jobs);
+    });
+    it("labels an available voice-only timeline and retains the video failure",async()=>{
+        fetchVideoTimeline.mockResolvedValueOnce({status:"PARTIAL",durationSeconds:60,
+            intervals:intervals.map(interval=>({...interval,audioScores:interval.scores})),analysisState:"FAILED",failureDetails:"Gemini unavailable (HTTP 503)."});
+        render(<VideoVibeTimeline video={{id:"partial-voice-timeline",durationSeconds:60}} playerRef={{current:null}} time={0} playing={false} onSeek={vi.fn()}/>);
+        await screen.findByRole("slider");
+        expect(screen.getByRole("status").textContent).toContain("Imentiv voice only");
+        expect(screen.getByRole("alert").textContent).toContain("503");
+        expect(screen.getByRole("button",{name:"Retry full analysis"}).disabled).toBe(false);
+    });
     it("keeps unmeasured gaps and resolves final boundaries",()=>{
         const bins=buildTimeline(intervals);expect(timelineReading(bins,2)).toBeNull();expect(timelineReading(bins,3.9)).toBeNull();
         expect(timelineReading(bins,6).emotion).toBe("anger");expect(timelineReading(bins,6.1)).toBeNull();
