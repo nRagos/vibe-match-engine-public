@@ -11,6 +11,58 @@ const THEMES = [
     { id: "vibey",   name: "Vibey",     blurb: "Making VibeMatch even vibey-er",   ready: true, swatch: ["#fdf4ff", "#ffffff", "#7c3aed", "#db2777"] },
 ];
 
+// colour-blindness affects about 1 in 12 men and 1 in 200 women, so it's worth more
+// than a single afterthought theme. these 3 cover the common ground: protanopia and
+// deuteranopia (red-green - together the vast majority of cases) and tritanopia
+// (blue-yellow - rarer, but a genuinely different confusion, not a lesser version of
+// the other two). the exact colours are picked and verified in index.css, not just
+// eyeballed here - see the big comment above .theme="protanopia" for the maths.
+// the multicolour "vibe"/"vibes" word is switched off in all three - see
+// .rainbow-word in index.css - since letter-by-letter colour is exactly the kind
+// of colour-only signal these themes exist to avoid
+const COLOURBLIND_THEMES = [
+    { id: "protanopia",   name: "Protanopia",   blurb: "Tuned for red-blindness",                     ready: true, swatch: ["#f6f8fa", "#ffffff", "#0e74af", "#bd490f"] },
+    { id: "deuteranopia", name: "Deuteranopia", blurb: "Tuned for green-blindness, the most common",  ready: true, swatch: ["#faf8f5", "#ffffff", "#bd490f", "#0e74af"] },
+    { id: "tritanopia",   name: "Tritanopia",   blurb: "Tuned for blue-yellow blindness",              ready: true, swatch: ["#f7f7f7", "#ffffff", "#cc1771", "#0b8264"] },
+];
+
+// one card, reused for both groups below
+function ThemeCard({ theme, selected, onPick }) {
+    return (
+        <button
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            className={selected ? "theme-card theme-card--selected" : "theme-card"}
+            onClick={onPick}
+        >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                <span style={{ fontFamily: "var(--custom-heading)", fontWeight: 600, fontSize: "15px", color: "var(--text-h)" }}>
+                    {theme.name}
+                </span>
+                {selected && <Check size={16} color="var(--text-h)" />}
+            </div>
+            <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.4rem 0 0", lineHeight: 1.5 }}>
+                {theme.blurb}
+            </p>
+            <div style={{ display: "flex", gap: "0.3rem", marginTop: "0.6rem" }}>
+                {theme.swatch.map((hex, i) => (
+                    <span
+                        key={i}
+                        style={{
+                            width: "16px",
+                            height: "16px",
+                            borderRadius: "5px",
+                            background: hex,
+                            border: "1px solid rgba(0, 0, 0, 0.15)",
+                        }}
+                    />
+                ))}
+            </div>
+        </button>
+    );
+}
+
 // the theme cards on their own, no popup around them - so the settings drawer can
 // show them inline (the UI review said a popup-on-top-of-a-drawer was one layer too many)
 export default function ThemeOptions() {
@@ -23,41 +75,21 @@ export default function ThemeOptions() {
     }
 
     return (
-        <div className="theme-grid" role="radiogroup" aria-label="Theme">
-            {THEMES.map(theme => (
-                <button
-                    key={theme.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected === theme.id}
-                    className={selected === theme.id ? "theme-card theme-card--selected" : "theme-card"}
-                    onClick={() => pick(theme)}
-                >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                        <span style={{ fontFamily: "var(--custom-heading)", fontWeight: 600, fontSize: "15px", color: "var(--text-h)" }}>
-                            {theme.name}
-                        </span>
-                        {selected === theme.id && <Check size={16} color="var(--text-h)" />}
-                    </div>
-                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", margin: "0.4rem 0 0", lineHeight: 1.5 }}>
-                        {theme.blurb}
-                    </p>
-                    <div style={{ display: "flex", gap: "0.3rem", marginTop: "0.6rem" }}>
-                        {theme.swatch.map((hex, i) => (
-                            <span
-                                key={i}
-                                style={{
-                                    width: "16px",
-                                    height: "16px",
-                                    borderRadius: "5px",
-                                    background: hex,
-                                    border: "1px solid rgba(0, 0, 0, 0.15)",
-                                }}
-                            />
-                        ))}
-                    </div>
-                </button>
-            ))}
+        <div role="radiogroup" aria-label="Theme">
+            <div className="theme-grid">
+                {THEMES.map(theme => (
+                    <ThemeCard key={theme.id} theme={theme} selected={selected === theme.id} onPick={() => pick(theme)} />
+                ))}
+            </div>
+
+            <p className="form-label" style={{ marginTop: "1.25rem", marginBottom: "0.5rem" }}>
+                Colour-vision friendly
+            </p>
+            <div className="theme-grid">
+                {COLOURBLIND_THEMES.map(theme => (
+                    <ThemeCard key={theme.id} theme={theme} selected={selected === theme.id} onPick={() => pick(theme)} />
+                ))}
+            </div>
         </div>
     );
 }

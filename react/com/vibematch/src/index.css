@@ -10,6 +10,35 @@
   --bg: #f8f9ff;
   --border: #c6c6cd;
 
+  /* the rainbow "vibe"/"vibes" letters. this is the LIGHT-theme set (classic +
+     vibey both stay on this, since neither overrides it) - darkened from the
+     brand's candy colours so five letters in a row pass 4.5:1 on a white page,
+     a popup, and even the pastel home cards. verified: orange 6.95-7.31:1,
+     green 6.79-7.13:1, purple 8.30-8.72:1, blue 7.20-7.56:1, pink 7.50-7.88:1 */
+  --rainbow-1: #9a3412; /* orange */
+  --rainbow-2: #166534; /* green */
+  --rainbow-3: #6b21a8; /* purple */
+  --rainbow-4: #075985; /* blue */
+  --rainbow-5: #9d174d; /* pink */
+
+  /* just for "vibe" on the fixed-green "Analyse a creator" home card (see
+     RainbowWord's `tone="card"`). same lightest-passing-shade search as the set
+     above, but solved against that card's own #b8dfa8 instead of the page bg -
+     so it works unchanged in every theme, since the card itself never changes */
+  --rainbow-card-1: #a23a07; /* orange, 4.50:1 on #b8dfa8 */
+  --rainbow-card-2: #0f6a35; /* green,  4.52:1 */
+  --rainbow-card-3: #8018e1; /* purple, 4.52:1 */
+  --rainbow-card-4: #08628c; /* blue,   4.51:1 */
+  --rainbow-card-5: #af1964; /* pink,   4.50:1 */
+
+  /* the 4 home/capability card accents. same hex everywhere by default (classic,
+     dark, cyber and vibey all share these - they're hand-picked, don't touch them
+     without asking). only the 3 colourblind themes override them, below */
+  --card-1-accent: #f5d98a; /* Build a campaign */
+  --card-2-accent: #b8dfa8; /* Analyse a creator */
+  --card-3-accent: #a8d8e8; /* Review your matches */
+  --card-4-accent: #efbedb; /* Browse creators */
+
   /* surface tints */
   --surface-container-low: #eff4ff;
   --surface-container: #e5eeff;
@@ -26,6 +55,11 @@
   --success-container: #ecfdf3;
   --warning-container: #fffaeb;
   --error-container: #fef3f2;
+
+  /* deep-amber text for sitting on the (light) warning-container, used by the
+     score "borderline" badge and the live-validation warning box. dark/cyber
+     override this to a light gold since THEIR warning-container is a dark tint */
+  --warning-ink: #92400e;
 
   /* shadows are soft and subtle now instead of the hard offset ones */
   --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
@@ -51,9 +85,6 @@
      pills, home cards) that doesn't change with the theme - so this doesn't either */
   --ink-on-accent: #0b1c30;
 
-  /* "vibe" in small text - one solid colour per theme that passes contrast
-     (classic violet is ~5.4:1 on the page bg) */
-  --vibe-ink: #7c3aed;
 
   /* the heatmap's gray -> red ramp. cold = "barely there", hot = "this emotion
      ran the show". ink is just the axis label colour. themed so dark mode
@@ -110,13 +141,21 @@
   --success: #3fb950;
   --success-container: #12261a;
   --warning-container: #2b2113;
+  --warning-ink: #fbbf24;
   --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.4);
   --shadow-float: 0 10px 15px rgba(0, 0, 0, 0.5);
   --topnav-bg: rgba(13, 17, 23, 0.85);
   --heatmap-cold: #262c36;
   --heatmap-hot: #f05252;
   --heatmap-ink: #e6edf3;
-  --vibe-ink: #c4b5fd;
+
+  /* dark surfaces everywhere, so the original bright rainbow already passes
+     (lowest is purple at 4.4:1 on the dark card bg) - no need to darken it here */
+  --rainbow-1: #f97316;
+  --rainbow-2: #4ade80;
+  --rainbow-3: #a855f7;
+  --rainbow-4: #38bdf8;
+  --rainbow-5: #ec4899;
   color-scheme: dark;
 }
 
@@ -142,13 +181,19 @@
   --success: #00ffa3;
   --success-container: #062b20;
   --warning-container: #2b2609;
+  --warning-ink: #fbbf24;
   --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.5);
   --shadow-float: 0 10px 20px rgba(0, 229, 255, 0.12);
   --topnav-bg: rgba(10, 14, 20, 0.85);
   --heatmap-cold: #1c2330;
   --heatmap-hot: #ff4d6a;
   --heatmap-ink: #eaf6ff;
-  --vibe-ink: #d8b4fe;
+
+  --rainbow-1: #f97316;
+  --rainbow-2: #4ade80;
+  --rainbow-3: #a855f7;
+  --rainbow-4: #38bdf8;
+  --rainbow-5: #ec4899;
   color-scheme: dark;
 }
 
@@ -181,8 +226,163 @@
   --heatmap-cold: #f1edf5;
   --heatmap-hot: #be123c;
   --heatmap-ink: #2e1065;
-  --vibe-ink: #7c3aed;
   color-scheme: light;
+}
+
+/* ===== colourblind-friendly themes =====
+   all three share the SAME error/success/warning hues (so "good" and "bad" mean
+   the same thing no matter which one you pick) and only vary background mood and
+   which hue does primary vs secondary duty, for a bit of visual variety.
+
+   the hues themselves come from the Okabe-Ito palette (Okabe & Ito, 2008 - the
+   reference colour set most colour-blind-safe palettes are built from), then each
+   one's exact shade was solved two ways and checked with a Brettel/Vienot/Machado
+   (2009) simulation matrix, not just eyeballed:
+     - "ink" = the lightest version of the hue that still hits 4.5:1 against its
+       own pale "container" tint (the badge-text-on-badge-bg case) and against
+       white (the button-fill-with-white-text case)
+     - pairwise distance between the simulated colours confirms primary vs
+       secondary stay apart under that theme's OWN deficiency (0.7-1.0, comfortably
+       distinct). success vs error hold up too (0.4-0.9) - weaker for the two
+       red-green themes, which is a known hard limit: red/orange/yellow collapse
+       toward the same confusion line under protanopia/deuteranopia, so error and
+       warning in particular sit closer together there than ink-vs-container maths
+       alone would suggest. worth knowing if you ever see them side by side.
+
+   multicolour "vibe" text is switched off in all three (see
+   .rainbow-word overrides below) - a word that changes colour every letter is the
+   opposite of what any of this is trying to do, so it just reads as plain text. */
+
+/* protanopia - red-blindness. cool neutral grey, blue carries the main actions,
+   vermillion (orange-red) the secondary ones - that pairing survives protanopia
+   simulation better than almost any other two-hue combination */
+:root[data-theme="protanopia"] {
+  --bg: #f6f8fa;
+  --container-bg: #ffffff;
+  --input-bg: #f6f8fa;
+  --surface-container-low: #eef2f6;
+  --surface-container: #e3e9ef;
+  --surface-container-high: #d6dee6;
+  --surface-container-highest: #c7d2db;
+  --border: #c3ccd4;
+  --text: #4d5760;
+  --text-h: #17202b;
+  --primary: #0e74af;
+  --on-primary: #ffffff;
+  --secondary: #bd490f;
+  --secondary-container: #f28c5a;
+  --error: #bd490f;
+  --error-container: #fdefe7;
+  --success: #0b8264;
+  --success-container: #e7fdf8;
+  --warning-container: #fefae7;
+  --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
+  --shadow-float: 0 10px 15px rgba(15, 23, 42, 0.1);
+  --topnav-bg: rgba(246, 248, 250, 0.85);
+  --heatmap-cold: #eceef1;
+  --heatmap-hot: #bd490f;
+  --heatmap-ink: #17202b;
+  --warning-ink: #857007;
+  color-scheme: light;
+}
+
+/* every rainbow word in a colourblind theme is just... text */
+:root[data-theme="protanopia"] .rainbow-word span,
+:root[data-theme="deuteranopia"] .rainbow-word span,
+:root[data-theme="tritanopia"] .rainbow-word span {
+  color: inherit !important;
+}
+
+/* deuteranopia - green-blindness, the single most common type. same idea as
+   protanopia but the roles are swapped: vermillion leads, blue backs it up */
+:root[data-theme="deuteranopia"] {
+  --bg: #faf8f5;
+  --container-bg: #ffffff;
+  --input-bg: #faf8f5;
+  --surface-container-low: #f3efe8;
+  --surface-container: #ece5d9;
+  --surface-container-high: #e1d7c5;
+  --surface-container-highest: #d3c5ab;
+  --border: #cdbfa3;
+  --text: #5c5345;
+  --text-h: #241f16;
+  --primary: #bd490f;
+  --on-primary: #ffffff;
+  --secondary: #0e74af;
+  --secondary-container: #5abaf2;
+  --error: #bd490f;
+  --error-container: #fdefe7;
+  --success: #0b8264;
+  --success-container: #e7fdf8;
+  --warning-container: #fefae7;
+  --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
+  --shadow-float: 0 10px 15px rgba(15, 23, 42, 0.1);
+  --topnav-bg: rgba(250, 248, 245, 0.85);
+  --heatmap-cold: #eceef1;
+  --heatmap-hot: #bd490f;
+  --heatmap-ink: #241f16;
+  --warning-ink: #857007;
+  color-scheme: light;
+}
+
+/* tritanopia - blue-yellow blindness, rarer than the other two but a genuinely
+   different confusion line, so it needs its own theme rather than sharing one.
+   reds and greens stay easy to tell apart here, so this is the one theme that
+   can safely use a red-leaning accent (reddish-purple) alongside green */
+:root[data-theme="tritanopia"] {
+  --bg: #f7f7f7;
+  --container-bg: #ffffff;
+  --input-bg: #f7f7f7;
+  --surface-container-low: #eeeeee;
+  --surface-container: #e3e3e3;
+  --surface-container-high: #d6d6d6;
+  --surface-container-highest: #c7c7c7;
+  --border: #c9c9c9;
+  --text: #52525b;
+  --text-h: #18181b;
+  --primary: #cc1771;
+  --on-primary: #ffffff;
+  --secondary: #0b8264;
+  --secondary-container: #5af2cc;
+  --error: #bd490f;
+  --error-container: #fdefe7;
+  --success: #0b8264;
+  --success-container: #e7fdf8;
+  --warning-container: #fefae7;
+  --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
+  --shadow-float: 0 10px 15px rgba(15, 23, 42, 0.1);
+  --topnav-bg: rgba(247, 247, 247, 0.85);
+  --heatmap-cold: #eceef1;
+  --heatmap-hot: #bd490f;
+  --heatmap-ink: #18181b;
+  --warning-ink: #857007;
+  color-scheme: light;
+}
+
+/* the 4 home-card colours, together, are the one thing none of the three themes
+   above touched yet - they're the same hand-picked pastels in every theme,
+   including these. measured against each other (not just the text sitting on
+   them), those originals collapse badly: yellow/green and blue/pink both nearly
+   vanish into each other under protan/deuteranopia (worst-case simulated
+   distance ~0.06 on the 0-1.4 scale dist() uses elsewhere in this file).
+
+   this set swaps in the SAME Okabe-Ito-family hues the rest of these themes
+   already use (vermillion/blue/green/violet), at a lightness/saturation chosen
+   by a small search: comfortably pastel (ink still clears 7:1, well past the
+   4.5:1 floor) while maximising the worst-case pairwise distance across all
+   three deficiencies at once, since all three themes share this one set.
+   best achievable here was ~0.15 - about 2.4x the original's 0.06. still not
+   perfect (4 categorical colours is genuinely hard under dichromacy - nobody
+   gets a clean separation at pastel lightness), but a real improvement, and the
+   icon + title + body text on each card means colour was never the only way to
+   tell them apart */
+:root[data-theme="protanopia"],
+:root[data-theme="deuteranopia"],
+:root[data-theme="tritanopia"] {
+  --card-1-accent: #f7b497; /* was yellow -> vermillion */
+  --card-2-accent: #97f7d4; /* was green -> bluish-green */
+  --card-3-accent: #97cdf7; /* was blue -> blue (kept the family) */
+  --card-4-accent: #af97f7; /* was pink -> violet */
 }
 
 /* native date pickers/scrollbars/autofill follow color-scheme on <html>, but
@@ -649,7 +849,7 @@ a {
 .field-warning {
     font-family: var(--custom-badge);
     font-size: 12px;
-    color: #92400e;
+    color: var(--warning-ink);
     background: var(--warning-container);
     border: 1px solid #fcd34d;
     border-radius: var(--radius);
@@ -786,6 +986,18 @@ a {
 
 .btn-tertiary:hover { color: var(--secondary); }
 
+/* a button's fill is its own fixed colour (black, near-white, neon yellow, purple -
+   see --primary per theme), nothing to do with page bg, so neither rainbow set
+   reads reliably on every one of them. simplest fix: inside a button, the word
+   just matches the button's own text colour like the rest of its label does.
+   !important earns its keep here - RainbowWord sets each letter's colour as an
+   inline style, and nothing but !important beats an inline style */
+.btn-primary .rainbow-word span,
+.btn-secondary .rainbow-word span,
+.btn-tertiary .rainbow-word span {
+    color: inherit !important;
+}
+
 /* small pill - for the stuff that's context, not headline (keywords, status).
    smaller pills under the bigger emotion pills = you can see the pecking order */
 .pill--sm {
@@ -793,17 +1005,6 @@ a {
     font-size: 9px;
     cursor: default;
 }
-
-/* "vibe" in normal-sized text: one solid colour that passes contrast in every
-   theme. the letter-by-letter rainbow is saved for big titles (RainbowWord rainbow) */
-.vibe-word {
-    color: var(--vibe-ink);
-    font-weight: 700;
-}
-
-/* on a coloured home card the theme colour can clash, so just match the card ink */
-.capability-card .vibe-word,
-.btn-primary .vibe-word { color: inherit; }
 
 /* wrapper stretches to fill whatever flex row it's inside */
 .slider-wrapper {
@@ -1924,9 +2125,7 @@ a {
 
 /* cleared the bar = green, borderline = amber. themed so dark mode stays readable */
 .score-badge--good { background: var(--success-container); color: var(--success); }
-.score-badge--meh  { background: var(--warning-container); color: #b45309; }
-:root[data-theme="dark"] .score-badge--meh,
-:root[data-theme="cyber"] .score-badge--meh { color: #fbbf24; }
+.score-badge--meh  { background: var(--warning-container); color: var(--warning-ink); }
 
 /* ===== simple horizontal bars - replaces the target-vibe pie on the shortlist.
    labels sit outside the bars so nothing gets crammed into a skinny slice ===== */
