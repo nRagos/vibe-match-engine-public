@@ -1,6 +1,4 @@
 import { EMOTION_KEYS } from "../components/screen elements/emotionHeatmapConfig";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
 import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
@@ -199,7 +197,7 @@ function topTargetEmotions(campaign, count = 4) {
         .join(', ') || '—';
 }
 
-function addSummaryPage(doc, ranked, campaign, threshold) {
+function addSummaryPage(doc, ranked, campaign, threshold, autoTable) {
     const campaignName = campaign.campaignName ?? 'Campaign';
     let y = 50;
 
@@ -269,7 +267,7 @@ function addSummaryPage(doc, ranked, campaign, threshold) {
     }
 }
 
-function addCreatorPage(doc, { creator, gaps }, rank, threshold) {
+function addCreatorPage(doc, { creator, gaps }, rank, threshold, autoTable) {
     doc.addPage();
     let y = 50;
 
@@ -360,7 +358,9 @@ function addPageNumbers(doc, campaignName) {
  *
  * @author Gabriel Chetty
  */
-export function exportAsPdf(creators, campaign = {}) {
+export async function exportAsPdf(creators, campaign = {}) {
+    // Gabriel: load the report libraries only when a PDF is requested.
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
     const campaignName = campaign.campaignName ?? 'campaign';
     const threshold = campaign.vibeThreshold ?? 70;
     const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
@@ -370,8 +370,8 @@ export function exportAsPdf(creators, campaign = {}) {
         .sort((a, b) => b.vibeMatchScore - a.vibeMatchScore)
         .map((creator) => ({ creator, gaps: explanationGaps(creator.matchExplanation) }));
 
-    addSummaryPage(doc, ranked, campaign, threshold);
-    ranked.forEach((entry, i) => addCreatorPage(doc, entry, i + 1, threshold));
+    addSummaryPage(doc, ranked, campaign, threshold, autoTable);
+    ranked.forEach((entry, i) => addCreatorPage(doc, entry, i + 1, threshold, autoTable));
     addPageNumbers(doc, campaignName);
 
     return triggerDownload(doc.output('blob'), `${slugify(campaignName)}-shortlist.pdf`);

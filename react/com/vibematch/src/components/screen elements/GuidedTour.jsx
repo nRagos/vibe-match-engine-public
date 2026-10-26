@@ -6,6 +6,7 @@ import {
     LayoutGrid, SlidersHorizontal, ArrowRight,
 } from "lucide-react";
 import Modal from "./Modal";
+import useDialogFocus from "../../utils/useDialogFocus";
 
 // one step set per page the tour knows about, keyed by route. whichever page
 // you're on when you open the tour from Settings is the one you get - this file
@@ -233,6 +234,9 @@ export default function GuidedTour({ onClose }) {
     const [stepIndex, setStepIndex] = useState(0);
     const [rect, setRect] = useState(null);
     const rafRef = useRef(null);
+    const tourPanel = useRef(null);
+    // Gabriel: the spotlight is a dialog too; keep keyboard users on its controls.
+    useDialogFocus(tourPanel, stage === "tour", onClose);
 
     // whichever page you were on when you opened this is the tour you get - a
     // page this file doesn't know about falls back to the home tour instead
@@ -279,12 +283,10 @@ export default function GuidedTour({ onClose }) {
         return () => { cancelled = true; cancelAnimationFrame(rafRef.current); };
     }, [stage, stepIndex, STEPS]);
 
-    // esc always backs all the way out, arrows step through - nice to have while
-    // your hands are already on the keyboard
+    // Arrows step through; the shared dialog hook handles Escape and focus restoration.
     useEffect(() => {
         if (stage !== "tour") return;
         const handleKey = (e) => {
-            if (e.key === "Escape") onClose();
             if (e.key === "ArrowRight") handleNext();
             if (e.key === "ArrowLeft") handleBack();
         };
@@ -347,7 +349,8 @@ export default function GuidedTour({ onClose }) {
                     )}
 
                     <div
-                        key={stepIndex}
+                        ref={tourPanel}
+                        tabIndex={-1}
                         role="dialog"
                         aria-modal="true"
                         aria-label={`Guided tour, step ${stepIndex + 1} of ${STEPS.length}`}
@@ -355,7 +358,7 @@ export default function GuidedTour({ onClose }) {
                     >
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
                             <span className="tour-step-label">STEP {stepIndex + 1} OF {STEPS.length}</span>
-                            <button type="button" className="tour-skip" onClick={onClose}>Skip</button>
+                            <button type="button" data-modal-close className="tour-skip" onClick={onClose}>Skip</button>
                         </div>
 
                         <div style={{ display: "flex", gap: "14px", alignItems: "flex-start" }}>

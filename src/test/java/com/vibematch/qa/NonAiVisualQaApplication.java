@@ -7,6 +7,7 @@ import com.vibematch.model.enums.CampaignStatus;
 import com.vibematch.repository.*;
 import com.vibematch.service.*;
 import com.vibematch.service.youtube.YoutubeDataApiClient;
+import com.vibematch.service.youtube.YoutubeCommentPreparationStore;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -64,6 +65,8 @@ public class NonAiVisualQaApplication {
         @Bean @Primary ImentivAudioEmotionService qaAudio() { return mock(ImentivAudioEmotionService.class); }
         @Bean @Primary ImentivTextEmotionService qaText() { return mock(ImentivTextEmotionService.class); }
         @Bean @Primary YoutubeDataApiClient qaYoutube() { return mock(YoutubeDataApiClient.class); }
+        // Gabriel: comment leases use PostgreSQL locks; this H2 host never prepares comments.
+        @Bean @Primary YoutubeCommentPreparationStore qaComments() { return mock(YoutubeCommentPreparationStore.class); }
 
         @Bean FilterRegistrationBean<jakarta.servlet.Filter> qaRequestGuard() {
             var registration = new FilterRegistrationBean<jakarta.servlet.Filter>();

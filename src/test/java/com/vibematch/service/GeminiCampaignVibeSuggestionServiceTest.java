@@ -5,8 +5,11 @@ import com.vibematch.service.exception.SuggestionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.http.*;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import java.io.InputStream;
+import java.net.SocketTimeoutException;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
@@ -129,9 +132,37 @@ class GeminiCampaignVibeSuggestionServiceTest {
         assertTrue(failure.getMessage().contains("cooling down"));
         server.verify();
     }
+
+    @Test void exhaustedResponseBodyTimeoutsRemainAProviderTimeout() {
+        var models = List.of("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite");
+        var client = new GeminiGenerateContentClient(builder, "fixture-key", models,
+                java.time.Duration.ofSeconds(60), java.time.Clock.systemUTC());
+        var fallbackService = new GeminiCampaignVibeSuggestionService(mapper, client);
+        for (String model : models) {
+            server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"))
+                    .andRespond(request -> new MockClientHttpResponse(new byte[0], HttpStatus.OK) {
+                        @Override public InputStream getBody() {
+                            return new InputStream() {
+                                @Override public int read() throws SocketTimeoutException {
+                                    throw new SocketTimeoutException("fixture body timeout");
+                                }
+                            };
+                        }
+                    });
+        }
+        var failure = assertThrows(SuggestionException.class,
+                () -> fallbackService.suggest("A joyful beach campaign"));
+        assertEquals(HttpStatus.GATEWAY_TIMEOUT, failure.status);
+        assertEquals("PROVIDER_TIMEOUT", failure.code);
+        assertTrue(failure.getMessage().contains("strengths have been kept"));
+        assertEquals("PROVIDER_UNAVAILABLE", assertThrows(SuggestionException.class,
+                () -> fallbackService.suggest("A different brief")).code);
+        server.verify();
+    }
     @Test void missingCredentialsAreExplicit() {
-        var missing = new GeminiCampaignVibeSuggestionService(RestClient.builder(),mapper,"","model");
+        var missing = new GeminiCampaignVibeSuggestionService(builder,mapper,"","model");
         assertEquals("NOT_CONFIGURED",assertThrows(SuggestionException.class,()->missing.suggest("beach")).code);
+        server.verify();
     }
     @Test @EnabledIfEnvironmentVariable(named="VIBEMATCH_LIVE_SUGGESTION",matches="true")
     void realBriefReturnsEightEditableStrengths() {

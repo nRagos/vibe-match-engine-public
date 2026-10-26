@@ -78,7 +78,7 @@ Keep API keys in `.env`; never hardcode or commit them. Gemini-backed analysis
 requires `GEMINI_API_KEY`, YouTube discovery requires `YOUTUBE_API_KEY`, and
 Imentiv audio and text analysis requires `IMENTIV_API_KEY` (optional).
 
-Gemini requests use the following model order by default:
+The example environment file configures this model order:
 
 ```env
 GEMINI_MODEL=gemini-3.8-flash
@@ -87,14 +87,17 @@ GEMINI_FALLBACK_COOLDOWN_SECONDS=60
 GEMINI_REQUEST_TIMEOUT_SECONDS=60
 ```
 
-For HTTP 500, 502, 503, or 504, the backend tries the next available model,
-sequentially, with at most one call per model and three calls total. Models that
-return those errors are skipped for 60 seconds across Gemini-backed requests.
-There are no background retries. Quota errors (429), billing, authentication,
-permissions, invalid requests, unusable briefs, and malformed outputs stop the
-operation. A network timeout also stops the operation because the provider may
-already be processing it. Each provider call has a five-second connection timeout
-and the configured response timeout.
+For HTTP 500, 502, 503, or 504 and transport timeouts, the backend tries the next
+available model, sequentially, with at most one call per model and three calls
+total. Failed models are skipped for the configured cooldown across requests.
+A 429 can also use a backup when Google's structured quota details identify
+only request/token limits for the attempted model. That model remains skipped
+for at least 60 seconds, or longer when `RetryInfo` or `Retry-After` requests it.
+Unclassified or account-wide quotas, spending limits, billing, authentication,
+permissions, invalid requests, cancellation, TLS failures, unusable briefs, and
+malformed outputs stop the operation. There are no background retries. Each
+provider call has a five-second connection timeout and the configured response
+timeout. A timed-out call may still have been processed by the provider.
 
 The same fallback client serves campaign suggestions, YouTube analysis, and
 image/frame analysis. Results retain the actual responding model/version; cached
@@ -103,6 +106,26 @@ another local video-refresh allowance. Gemini's own limits still apply to each
 provider call, and availability across the three models is not guaranteed.
 Set `GEMINI_FALLBACK_MODELS=` to disable fallback. Restart the backend after
 changing these settings; the cooldown is held in memory and resets on restart.
+
+### Isolated visual QA on Windows
+
+Run `./scripts/start-visual-qa.ps1` from PowerShell to compile and start the
+fixture backend at `http://127.0.0.1:8081`. It uses an in-memory database,
+blank provider keys, and guarded routes, so it cannot spend AI credits or write
+to the configured database. The script gives Java a short local socket path
+to avoid `Unable to establish loopback connection` when Windows supplies a
+long temporary directory. Stop it with Ctrl+C; its fixture data is discarded.
+
+In a second terminal, from `react/com/vibematch`:
+
+```powershell
+$env:VITE_API_BASE='http://127.0.0.1:8081/api/v1'
+npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Open `http://localhost:5173/` for the browser checks. Provider actions are
+deliberately unavailable in this fixture host; live tests are separate opt-in
+integration checks.
 
 ## YouTube Shorts URL Analysis
 

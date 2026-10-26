@@ -203,7 +203,7 @@ export default function CreatorProfilePage() {
             </section>
             <p className="form-label" role="status">
                 {creator.emotionRefreshRequired ? "Refresh a video below to build the current eight-emotion profile."
-                    : creator.evidenceCoverage ? `${creator.evidenceCoverage.contributingVideoCount} videos contribute to this profile.`
+                    : creator.evidenceCoverage ? `${creator.evidenceCoverage.contributingVideoCount} ${creator.evidenceCoverage.contributingVideoCount === 1 ? 'video contributes' : 'videos contribute'} to this profile.`
                     : `${creator.contributingVideoCount ?? 0} analysed content items contribute to this profile; video coverage was not recorded.`}
                 {creator.awaitingRefreshCount > 0 && ` ${creator.awaitingRefreshCount} videos await refresh.`}
             </p>

@@ -173,7 +173,9 @@ describe("navigation, settings, dashboard, and exports", () => {
         fireEvent.click(screen.getByRole("button", { name: "Open campaign QA Summer" }));
         fireEvent.click(screen.getByRole("button", { name: "View creator QA Creator" }));
         expect(openCampaign).toHaveBeenCalledOnce(); expect(openCreator).toHaveBeenCalledOnce();
-        expect(screen.getByText(/12,000 subscribers/)).toBeTruthy(); expect(screen.getByText(/Audience unavailable/)).toBeTruthy();
+        // Audience counts follow the user's locale, including spaces as grouping separators.
+        expect(screen.getByText(new RegExp(`${(12000).toLocaleString().replace(/\s/g, '\\s')} subscribers`))).toBeTruthy();
+        expect(screen.getByText(/Audience unavailable/)).toBeTruthy();
     });
     it("falls back to home when a directly opened page has no in-app back history", () => {
         render(<MemoryRouter initialEntries={["/detail"]}><Routes><Route path="/detail" element={<ExitButton />} /><Route path="/" element={<p>Home fallback</p>} /></Routes></MemoryRouter>);
