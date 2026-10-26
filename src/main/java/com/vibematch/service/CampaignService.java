@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import com.vibematch.dto.CampaignResponseDTO;
+import com.vibematch.dto.CampaignSuggestion;
+import com.vibematch.dto.CampaignEmotionReviewDTO;
 import com.vibematch.dto.CreateCampaignDTO;
 import com.vibematch.dto.CreatorPlatformDTO;
 import com.vibematch.dto.CreatorProfileDTO;
@@ -201,7 +203,7 @@ public class CampaignService {
      */
     @Transactional
     public List<CreatorProfileDTO> runMatching(UUID campaignId) {
-        Campaign campaign = campaignRepository.findByIdWithEmotionalProfile(campaignId)
+        Campaign campaign = campaignRepository.findByIdForUpdate(campaignId)
                 .orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + campaignId));
 
         if (campaign.isEmotionReviewRequired()) throw new IllegalStateException("Review the eight emotion strengths before matching.");
@@ -277,6 +279,7 @@ public class CampaignService {
                 .build();
 
         campaign.setEmotionReviewRequired(false);
+        campaign.setCampaignSuggestion(request.getCampaignSuggestion() == null ? CampaignSuggestion.manual() : request.getCampaignSuggestion());
         campaign.setPlatformRequirements(buildPlatformRequirements(request, campaign));
         return campaign;
     }
@@ -314,7 +317,7 @@ public class CampaignService {
                         .minEngagementRate(BigDecimal.ZERO)
                         .required(true)
                         .build())
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     private Platform toPlatform(String value) {
@@ -372,6 +375,7 @@ public class CampaignService {
                 .toList();
 
         return CampaignResponseDTO.builder()
+                .campaignSuggestion(campaign.getCampaignSuggestion())
                 .id(campaign.getId() != null ? campaign.getId().toString() : null)
                 .campaignName(campaign.getName())
                 .brand(campaign.getBrand() != null ? campaign.getBrand().getName() : null)
@@ -403,21 +407,43 @@ public class CampaignService {
 
     @Transactional
     public CampaignResponseDTO reviewEmotionalProfile(UUID id, EmotionalProfileDTO target) {
-        Campaign campaign = campaignRepository.findByIdWithEmotionalProfile(id)
+        Campaign campaign = campaignRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + id));
+        if (campaign.getStatus() != CampaignStatus.APPROVED && campaign.getStatus() != CampaignStatus.REVIEWING) {
+            throw new IllegalStateException("Campaign emotions can only be edited while APPROVED or REVIEWING. Current state: " + campaign.getStatus());
+        }
         var vector = target.toVector();
-        var existing = campaign.getTargetEmotionalProfile().getEmotions();
-        vector.getEmotionWeights().forEach(existing::setWeight);
-        campaign.getTargetEmotionalProfile().setEmotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION);
-        campaign.setEmotionReviewRequired(false);
-        vibeMatchScoreRepository.deleteByCampaignId(id);
-        creatorFilterService.evictCachedCandidates(id);
-        return toResponse(campaignRepository.save(campaign), 0L);
+        var profile = campaign.getTargetEmotionalProfile();
+        var existing = profile.getEmotions();
+        boolean emotionsChanged = campaign.isEmotionReviewRequired()
+                || !com.vibematch.service.support.EmotionProfiles.isCurrent(profile)
+                || vector.getEmotionWeights().entrySet().stream()
+                    .anyMatch(entry -> Math.abs(existing.getWeight(entry.getKey()) - entry.getValue()) > 1e-12);
+        boolean suggestionChanged = target instanceof CampaignEmotionReviewDTO review && review.getCampaignSuggestion() != null
+                && !Objects.equals(campaign.getCampaignSuggestion(), review.getCampaignSuggestion());
+        if (!emotionsChanged && !suggestionChanged) return toResponse(campaign);
+        if (suggestionChanged && target instanceof CampaignEmotionReviewDTO review)
+            campaign.setCampaignSuggestion(review.getCampaignSuggestion());
+        Instant now = Instant.now();
+        campaign.setUpdatedAt(now);
+        if (emotionsChanged) {
+            vector.getEmotionWeights().forEach(existing::setWeight);
+            profile.setEmotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION);
+            profile.setUpdatedAt(now);
+            campaign.setEmotionReviewRequired(false);
+            campaign.setStatus(CampaignStatus.APPROVED);
+            vibeMatchScoreRepository.deleteByCampaignId(id);
+            creatorFilterService.evictCachedCandidates(id);
+        }
+        return toResponse(campaignRepository.save(campaign), emotionsChanged ? 0L : null);
     }
 
     private CreatorProfileDTO toCreatorProfileDTO(VibeMatchScore score) {
         var creator = score.getCreator();
         return CreatorProfileDTO.builder()
+                .matchExplanation(score.getExplanationSnapshot())
+                .profileUpdatedAt(creator.getEmotionalProfile().getUpdatedAt())
+                .evidenceCoverage(score.getExplanationSnapshot() == null ? null : score.getExplanationSnapshot().evidenceCoverage())
                 .id(creator.getId() != null ? creator.getId().toString() : null)
                 .name(creator.getName())
                 .profileImageUrl(creator.getProfileImageUrl())

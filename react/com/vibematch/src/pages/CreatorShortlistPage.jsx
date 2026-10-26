@@ -1,4 +1,8 @@
 import CampaignEmotionReview from "../components/CampaignEmotionReview";
+import CampaignRationale from "../components/CampaignRationale";
+import CampaignEmotionEditor from "../components/CampaignEmotionEditor";
+import ExportButton from "../components/ExportButton";
+import { canEditCampaignEmotions, emotionEditRestriction } from "../utils/campaignEmotions";
 import { ExitButton } from "../components/screen elements/Exit";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -26,7 +30,13 @@ const PAGE_SIZE = 9;
 export default function CreatorShortlistPage() {
     const location = useLocation();
     const navigate = useNavigate();
-    const campaign = location.state?.campaign;
+    const routeCampaign = location.state?.campaign;
+    const [campaignUpdate, setCampaignUpdate] = useState(null);
+    const usingLocalCampaign = campaignUpdate && campaignUpdate.source === routeCampaign;
+    const campaign = usingLocalCampaign ? campaignUpdate.value : routeCampaign;
+    const emotionsUpdated = usingLocalCampaign ? campaignUpdate.emotionsUpdated : Boolean(location.state?.emotionsUpdated);
+    const [editingEmotions, setEditingEmotions] = useState(false);
+    const [matchingRequired, setMatchingRequired] = useState(Boolean(location.state?.emotionsUpdated));
     const [creators, setCreators] = useState([]);
     const [loadedCampaignId, setLoadedCampaignId] = useState(null);
     const [error, setError] = useState("");
@@ -44,20 +54,45 @@ export default function CreatorShortlistPage() {
     const [matching, setMatching] = useState(false);
     // which page of the shortlist we're looking at
     const [page, setPage] = useState(0);
-    const loading = Boolean(campaign?.id) && loadedCampaignId !== campaign.id;
+    const loading = Boolean(campaign?.id) && !campaign.emotionReviewRequired && loadedCampaignId !== campaign.id;
 
     // bumped per filter so a slow old response can't overwrite a newer one
     const filterRunRef = useRef(0);
+    const contextRevision = useRef(0);
+    const matchRunRef = useRef(0);
+    const matchingActive = useRef(false);
+
+    useEffect(() => () => { contextRevision.current++; }, [campaign?.id]);
+
+    function handleEmotionsSaved(updated, { emotionsChanged }) {
+        setCampaignUpdate({ source: routeCampaign, value: updated, emotionsUpdated: emotionsChanged || matchingRequired });
+        contextRevision.current++;
+        filterRunRef.current++;
+        matchRunRef.current++;
+        matchingActive.current = false;
+        setFiltering(false); setShowing(false); setMatching(false);
+        setEditingEmotions(false); setError("");
+        if (emotionsChanged) {
+            setCreators([]); setHasStoredResults(false); setPage(0);
+            setCandidateCount(null); setMatchingRequired(true); setNotice("");
+            setLoadedCampaignId(updated.id);
+        }
+        navigate("/creatorshortlist", { replace: true, state: {
+            ...location.state, campaign: updated, emotionsUpdated: emotionsChanged || matchingRequired,
+        } });
+    }
 
     // works out WHO would be considered - never scores anyone, so it's cheap to re-run
     function runFilter(dims) {
         const runId = ++filterRunRef.current;
+        const context = contextRevision.current;
         setFiltering(true);
+        setShowing(false);
         setError("");
 
         return filterCreatorsForCampaign(campaign.id, dims)
             .then((result) => {
-                if (runId !== filterRunRef.current) return null;
+                if (runId !== filterRunRef.current || context !== contextRevision.current) return null;
                 setCandidateCount(result.matchCount);
 
                 if (result.matchCount === 0) {
@@ -69,12 +104,12 @@ export default function CreatorShortlistPage() {
                 return result; // handed back so run matching can chain off it
             })
             .catch(() => {
-                if (runId !== filterRunRef.current) return null;
+                if (runId !== filterRunRef.current || context !== contextRevision.current) return null;
                 setError("Could not filter creators for this campaign.");
                 return null;
             })
             .finally(() => {
-                if (runId !== filterRunRef.current) return;
+                if (runId !== filterRunRef.current || context !== contextRevision.current) return;
                 setFiltering(false);
             });
     }
@@ -83,36 +118,41 @@ export default function CreatorShortlistPage() {
     // because the in-memory filter cache went cold after a backend restart
     useEffect(() => {
         // nothing to fetch, and bailing without touching state avoids cascading renders
-        if (!campaign?.id) return;
+        if (!campaign?.id || campaign.emotionReviewRequired) return;
 
         // StrictMode double-fires effects in dev, so tag the run and ignore stale ones
         const runId = ++filterRunRef.current;
+        const context = contextRevision.current;
         let cancelled = false;
 
         fetchCreatorsForCampaign(campaign.id)
             .then((stored) => {
-                if (cancelled || runId !== filterRunRef.current) return;
+                if (cancelled || runId !== filterRunRef.current || context !== contextRevision.current) return;
 
                 setError("");
                 setNotice("");
                 setLoadedCampaignId(campaign.id);
+                matchingActive.current = false;
+                setMatching(false); setShowing(false); setFiltering(false); setPage(0);
+                setMatchingRequired(emotionsUpdated);
                 if (stored.length > 0) {
                     // already matched - just show it. no filtering, no scoring
                     setCreators(stored);
                     setHasStoredResults(true);
+                    setMatchingRequired(false);
                     return;
                 }
 
                 // nothing stored - the status says whether matching ran and found nobody, or never ran
                 setHasStoredResults(false);
-                if (["REVIEWING", "FINALISED", "ARCHIVED"].includes(campaign.status)) {
+                if (!emotionsUpdated && ["REVIEWING", "FINALISED", "ARCHIVED"].includes(campaign.status)) {
                     setNotice(`Matching ran before, but no creators cleared the ${campaign.vibeThreshold ?? 70}% threshold.`);
                 }
                 // work out who WOULD be considered, so run matching is ready to go
                 return runFilter(activeDimensions);
             })
             .catch(() => {
-                if (cancelled) return;
+                if (cancelled || runId !== filterRunRef.current || context !== contextRevision.current) return;
                 setError("Could not load this campaign's creators.");
                 setLoadedCampaignId(campaign.id);
             });
@@ -120,10 +160,11 @@ export default function CreatorShortlistPage() {
         return () => { cancelled = true; };
         // activeDimensions deliberately left out - chip changes call runFilter directly
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [campaign?.id]);
+    }, [campaign?.id, campaign?.emotionReviewRequired]);
 
     // flips a chip on/off and re-filters right away
     function toggleDimension(key) {
+        if (matchingActive.current) return;
         const next = activeDimensions.includes(key)
             ? activeDimensions.filter(d => d !== key)
             : [...activeDimensions, key];
@@ -135,48 +176,57 @@ export default function CreatorShortlistPage() {
     function handleShowCreators() {
         // same latest-wins guard the filter uses
         const runId = ++filterRunRef.current;
+        const context = contextRevision.current;
         setShowing(true);
+        setFiltering(false);
         setError("");
         setNotice("");
         fetchCreatorsForCampaign(campaign.id)
             .then((stored) => {
-                if (runId !== filterRunRef.current) return;
+                if (runId !== filterRunRef.current || context !== contextRevision.current) return;
                 setCreators(stored);
                 setHasStoredResults(stored.length > 0);
-                if (stored.length === 0) {
+                if (stored.length > 0) setMatchingRequired(false);
+                if (stored.length === 0 && !matchingRequired) {
                     setError("No stored creators for this campaign yet — run matching first.");
                 }
             })
             .catch(() => {
-                if (runId !== filterRunRef.current) return;
+                if (runId !== filterRunRef.current || context !== contextRevision.current) return;
                 setError("Could not load this campaign's creators.");
             })
             .finally(() => {
-                if (runId !== filterRunRef.current) return;
+                if (runId !== filterRunRef.current || context !== contextRevision.current) return;
                 setShowing(false);
             });
     }
 
     // the expensive one: scores the filtered candidates. only needed once, or for a fresh run
     function handleRunMatching() {
+        if (matchingActive.current) return;
+        matchingActive.current = true;
+        const context = contextRevision.current;
+        const run = ++matchRunRef.current;
         setMatching(true);
         setError("");
         setNotice("");
         // filter first, always - refreshing the in-memory cache right before matching dodges the 409
         runFilter(activeDimensions)
             .then((result) => {
-                if (!result || result.matchCount === 0) return null; // runFilter already explained why
+                if (context !== contextRevision.current || run !== matchRunRef.current || !result || result.matchCount === 0) return null;
                 return runMatchingForCampaign(campaign.id);
             })
             .then((matchedCreators) => {
-                if (!matchedCreators) return;
+                if (context !== contextRevision.current || run !== matchRunRef.current || !matchedCreators) return;
                 setCreators(matchedCreators);
+                setMatchingRequired(false);
                 setHasStoredResults(matchedCreators.length > 0);
                 if (matchedCreators.length === 0) {
                     setError(`Candidates were scored, but none cleared the ${campaign.vibeThreshold ?? 70}% threshold.`);
                 }
             })
             .catch((err) => {
+                if (context !== contextRevision.current || run !== matchRunRef.current) return;
                 // 409 = cached candidate list expired, so send them back to filtering
                 if (err.response?.status === 409) {
                     setError("Your candidate selection expired. Try running matching again.");
@@ -184,7 +234,10 @@ export default function CreatorShortlistPage() {
                     setError("Could not run matching for this campaign.");
                 }
             })
-            .finally(() => setMatching(false));
+            .finally(() => {
+                if (context !== contextRevision.current || run !== matchRunRef.current) return;
+                matchingActive.current = false; setMatching(false);
+            });
     }
 
     if (loading) return <LoadingPage />;
@@ -201,7 +254,7 @@ export default function CreatorShortlistPage() {
     }
 
     if (campaign.emotionReviewRequired) return <CampaignEmotionReview campaign={campaign}
-        onSaved={updated => navigate("/creatorshortlist", { replace: true, state: { campaign: updated } })} />;
+        onSaved={handleEmotionsSaved} />;
 
     // safe down here - the guard above guarantees campaign exists
     const ep = campaign.emotionalProfile ?? {};
@@ -215,6 +268,7 @@ export default function CreatorShortlistPage() {
 
     // three ways to end up with nothing, each deserves its own sentence
     function emptyMessage() {
+        if (matchingRequired) return "Run matching to calculate creator scores using the updated campaign emotions.";
         if (candidateCount === 0) {
             return "Nothing got through the filters. Try switching a chip off, broadening your keywords, or widening the follower range.";
         }
@@ -226,7 +280,7 @@ export default function CreatorShortlistPage() {
 
     return (
 
-        <div style={{ position: "relative", padding: "2rem" }}>
+        <div style={{ position: "relative", display: "flow-root" }}>
             <ExitButton />
             <h1 className="page-heading">Creator <RainbowWord word="Shortlist" rainbow /></h1>
 
@@ -234,8 +288,8 @@ export default function CreatorShortlistPage() {
             <Container>
                 <p className="form-label">WHO GETS CONSIDERED</p>
                 <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "-0.5rem" }}>
-                    These buttons filter the initial matching run. Being on at least one of
-                    the campaign's chosen platforms is a requirement
+                    Choose filters for your next matching run. Creators must be on one of this campaign's channels.
+                    Your saved shortlist stays visible until you run matching again.
                 </p>
 
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
@@ -243,6 +297,7 @@ export default function CreatorShortlistPage() {
                         <PillButton
                             key={d.key}
                             active={activeDimensions.includes(d.key)}
+                            disabled={matching}
                             onClick={() => toggleDimension(d.key)}
                         >
                             {d.label}
@@ -281,6 +336,7 @@ export default function CreatorShortlistPage() {
                 </div>
 
                 {/* messages live down here, next to the controls they're about */}
+                {matchingRequired && <p role="status" className="explainability-summary">Campaign emotions updated. Run matching to refresh your shortlist.</p>}
                 {notice && (
                     <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)", marginTop: "1rem" }}>
                         {notice}
@@ -310,10 +366,10 @@ export default function CreatorShortlistPage() {
                     {ranked.length > 0 && (
                         <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
                             <span className="form-label" style={{ margin: "0 0.25rem 0 0" }}>EXPORT</span>
-                            <button className="btn-secondary btn--compact" onClick={() => exportAsPdf(creators, campaign)}>PDF report</button>
-                            <button className="btn-secondary btn--compact" onClick={() => exportAsXlsx(creators, campaign.campaignName)}>XLSX</button>
-                            <button className="btn-secondary btn--compact" onClick={() => exportAsCsv(creators, campaign.campaignName)}>CSV</button>
-                            <button className="btn-secondary btn--compact" onClick={() => exportAsTxt(creators, campaign.campaignName)}>TXT</button>
+                            <ExportButton onExport={() => exportAsPdf(creators, campaign)}>PDF report</ExportButton>
+                            <ExportButton onExport={() => exportAsXlsx(creators, campaign.campaignName)}>XLSX</ExportButton>
+                            <ExportButton onExport={() => exportAsCsv(creators, campaign.campaignName)}>CSV</ExportButton>
+                            <ExportButton onExport={() => exportAsTxt(creators, campaign.campaignName)}>TXT</ExportButton>
                         </div>
                     )}
 
@@ -387,11 +443,18 @@ export default function CreatorShortlistPage() {
                             </>
                         )}
 
-                        <p className="form-label" style={{ marginTop: "1rem", marginBottom: "0.35rem" }}>TARGET <RainbowWord word="VIBE" /></p>
+                        <div className="campaign-emotion-heading">
+                            <p className="form-label">TARGET <RainbowWord word="VIBE" /></p>
+                            {canEditCampaignEmotions(campaign.status) && <button className="btn-secondary btn--compact" type="button" disabled={matching}
+                                onClick={() => setEditingEmotions(true)}>Edit emotions</button>}
+                        </div>
+                        {!canEditCampaignEmotions(campaign.status) && <p className="explainability-meta">{emotionEditRestriction(campaign.status)}</p>}
                         <EmotionBars emotions={ep} />
+                        <CampaignRationale suggestion={campaign.campaignSuggestion} currentStrengths={ep} />
                     </Container>
                 </aside>
             </div>
+            {editingEmotions && <CampaignEmotionEditor campaign={campaign} onSaved={handleEmotionsSaved} onClose={() => setEditingEmotions(false)} />}
         </div>
     );
 }

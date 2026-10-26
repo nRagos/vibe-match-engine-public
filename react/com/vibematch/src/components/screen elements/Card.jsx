@@ -5,6 +5,8 @@ import CreatorAvatar from "./CreatorAvatar";
 // VibeRadar benched off the card - the profile page still uses it
 // import VibeRadar from "./VibeRadar";
 import ScoreInfoButton from "./ScoreInfoButton";
+import MatchExplanation from "../MatchExplanation";
+import { canEditCampaignEmotions, emotionEditRestriction } from "../../utils/campaignEmotions";
 
 // menu tile for the home page. pass an accent and it wears the colour, then greys out on hover
 export function GeneralCard({ title, content, icon: Icon, accent, ink }) {
@@ -41,7 +43,7 @@ export function GeneralCard({ title, content, icon: Icon, accent, ink }) {
 }
 
 
-export function CampaignCard({ campaignName, brand = "", launchDate, onClick, onDelete, deleting = false, status = "NEW", creatorCount = null, emotionalProfile = {}, keywords = [], vibeThreshold = 70 }) {
+export function CampaignCard({ campaignName, brand = "", launchDate, onClick, onDelete, onEditEmotions, deleting = false, status = "NEW", creatorCount = null, emotionalProfile = {}, keywords = [], vibeThreshold = 70 }) {
     // top 2 emotions as vibe pills. keys stay lowercase for the colour lookup, uppercased at render
     const topVibes = EMOTION_KEYS
         .filter(k => emotionalProfile[k] > 0)
@@ -70,7 +72,12 @@ export function CampaignCard({ campaignName, brand = "", launchDate, onClick, on
                     )}
                 </div>
             </div>
-            <h2>{campaignName}</h2>
+            <h2>{onClick ? <button type="button" className="card-title-button" aria-label={`Open campaign ${campaignName}`}
+                onClick={event => { event.stopPropagation(); onClick(); }}>{campaignName}</button> : campaignName}</h2>
+            {onEditEmotions && (canEditCampaignEmotions(status)
+                ? <button className="btn-secondary btn--compact" type="button" disabled={deleting}
+                    onClick={event => { event.stopPropagation(); onEditEmotions(); }}>Edit emotions</button>
+                : <p className="explainability-meta">{emotionEditRestriction(status)}</p>)}
             {/* brand goes null if a campaign lost its brand row - no fallback = dead page */}
             <p className="form-label">{(brand ?? "").toUpperCase()}</p>
 
@@ -117,8 +124,8 @@ export function CreatorCard({ creator, onClick, threshold, showScore = true, onD
         .map(([k]) => k);
 
     // green if they comfortably cleared the bar, amber if they only just scraped in
-    const score = Math.round(creator.vibeMatchScore ?? 0);
-    const cleared = score >= (threshold ?? 70);
+    const score = Number((creator.vibeMatchScore ?? 0).toFixed(2));
+    const cleared = (creator.vibeMatchScore ?? 0) >= (threshold ?? 70);
 
     return (
         <div className="campaign-card" onClick={onClick}>
@@ -154,7 +161,8 @@ export function CreatorCard({ creator, onClick, threshold, showScore = true, onD
             {/* face to the name */}
             <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                 <CreatorAvatar name={creator.name} src={creator.profileImageUrl} size={44} />
-                <h2 style={{ margin: 0 }}>{creator.name}</h2>
+                <h2 style={{ margin: 0 }}>{onClick ? <button type="button" className="card-title-button" aria-label={`View creator ${creator.name}`}
+                    onClick={event => { event.stopPropagation(); onClick(); }}>{creator.name}</button> : creator.name}</h2>
             </div>
 
             {/* the match score is THE thing on this card now - big, coloured, first thing
@@ -174,13 +182,14 @@ export function CreatorCard({ creator, onClick, threshold, showScore = true, onD
                             NEEDED ≥{threshold}%
                         </p>
                     )}
+                    <MatchExplanation explanation={creator.matchExplanation} />
                 </div>
             )}
 
             {/* platforms with handle and follower count */}
-            {creator.platforms.map(p => (
+            {(creator.platforms ?? []).map(p => (
                 <p key={p.name} style={{ fontFamily: "var(--custom-body)", fontSize: "13px", color: "var(--text)", margin: "0.2rem 0" }}>
-                    {p.name} · {p.handle} · {p.followers.toLocaleString()} followers
+                    {p.name} · {p.handle} · {p.followers == null ? "Audience unavailable" : `${p.followers.toLocaleString()} ${p.name?.toLowerCase() === "youtube" ? "subscribers" : "followers"}`}
                 </p>
             ))}
 

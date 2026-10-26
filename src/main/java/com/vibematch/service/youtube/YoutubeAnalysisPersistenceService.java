@@ -113,11 +113,11 @@ public class YoutubeAnalysisPersistenceService {
         candidateRepository.saveAndFlush(candidate);
         List<YoutubeShortCandidate> history = new ArrayList<>(candidateRepository.findAnalysedForProfileRebuild(creatorId, YoutubeAnalysisState.ANALYSED));
         history.removeIf(c -> c.getId().equals(id)); history.add(candidate);
-        history.removeIf(c -> c.getSourceSnapshot() == null || !EmotionBlend.VERSION.equals(c.getMappingVersion()));
-        history.sort(Comparator.comparing(YoutubeShortCandidate::getPublishedAt).thenComparing(YoutubeShortCandidate::getYoutubeVideoId));
+        history = new ArrayList<>(ProfileEvidence.contributingVideos(history));
         var readings = history.stream().map(c -> ContentEmotionOutput.defaultImportance(c.getId().toString(), ContentSignalType.VISUAL_ANALYSIS,
                 c.getPublishedAt(), EmotionProfiles.typed(c.getSourceSnapshot().contentScores()))).toList();
         handler.rebuildCreatorProfile(creator, readings);
+        if (creator.getEmotionalProfile() != null) creator.getEmotionalProfile().setEvidenceCoverage(ProfileEvidence.coverage(history));
         creatorRepository.save(creator);
         if (scoreRepository != null) scoreRepository.deleteByCreatorId(creatorId);
         if (filterService != null) filterService.evictAllCachedCandidates();

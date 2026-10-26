@@ -35,6 +35,10 @@ class YoutubeAnalysisPersistenceServiceTest {
         return new YoutubeVideoEmotionAnalysisResult(candidate.getId(),"test-model","test-prompt",new PlutchikScores(.8,.8,0,0,0,0,0,0),"joy",1,List.of(),List.of(),"Summary");
     }
     @Test void persistsAllSourcesReplaysBlendsOnceAndReturnsIdenticalCachedViews() {
+        creator.setEmotionalProfile(EmotionalProfile.builder().emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
+                .emotions(new EmotionVector(.5,.5,0,0,0,0,0,0)).build());
+        var scores=mock(VibeMatchScoreRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"scoreRepository",scores);
         var current=candidate("current","2026-10-02T00:00:00Z");
         var legacy=candidate("legacy","2026-10-01T00:00:00Z");legacy.setAnalysisState(YoutubeAnalysisState.ANALYSED);
         when(candidates.findAnalysedForProfileRebuild(creator.getId(),YoutubeAnalysisState.ANALYSED)).thenReturn(List.of(current,legacy,current));
@@ -46,6 +50,11 @@ class YoutubeAnalysisPersistenceServiceTest {
         assertNull(result.providerScores().get("imentivAudio").get("trust"));
         assertEquals("audio-job",current.getSourceSnapshot().sources().get("imentivAudio").providerId());
         assertEquals(EmotionBlend.VERSION,current.getMappingVersion());
+        var coverage=creator.getEmotionalProfile().getEvidenceCoverage();
+        assertEquals(1,coverage.contributingVideoCount());
+        assertEquals(current.getAnalysedAt(),coverage.lastAnalysedAt());
+        assertEquals(Map.of("gemini",1,"imentivAudio",1,"imentivText",1),coverage.sourceVideoCounts());
+        verify(scores).deleteByCreatorId(creator.getId());
         var readings=ArgumentCaptor.forClass(List.class);verify(handler).rebuildCreatorProfile(eq(creator),readings.capture());
         assertEquals(1,readings.getValue().size());assertEquals(.55,((ContentEmotionOutput)readings.getValue().getFirst()).emotionScores().get(ProfileEmotions.JOY),1e-9);
         var cached=service.getCompletedResult(current.getId());

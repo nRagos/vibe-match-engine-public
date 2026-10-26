@@ -27,10 +27,15 @@ import lombok.Setter;
 @Builder
 public class CreateCampaignDTO {
 
+    @jakarta.validation.Valid
+    private CampaignSuggestion campaignSuggestion;
+
     @NotBlank
+    @jakarta.validation.constraints.Size(max = 255)
     private String campaignName;
 
     @NotBlank
+    @jakarta.validation.constraints.Size(max = 255)
     private String brand;
 
     private String description;
@@ -43,6 +48,7 @@ public class CreateCampaignDTO {
     private String region;
 
     @Builder.Default
+    @jakarta.validation.Valid
     private List<PlatformFollowerRangeDTO> platformRequirements = new ArrayList<>();
 
     @Builder.Default

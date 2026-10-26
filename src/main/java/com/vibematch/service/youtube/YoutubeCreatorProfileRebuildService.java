@@ -36,6 +36,10 @@ public class YoutubeCreatorProfileRebuildService {
     private final YoutubeShortCandidateRepository candidateRepository;
     private final CreatorRepository creatorRepository;
     private final CreatorEmotionalProfileUpdater profileUpdater;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.vibematch.repository.VibeMatchScoreRepository scoreRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.vibematch.service.CreatorFilterService filterService;
 
     /**
      * Creates the profile rebuild service.
@@ -77,14 +81,17 @@ public class YoutubeCreatorProfileRebuildService {
                         creatorId,
                         YoutubeAnalysisState.ANALYSED);
 
-        List<ContentEmotionOutput> chronologicalOutputs = analysedCandidates.stream()
-                .filter(c -> com.vibematch.service.support.EmotionBlend.VERSION.equals(c.getMappingVersion()) && c.getSourceSnapshot() != null)
+        var contributors = com.vibematch.service.support.ProfileEvidence.contributingVideos(analysedCandidates);
+        List<ContentEmotionOutput> chronologicalOutputs = contributors.stream()
                 .map(c -> ContentEmotionOutput.defaultImportance(c.getId().toString(), ContentSignalType.VISUAL_ANALYSIS, c.getPublishedAt(),
                         com.vibematch.service.support.EmotionProfiles.typed(c.getSourceSnapshot().contentScores())))
                 .toList();
         if (chronologicalOutputs.isEmpty()) throw new YoutubeConflictException("Refresh this creator's analysis before rebuilding.");
         profileUpdater.rebuildCreatorEmotionalProfile(creator, chronologicalOutputs);
+        creator.getEmotionalProfile().setEvidenceCoverage(com.vibematch.service.support.ProfileEvidence.coverage(contributors));
         creatorRepository.saveAndFlush(creator);
+        if (scoreRepository != null) scoreRepository.deleteByCreatorId(creatorId);
+        if (filterService != null) filterService.evictAllCachedCandidates();
     }
 
 }

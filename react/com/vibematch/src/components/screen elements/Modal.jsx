@@ -1,46 +1,20 @@
-import { useEffect, useRef } from "react";
+import { useId, useRef } from "react";
+import useDialogFocus from "../../utils/useDialogFocus";
 
 // the popup shell everything borrows - overlay, escape, click-outside. modals just bring content
-export default function Modal({ open, onClose, title, subtitle, maxWidth = "744px", children }) {
+export default function Modal({ open, onClose, title, subtitle, maxWidth = "744px", closeDisabled = false, children }) {
     const panel = useRef(null);
-    useEffect(() => {
-        if (!open) return;
-        const opener = document.activeElement;
-        (panel.current?.querySelector("[data-modal-close]") ?? panel.current)?.focus({ preventScroll: true });
-        return () => { if (opener?.isConnected) opener.focus?.({ preventScroll: true }); };
-    }, [open]);
-
-    // escape to close, and only while we're open so listeners don't pile up
-    useEffect(() => {
-        if (!open) return;
-        const handleKey = (e) => {
-            if (e.key === "Escape") onClose();
-            if (e.key !== "Tab") return;
-            const controls = [...panel.current.querySelectorAll('button, a[href], input, select, textarea, iframe, [tabindex]')]
-                .filter(control => control.tabIndex >= 0 && !control.disabled && control.getClientRects().length > 0);
-            const first = controls[0], last = controls.at(-1);
-            if (!first) { e.preventDefault(); panel.current.focus(); }
-            else if (e.shiftKey && (document.activeElement === first || !panel.current.contains(document.activeElement))) {
-                e.preventDefault(); last.focus();
-            } else if (!e.shiftKey && (document.activeElement === last || !panel.current.contains(document.activeElement))) {
-                e.preventDefault(); first.focus();
-            }
-        };
-        window.addEventListener("keydown", handleKey);
-        return () => window.removeEventListener("keydown", handleKey);
-    }, [open, onClose]);
+    const titleId = useId();
+    useDialogFocus(panel, open, onClose, closeDisabled);
 
     if (!open) return null;
-
-    // aria-labelledby needs something to point at. safe to hardcode - we swap modals, never stack them
-    const titleId = "modal-title";
 
     return (
         <div
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            onClick={onClose}
+            onClick={() => { if (!closeDisabled) onClose(); }}
             style={{
                 position: "fixed",
                 inset: 0,
@@ -109,6 +83,7 @@ export default function Modal({ open, onClose, title, subtitle, maxWidth = "744p
                     <button
                         data-modal-close
                         onClick={onClose}
+                        disabled={closeDisabled}
                         aria-label="Close"
                         style={{
                             background: "transparent",

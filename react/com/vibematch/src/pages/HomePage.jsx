@@ -8,12 +8,16 @@ const DASH = '—';
 
 export default function HomePage() {
     const [stats, setStats] = useState(null);
+    const [statsError, setStatsError] = useState(false);
+    const [reloadToken, setReloadToken] = useState(0);
 
     useEffect(() => {
+        let cancelled = false;
         fetchDashboardStats()
-            .then(setStats)
-            .catch(() => setStats(null));
-    }, []);
+            .then(value => { if (!cancelled) { setStats(value); setStatsError(false); } })
+            .catch(() => { if (!cancelled) { setStats(null); setStatsError(true); } });
+        return () => { cancelled = true; };
+    }, [reloadToken]);
 
     return (
         <div className="home-page">
@@ -46,6 +50,11 @@ export default function HomePage() {
                 </section>
             </header>
 
+            {statsError && <div className="request-error" role="alert">
+                <span>Dashboard statistics could not be loaded.</span>
+                <button className="pill" type="button" onClick={() => { setStatsError(false); setReloadToken(value => value + 1); }}>Try again</button>
+            </div>}
+
             {/* separate use cases, NOT a numbered process - they aren't steps */}
             <section className="home-actions" aria-labelledby="capabilities-title">
                 <h2 id="capabilities-title" className="visually-hidden">What you can do</h2>
@@ -69,7 +78,7 @@ export default function HomePage() {
                     </div>
                     <div className="home-about-point" style={{ "--point": "#7fa88a" }}>
                         <h3>We read the creators</h3>
-                        <p>AI profiles their real content — video, audio, images — on those same axes.</p>
+                        <p>Video context, vocal expression and text are analysed on those same emotion axes.</p>
                     </div>
                     <div className="home-about-point" style={{ "--point": "#7191a8" }}>
                         <h3>Get a ranked shortlist</h3>

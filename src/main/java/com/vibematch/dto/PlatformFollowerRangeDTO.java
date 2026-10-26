@@ -27,4 +27,10 @@ public class PlatformFollowerRangeDTO {
 
     @PositiveOrZero
     private long followerMax;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @jakarta.validation.constraints.AssertTrue(message = "Maximum followers must be at least the minimum")
+    public boolean isValidRange() {
+        return followerMax >= followerMin;
+    }
 }

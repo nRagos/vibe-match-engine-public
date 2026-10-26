@@ -72,6 +72,11 @@ public class VibeMatchService {
         result.setOverallScore(score);
         result.setMeetsThreshold(score.compareTo(campaign.getVibeMatchThreshold()) >= 0);
         result.setCalculatedAt(Instant.now());
+        var profile = creator.getEmotionalProfile();
+        result.setExplanationSnapshot(new com.vibematch.dto.MatchExplanation(
+                com.vibematch.dto.EmotionalProfileDTO.fromVector(campaign.getTargetEmotionalProfile().getEmotions()).values(),
+                com.vibematch.dto.EmotionalProfileDTO.fromVector(profile.getEmotions()).values(),
+                profile.getEmotionalModel(), profile.getUpdatedAt(), profile.getEvidenceCoverage(), result.getCalculatedAt()));
 
         return Objects.requireNonNull(
                 vibeMatchScoreRepository.save(result),

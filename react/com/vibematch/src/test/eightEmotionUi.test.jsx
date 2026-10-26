@@ -9,6 +9,7 @@ import { EMOTION_KEYS, EMPTY_EMOTIONS, validateSuggestedProfile } from "../compo
 import { buildTimeline, clickTime, dragTime, timelineReading } from "../utils/videoTimeline";
 import { suggestVibeWeights, reviewCampaignEmotions } from "../controllers/campaignController";
 import { analyseWithStream, fetchVideoTimeline } from "../controllers/youtubeController";
+import { suggestionResponse } from "./explainabilityFixtures";
 
 vi.mock("../controllers/campaignController", () => ({ suggestVibeWeights: vi.fn(), reviewCampaignEmotions: vi.fn() }));
 vi.mock("../controllers/youtubeController", () => ({ fetchVideoTimeline: vi.fn(), analyseWithStream: vi.fn() }));
@@ -22,7 +23,7 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
 
 describe("eight independent campaign strengths", () => {
     it("applies a complete suggestion to eight editable controls", async () => {
-        suggestVibeWeights.mockResolvedValueOnce({usable:true,emotionalProfile:profile,summary:"Joyful reassurance"});
+        suggestVibeWeights.mockResolvedValueOnce(suggestionResponse(profile));
         render(<CampaignForm />);fireEvent.click(screen.getByRole("button",{name:"SUGGEST WEIGHTS"}));
         await waitFor(()=>expect(screen.getByRole("slider",{name:"Joy"}).getAttribute("aria-valuenow")).toBe("75"));
         expect(EMOTION_KEYS.every(key=>screen.getByRole("slider",{name:new RegExp(`^${key}$`,"i")}))).toBe(true);
@@ -65,10 +66,10 @@ describe("eight independent campaign strengths", () => {
     });
     it("reviews preserved targets through the eight-field patch contract",async()=>{
         reviewCampaignEmotions.mockResolvedValueOnce({id:"campaign",emotionalProfile:profile,emotionReviewRequired:false});
-        const saved=vi.fn();render(<CampaignEmotionReview campaign={{id:"campaign",emotionalProfile:profile}} onSaved={saved}/>);
+        const saved=vi.fn();render(<CampaignEmotionReview campaign={{id:"campaign",status:"APPROVED",emotionalProfile:profile,emotionReviewRequired:true}} onSaved={saved}/>);
         fireEvent.click(screen.getByRole("button",{name:"Confirm strengths & continue"}));
         await waitFor(()=>expect(saved).toHaveBeenCalled());
-        expect(reviewCampaignEmotions).toHaveBeenLastCalledWith("campaign",profile);
+        expect(reviewCampaignEmotions).toHaveBeenLastCalledWith("campaign",profile,null);
     });
 });
 

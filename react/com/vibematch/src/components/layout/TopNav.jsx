@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { Home, BarChart3, Microscope, Settings, Users } from 'lucide-react';
 import SettingsPanel from './SettingsPanel';
 
@@ -16,13 +16,13 @@ function TopNav() {
             <header className="topnav">
 
                 {/* the brand corner - little black tile + name + fancy tagline */}
-                <div className="topnav-brand">
+                <Link to="/" className="topnav-brand" aria-label="VibeMatch home">
                     <img src="/logo.svg" alt="" className="topnav-logo" />
                     <div>
                         <div className="topnav-name">VibeMatch</div>
                         <div className="topnav-tagline">Insight Engine</div>
                     </div>
-                </div>
+                </Link>
 
                 {/* the actual nav - "end" on home stops it lighting up for every route */}
                 <nav className="topnav-links" aria-label="Main">

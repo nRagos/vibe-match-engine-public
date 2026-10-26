@@ -43,6 +43,10 @@ import lombok.Setter;
 @Builder
 public class EmotionalProfile {
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "evidence_coverage")
+    private com.vibematch.dto.EvidenceCoverage evidenceCoverage;
+
     /**
      * The unique identifier for this emotional profile.
      */

@@ -6,8 +6,7 @@ import { EMOTION_KEYS } from "../components/screen elements/emotionHeatmapConfig
 
 // within this many points = "basically nailed it"
 const CLOSE_ENOUGH = 10;
-// an emotion the brand dialled below this isn't something they really asked for,
-// so it doesn't count as a strength when the creator happens to match it
+// Prefer prominent campaign targets, while retaining useful matches on low targets.
 const ASKED_FOR = 30;
 
 // one row per emotion both sides have: target, measured, and the gap between them.
@@ -27,33 +26,47 @@ export function emotionGaps(campaignEmotions = {}, creatorEmotions = {}) {
 // the stuff the brand actually wanted AND the creator delivers, best first
 export function strengths(gaps, count = 2) {
     return gaps
-        .filter((g) => g.target >= ASKED_FOR && Math.abs(g.gap) <= CLOSE_ENOUGH)
-        .sort((a, b) => b.target - a.target)
+        .filter((g) => Math.abs(g.gap) <= CLOSE_ENOUGH)
+        .sort((a, b) => Number(b.target >= ASKED_FOR) - Number(a.target >= ASKED_FOR)
+            || (a.target >= ASKED_FOR ? b.target - a.target : Math.abs(a.gap) - Math.abs(b.gap)))
         .slice(0, count);
 }
 
 // the biggest misses - "low" if they under-deliver, "too much" if they overshoot
 export function penalties(gaps, count = 2) {
-    return gaps.filter((g) => Math.abs(g.gap) > CLOSE_ENOUGH).slice(0, count);
+    return gaps.filter((g) => Math.abs(g.gap) > CLOSE_ENOUGH)
+        .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)).slice(0, count);
+}
+
+export function displayStrength(value) {
+    return Number(value.toFixed(1)).toString();
 }
 
 function describePenalty(g) {
-    const direction = g.gap < 0 ? "low" : "too much";
-    return `${direction} ${g.key} (wanted ${Math.round(g.target)}, got ${Math.round(g.measured)})`;
+    const direction = g.gap < 0 ? "below" : "above";
+    return `${g.key} is ${displayStrength(Math.abs(g.gap))} points ${direction} your target`;
 }
 
-// e.g. "Strong on anticipation and joy; penalised for low trust (wanted 70, got 25)."
+// Shared deterministic wording for the score UI and PDF reports.
 export function plainSummary(gaps) {
-    const good = strengths(gaps).map((g) => g.key);
+    if (!gaps.length) return "A detailed explanation was not recorded for this score. Rerun matching to add one.";
+    if (gaps.length === EMOTION_KEYS.length && gaps.every(g => Math.abs(g.gap) <= CLOSE_ENOUGH))
+        return "The communicated tone closely matches your campaign across all eight emotions.";
+    const good = strengths(gaps).map((g) => g.target < ASKED_FOR ? `the low ${g.key} target` : g.key);
     const bad = penalties(gaps).map(describePenalty);
 
     const parts = [];
-    if (good.length) parts.push(`Strong on ${good.join(" and ")}`);
-    if (bad.length) parts.push(`penalised for ${bad.join(" and ")}`);
-    if (!parts.length) return "Close to the target across the board, with no single emotion standing out.";
+    if (good.length) parts.push(`Close to your target for ${good.join(" and ")}`);
+    if (bad.length) parts.push(`the largest differences are: ${bad.join(" and ")}`);
+    if (!parts.length) return "The available emotion strengths are close to your target.";
 
     const sentence = parts.join("; ");
     return sentence.charAt(0).toUpperCase() + sentence.slice(1) + ".";
+}
+
+export function explanationGaps(explanation) {
+    if (!explanation) return [];
+    return emotionGaps(explanation.campaignStrengths, explanation.creatorStrengths);
 }
 
 // how comfortably they cleared the bar. everyone in a shortlist already passed,
