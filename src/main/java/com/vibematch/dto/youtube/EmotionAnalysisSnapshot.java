@@ -2,7 +2,16 @@ package com.vibematch.dto.youtube;
 
 import java.util.*;
 
-/** One current, bounded persisted reading per video, with enough provenance to replay the blend. */
+/**
+ * Stores one bounded video reading with provenance needed to replay its source blend.
+ * <p>
+ * Source availability, mapping version, and effective per-emotion weights travel
+ * with the aggregate scores. This distinguishes an unavailable source from a real
+ * zero reading and lets profile rebuilding use the same inputs as persistence.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 public record EmotionAnalysisSnapshot(String mappingVersion, Map<String, Source> sources,
         Map<String, Double> contentScores, Map<String, Map<String, Double>> effectiveWeights) {
     public record Source(String status, Map<String, Double> scores, String providerId, String inputKind,

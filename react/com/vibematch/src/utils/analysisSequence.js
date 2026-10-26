@@ -1,4 +1,10 @@
-/** Finish older videos before streaming the latest. One operation per video, with explicit retries. */
+/**
+ * Orders older-candidate analysis before streaming the latest video.
+ * Deduplication keeps the latest candidate out of the batch, and cancellation is
+ * checked between stages before starting any further provider work.
+ *
+ * @author Gabriel Chetty
+ */
 export async function analyseCandidateSequence(candidates, analyseBatch, streamLatest, signal) {
     signal?.throwIfAborted();
     if (!candidates.length) throw new Error("No videos to analyse.");

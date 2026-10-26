@@ -1,3 +1,10 @@
+/**
+ * Keeps keyboard focus within an open dialog and restores the opening control.
+ * Disclosure summaries participate in the focus order, and inherited disabled
+ * controls are skipped while a save is in progress.
+ *
+ * @author Gabriel Chetty
+ */
 import { useEffect } from "react";
 
 /** Shared focus, scrolling, and Escape behaviour for modal panels and the settings drawer. */

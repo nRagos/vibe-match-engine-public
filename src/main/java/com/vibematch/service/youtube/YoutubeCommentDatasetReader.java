@@ -17,7 +17,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 
-/** Internal, provider-neutral input for a future audience-comment processor. No HTTP export endpoint. */
+/**
+ * Reads a retained comment dataset for internal, provider-neutral processing.
+ * <p>
+ * Only the current, unexpired dataset identifier can be read. The payload is copied
+ * out of storage before JSONL processing, avoiding a database transaction held open
+ * while the caller consumes comments. No HTTP export endpoint is exposed here.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Service
 public class YoutubeCommentDatasetReader {
     private final YoutubeCommentPreparationStore store;

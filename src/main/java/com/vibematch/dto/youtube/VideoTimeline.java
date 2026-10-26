@@ -3,6 +3,17 @@ package com.vibematch.dto.youtube;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Carries time-local emotion readings for the video player, in seconds and unit strengths.
+ * <p>
+ * Intervals retain separate video and voice readings alongside the blended scores.
+ * Audio coverage describes measured time within a bin, not confidence. Missing
+ * readings remain unavailable instead of becoming measured zeroes. Whole-summary
+ * text analysis has no timed observations and is excluded from this timeline.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 public record VideoTimeline(String status, String mappingVersion, double durationSeconds,
         int intervalSeconds, List<Interval> intervals, String analysisState, String failureDetails) {
     public VideoTimeline(String status, String mappingVersion, double durationSeconds, int intervalSeconds, List<Interval> intervals) {

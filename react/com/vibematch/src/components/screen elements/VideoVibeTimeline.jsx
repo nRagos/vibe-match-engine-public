@@ -1,3 +1,10 @@
+/**
+ * Connects saved interval readings to the player's clock and seek controls.
+ * Dragging previews a timestamp while paused; releasing commits a single seek.
+ * Analysis refresh is explicit, and only successful timelines enter the local cache.
+ *
+ * @author Gabriel Chetty
+ */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EMOTION_COLOURS } from "./emotionHeatmapConfig";
 import { analyseWithStream, fetchVideoTimeline } from "../../controllers/youtubeController";

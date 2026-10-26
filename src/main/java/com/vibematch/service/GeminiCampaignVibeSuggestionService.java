@@ -14,7 +14,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.*;
 import java.time.Duration;
 import java.util.*;
-/** Eight independent target strengths; cache is advisory, bounded, and never persisted. */
+/**
+ * Produces advisory campaign strengths with a reason for every emotion.
+ * <p>
+ * The response is accepted only when strengths, reasons, and provenance satisfy the
+ * suggestion contract. The bounded cache is prompt-version specific and does not
+ * persist a campaign; only a later campaign save accepts the suggestion permanently.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Service
 public class GeminiCampaignVibeSuggestionService {
     private static final Logger log = LoggerFactory.getLogger(GeminiCampaignVibeSuggestionService.class);

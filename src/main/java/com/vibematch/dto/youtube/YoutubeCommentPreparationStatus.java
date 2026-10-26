@@ -3,7 +3,16 @@ package com.vibematch.dto.youtube;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Preparation progress and the previous/current successful dataset; never includes comment text. */
+/**
+ * Reports the latest preparation attempt and any unexpired successful dataset.
+ * <p>
+ * A failed or running replacement attempt can coexist with a previously prepared
+ * dataset. Clients must read attempt status and dataset availability independently;
+ * comment text is deliberately excluded from this public response.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 public record YoutubeCommentPreparationStatus(
         UUID candidateId, UUID attemptId, String status, Instant requestedAt, Instant finishedAt,
         String failureDetails, Dataset dataset) {

@@ -1,6 +1,14 @@
 package com.vibematch.dto;
 
-/** Public justification for a suggestion; an inferred reading may have no explicit brief cue. */
+/**
+ * Connects one suggested emotion to the campaign brief or an explicitly inferred reading.
+ * <p>
+ * An explicit cue must occur in the original brief. Inferred interpretations may
+ * omit a cue, allowing the UI to distinguish interpretation from quoted evidence.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 public record EmotionRationale(String reason, String briefCue, Boolean inferred) {
     public boolean validFor(String brief) {
         return reason != null && !reason.isBlank() && reason.length() <= 600 && inferred != null

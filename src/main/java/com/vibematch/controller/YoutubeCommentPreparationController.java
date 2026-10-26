@@ -12,6 +12,16 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
+/**
+ * Exposes explicit comment preparation and lightweight progress reads for a Short.
+ * <p>
+ * These endpoints collect public audience reactions for later processing. They do
+ * not invoke emotion-analysis providers or change the creator's emotional profile.
+ * Responses contain preparation metadata rather than the stored comment text.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @RestController
 @RequestMapping("/api/v1/youtube/short-candidates/{candidateId}/comments")
 public class YoutubeCommentPreparationController {

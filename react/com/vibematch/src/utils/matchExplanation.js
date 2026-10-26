@@ -1,8 +1,12 @@
+/**
+ * Generates deterministic score wording shared by the interface and PDF exports.
+ * Comparisons use full decimal precision; only displayed strengths are rounded.
+ * The summary describes communicated content tone rather than creator personality.
+ *
+ * @author Gabriel Chetty
+ */
 import { clampPercent } from "./formatters";
 import { EMOTION_KEYS } from "../components/screen elements/emotionHeatmapConfig";
-
-// turns "campaign wanted X, creator gives Y" into words a brand manager can act on.
-// lives on its own so the pdf AND the on-screen explainability (#14) can share it
 
 // within this many points = "basically nailed it"
 const CLOSE_ENOUGH = 10;
@@ -23,7 +27,7 @@ export function emotionGaps(campaignEmotions = {}, creatorEmotions = {}) {
         .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
 }
 
-// the stuff the brand actually wanted AND the creator delivers, best first
+// Prefer close prominent targets; matching a low target also describes useful restraint.
 export function strengths(gaps, count = 2) {
     return gaps
         .filter((g) => Math.abs(g.gap) <= CLOSE_ENOUGH)

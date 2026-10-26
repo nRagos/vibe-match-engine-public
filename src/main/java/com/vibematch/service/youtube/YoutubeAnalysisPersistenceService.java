@@ -16,7 +16,17 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.*;
 
-/** Short transactions: claim/fence, persist all sources, replay canonical history. No provider calls here. */
+/**
+ * Owns short transactions for claiming, completing, and rebuilding video analysis.
+ * <p>
+ * Attempt identifiers fence superseded workers while creator locking serialises
+ * profile updates. Successful source snapshots, timeline data, rebuilt strengths,
+ * and evidence coverage are persisted together, and obsolete campaign scores are
+ * invalidated. Provider calls stay outside these database transactions.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Service
 public class YoutubeAnalysisPersistenceService {
     private final YoutubeShortCandidateRepository candidateRepository;

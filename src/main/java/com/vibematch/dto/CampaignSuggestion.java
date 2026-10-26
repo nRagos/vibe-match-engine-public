@@ -10,7 +10,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Latest accepted advisory suggestion, independent of the manager's final strengths. */
+/**
+ * Records the latest accepted campaign suggestion independently of the final targets.
+ * <p>
+ * The original brief, strengths, and per-emotion reasons remain unchanged after
+ * manual adjustments. The current brief supports stale-rationale detection. An AI
+ * suggestion must include all eight reasons and provenance; a manual origin carries
+ * no invented AI rationale. Profile values use the UI's independent 0-100 scale.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 public record CampaignSuggestion(String origin, String brief, Map<String, Double> emotionalProfile,
         String summary, Map<String, EmotionRationale> rationales, String model, String promptVersion,
         Instant generatedAt, String currentBrief) {

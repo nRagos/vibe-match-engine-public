@@ -12,45 +12,14 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Maps Imentiv's nine audio emotions onto the project's Plutchik {@link ProfileEmotions} axes.
+ * Adapts Imentiv audio observations through the versioned Plutchik crosswalk.
  * <p>
- * Six of Imentiv's emotions have a direct Plutchik counterpart and are copied across
- * unchanged: {@code happy} to {@link ProfileEmotions#JOY}, {@code angry} to
- * {@link ProfileEmotions#ANGER}, {@code sad} to {@link ProfileEmotions#SADNESS},
- * {@code fear} to {@link ProfileEmotions#FEAR}, {@code surprise} to
- * {@link ProfileEmotions#SURPRISE}, and {@code disgust} to {@link ProfileEmotions#DISGUST}.
+ * Only supported, measured audio labels contribute. Missing values remain absent,
+ * and Trust and Anticipation have no audio mapping. This avoids diluting other
+ * sources with synthetic zeroes when the per-emotion blend is calculated.
  * </p>
- * <p>
- * {@code neutral}, {@code other}, and {@code unknown} are discarded entirely. {@code neutral}
- * represents the absence of emotional signal, not a positive reading on any Plutchik axis.
- * {@code other} and {@code unknown} are catch-all buckets for content Imentiv couldn't
- * confidently attribute to a named category; they are not semantically meaningful enough
- * to derive any specific Plutchik axis from, so mapping them anywhere would manufacture a
- * signal that isn't really there.
- * </p>
- * <p>
- * {@link ProfileEmotions#TRUST} and {@link ProfileEmotions#ANTICIPATION} both have no
- * Imentiv audio correlate and are <strong>deliberately excluded from the returned map
- * entirely</strong>, rather than being set to {@code 0.0}:
- * </p>
- * <ul>
- *     <li>Trust is a relational emotion (it describes a stance toward someone or
- *     something) that prosody alone cannot reliably measure.</li>
- *     <li>Imentiv's audio API does not return a boredom (or any other anticipation-adjacent)
- *     field to derive anticipation from. An earlier design inverted a hypothetical
- *     {@code boredom} score into anticipation, but that field does not exist in Imentiv's
- *     real response, and {@code other}/{@code unknown} are not meaningful enough to repurpose
- *     for this.</li>
- * </ul>
- * <p>
- * A {@code 0.0} reading and a missing measurement are not the same thing: audio prosody
- * genuinely cannot measure Trust or Anticipation, so writing {@code 0.0} would assert a
- * real (and wrong) "no trust"/"no anticipation" reading, which then dilutes Gemini's
- * visual measurement of those axes once both signals are aggregated. Omitting the keys
- * instead means {@link com.vibematch.service.CreatorEmotionalProfileBuilder}'s aggregation
- * only weighs signals that actually measured a given dimension, so Gemini's visual signal
- * remains the sole contributor to Trust and Anticipation.
- * </p>
+ *
+ * @author Gabriel Chetty
  */
 public class ImentivAudioEmotionMapper {
 
@@ -61,9 +30,9 @@ public class ImentivAudioEmotionMapper {
      * Converts Imentiv's audio emotion scores into a partial Plutchik score map.
      *
      * @param imentivEmotions Imentiv's raw audio emotion scores
-     * @return map containing the six measurable {@link ProfileEmotions} axes, each clamped
-     *         to {@code [0.0, 1.0]}; {@link ProfileEmotions#TRUST} and
-     *         {@link ProfileEmotions#ANTICIPATION} are deliberately absent, see class javadoc
+     * @return measured, supported axes in {@code [0.0, 1.0]}; missing axes, Trust,
+     *         and Anticipation remain absent
+     * @throws IllegalArgumentException if a supplied native score is outside the unit range
      * @throws NullPointerException if {@code imentivEmotions} is {@code null}
      */
     public static Map<ProfileEmotions, Double> toPlutchikScores(ImentivAudioEmotions imentivEmotions) {
@@ -80,7 +49,7 @@ public class ImentivAudioEmotionMapper {
      * @param imentivEmotions Imentiv's raw audio emotion scores
      * @param postedAt original publication time, or {@code null} when unavailable
      * @return audio-analysis output with importance {@code 1.0}, whose {@code emotionScores}
-     *         contains only the six measurable axes (no Trust or Anticipation)
+     *         contains only supported measured axes (no Trust or Anticipation)
      * @throws NullPointerException if {@code contentId} or {@code imentivEmotions} is {@code null}
      */
     public static ContentEmotionOutput toAudioAnalysisOutput(

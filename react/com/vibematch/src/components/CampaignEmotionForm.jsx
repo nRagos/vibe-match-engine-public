@@ -1,3 +1,10 @@
+/**
+ * Shares saved-emotion editing between the modal and required legacy review.
+ * Draft strengths and accepted rationale stay local until Save succeeds. Manual
+ * edits preserve the original suggestion, while a complete new suggestion replaces it.
+ *
+ * @author Gabriel Chetty
+ */
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import PlutchikWheel from "./screen elements/PlutchikWheel";
 import { EMOTION_KEYS, EMOTION_COLOURS } from "./screen elements/emotionHeatmapConfig";
@@ -17,6 +24,7 @@ export default function CampaignEmotionForm({ campaign, onSaved, onCancel, onSav
     const alive = useRef(false);
     const keepEditing = useRef(null);
     const cancelButton = useRef(null);
+    // Keep raw input strings in the draft so clearing a field does not silently enter zero.
     const profile = parseEmotionDraft(draft);
     const valid = validEmotionDraft(profile);
     const emotionsChanged = campaignEmotionsChanged(campaign, profile);
@@ -48,6 +56,7 @@ export default function CampaignEmotionForm({ campaign, onSaved, onCancel, onSav
         const brief = campaign.description || campaign.campaignName;
         try {
             const result = await suggestVibeWeights(brief);
+            // Closing the editor or starting a newer request makes this result irrelevant.
             if (!alive.current || request !== revision.current) return;
             if (!result.usable) throw new Error(result.rejectionReason || "Describe a campaign mood before requesting a suggestion.");
             const accepted = acceptCampaignSuggestion(result, brief);
@@ -68,6 +77,7 @@ export default function CampaignEmotionForm({ campaign, onSaved, onCancel, onSav
         activeRequest.current = "saving";
         setBusy("saving"); setError(""); onSavingChange?.(true);
         try {
+            // Omitted metadata preserves the saved suggestion; manual edits do not replace it.
             const updated = await reviewCampaignEmotions(campaign.id, profile, suggestionChanged ? suggestion : null);
             if (alive.current && request === revision.current)
                 onSaved(updated, { emotionsChanged: emotionsChanged || reviewRequired });

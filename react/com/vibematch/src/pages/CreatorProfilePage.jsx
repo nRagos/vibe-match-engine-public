@@ -24,6 +24,12 @@ import { exportProfileAsTxt, exportProfileAsCsv, exportProfileAsXlsx } from "../
 // posts per chart view - more than this and you get the pager instead of a squished chart
 const WINDOW_SIZE = 20;
 
+/**
+ * Presents current creator evidence beside independently verified campaign score context.
+ * Analysis updates reload both, keeping a saved score's explanation and coverage together.
+ *
+ * @author Gabriel Chetty
+ */
 export default function CreatorProfilePage() {
     const location = useLocation();
     const { creator: initialCreator, campaign } = location.state ?? {};
@@ -51,6 +57,7 @@ export default function CreatorProfilePage() {
             setReadPending(true);
             if (campaign?.id) { setScorePending(true); setScoreError(""); }
             if (updated) { setScoreStale(true); setScoreContext(null); }
+            // Fetch campaign context separately: current profile data cannot explain an older saved score.
             const results = await Promise.allSettled([fetchCreatorProfile(initialCreator.id), fetchCreatorEmotionHeatmap(initialCreator.id), fetchCreatorContent(initialCreator.id),
                 campaign?.id ? fetchCreatorsForCampaign(campaign.id) : Promise.resolve(null)]);
             if (cancelled || current !== revision) return;

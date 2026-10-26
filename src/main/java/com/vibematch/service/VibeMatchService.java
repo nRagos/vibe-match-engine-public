@@ -24,8 +24,15 @@ import java.util.*;
  * canonical score for the creator/campaign pair and is updated on recalculation.
  * </p>
  *
+ * <p>
+ * Each recalculation saves the exact input strengths and profile evidence beside
+ * the result. The explanation describes the same eight equally weighted emotion
+ * gaps used in the score; display rounding does not alter threshold qualification.
+ * </p>
+ *
  * @author Kendall Sables
  * @author Karabo Motsileng
+ * @author Gabriel Chetty
  * @version 1.0
  * @since 2026-05-18
  */

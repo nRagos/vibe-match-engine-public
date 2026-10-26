@@ -24,7 +24,17 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/** On-demand background preparation only. No emotion provider or profile dependencies. */
+/**
+ * Coordinates on-demand background preparation of public YouTube comments.
+ * <p>
+ * One worker and a bounded local queue limit concurrent collection. Database leases
+ * coordinate ownership across application instances and make interrupted attempts
+ * recoverable on startup, status reads, and task completion. A successful collection
+ * is published as one dataset without invoking emotion-analysis services.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Service
 public class YoutubeCommentPreparationService {
     private static final Logger log = LoggerFactory.getLogger(YoutubeCommentPreparationService.class);

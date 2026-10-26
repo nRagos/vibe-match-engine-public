@@ -27,6 +27,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Builds creator browse and profile responses from persisted creator data.
+ * <p>
+ * Evidence coverage describes the current creator profile. Campaign-specific scores
+ * and their frozen explanations are supplied by the campaign-creators endpoint,
+ * rather than inferred from these browse-only responses.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Service
 public class CreatorQueryService {
 

@@ -4,7 +4,17 @@ import com.vibematch.model.enums.ProfileEmotions;
 import com.vibematch.service.support.EmotionProfiles;
 import java.util.*;
 
-/** Conservative, versioned engineering crosswalk; no cross-axis normalization or alias summation. */
+/**
+ * Maps supported Imentiv labels into the canonical eight-emotion vocabulary.
+ * <p>
+ * This versioned engineering crosswalk preserves independent intensities. Aliases
+ * mapping to the same axis use the maximum contribution instead of being summed,
+ * and unsupported or missing labels supply no measurement. The audio vocabulary
+ * is deliberately narrower than the text vocabulary.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 public final class ImentivPlutchikMapping {
     public static final String VERSION = "imentiv-plutchik-max-v1";
     private static final Map<String, Map<ProfileEmotions, Double>> TEXT = table();

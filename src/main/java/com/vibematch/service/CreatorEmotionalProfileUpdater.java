@@ -33,6 +33,12 @@ import java.util.Objects;
  * relationships remain stable.
  * </p>
  *
+ * <p>
+ * Video rebuilds receive coverage from the exact contributing history. Generic
+ * content updates clear video provenance because their input cannot establish
+ * which videos or sources contributed to the resulting profile.
+ * </p>
+ *
  * @author Gabriel Chetty
  * @version 2.0
  * @since 2026-08-09
