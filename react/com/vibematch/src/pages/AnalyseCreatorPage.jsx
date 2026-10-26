@@ -58,6 +58,10 @@ export default function AnalyseCreatorPage() {
     // tracks the open stream so a resubmission closes any previous one instead of
     // leaving it running in the background
     const eventSourceRef = useRef(null);
+    // "running", "done" or "failed" for the latest stream. a long analysis can outlive
+    // Azure's ~230s request limit on the batch call even though the stream finishes,
+    // so a single-Short run trusts the stream's own outcome over the batch error.
+    const streamStateRef = useRef("idle");
 
     const selectedCreator = useMemo(
         () => creators.find((creator) => creator.id === selectedCreatorId) ?? null,
@@ -123,6 +127,7 @@ export default function AnalyseCreatorPage() {
     function resetMultimodalState() {
         eventSourceRef.current?.close();
         eventSourceRef.current = null;
+        streamStateRef.current = "idle";
         setMultimodalStage("idle");
         setGeminiScores(null);
         setGeminiElapsedMs(null);
@@ -142,8 +147,11 @@ export default function AnalyseCreatorPage() {
 
     // opens the real time multimodal stream for one candidate, closing any previous
     // stream first so a resubmission never leaves an old connection running
-    function openMultimodalStream(candidateId) {
+    // singleShort: the stream covers the whole run, so its result can stand in for the
+    // batch response when that request is cut off
+    function openMultimodalStream(candidateId, singleShort) {
         eventSourceRef.current?.close();
+        streamStateRef.current = "running";
         setMultimodalStage("processing");
         setGeminiScores(null);
         setGeminiElapsedMs(null);
@@ -188,14 +196,23 @@ export default function AnalyseCreatorPage() {
                 setTextSkipReason(data.reason);
             },
             onAggregationComplete: (data) => {
+                streamStateRef.current = "done";
                 setAggregatedScores(data.emotionVector);
                 setSignalWeights(data.signalWeights);
                 setMultimodalStage("aggregated");
                 eventSourceRef.current?.close();
+                if (singleShort && data.analysis) {
+                    setAnalysis(data.analysis);
+                    setStatus("COMPLETE");
+                }
             },
             onFailed: (data) => {
+                streamStateRef.current = "failed";
                 setError(data.error || data.message || "Analysis stream failed.");
                 setMultimodalStage("idle");
+                if (singleShort) {
+                    setStatus("FAILED");
+                }
             },
         });
     }
@@ -264,7 +281,7 @@ export default function AnalyseCreatorPage() {
             // the SSE stream gives a real time view of the latest Short's own analysis
             // while the batch call below does the actual chronological work and profile
             // update; the two are independent requests against the same candidate set.
-            openMultimodalStream(latestCandidate.id);
+            openMultimodalStream(latestCandidate.id, discoveredCandidates.length === 1);
             // analyse the full chronological set so newer Shorts receive their
             // intended extra influence when the creator profile is rebuilt.
             const batchResult = await analyseYoutubeCandidates(
@@ -277,6 +294,11 @@ export default function AnalyseCreatorPage() {
             // another YouTube channel scan and avoid spending quota twice.
             if (discoveredCandidates.length > 0) {
                 setCandidate(discoveredCandidates[discoveredCandidates.length - 1]);
+            }
+            // for a single Short the stream ran the same analysis: a finished stream has
+            // already shown the result, and a running one will report its own outcome
+            if (discoveredCandidates.length === 1 && streamStateRef.current !== "failed") {
+                return;
             }
             setStatus("FAILED");
             setError(apiErrorMessage(requestError, "Creator analysis failed."));

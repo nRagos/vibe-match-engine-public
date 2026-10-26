@@ -33,7 +33,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * Events emitted, in order: {@code gemini-complete} or {@code gemini-skipped}, and either
  * {@code imentiv-complete} or {@code imentiv-skipped} (order between these depends on which
  * provider finishes first; a skipped Gemini falls back to the Imentiv signals alone),
- * then {@code aggregation-complete}, or {@code analysis-failed} in place of the remaining
+ * then {@code aggregation-complete} (which carries the stored {@code analysis} result),
+ * or {@code analysis-failed} in place of the remaining
  * events if a fatal error occurs. The initial {@code analysis-started} event is sent by the
  * controller before this service is invoked, since it does not depend on any provider call
  * completing.
@@ -116,7 +117,8 @@ public class YoutubeStreamingAnalysisService {
             YoutubeAnalysisResponse stored = persistenceService.getCompletedResult(candidateId);
             sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
                     "emotionVector", stored.creatorEmotionalProfile(),
-                    "signalWeights", signalWeights(true, false, false)));
+                    "signalWeights", signalWeights(true, false, false),
+                    "analysis", stored));
             return;
         }
 
@@ -259,9 +261,12 @@ public class YoutubeStreamingAnalysisService {
             throw failure;
         }
 
+        // carries the full stored result so the page can render it without waiting on the
+        // separate batch request, which Azure cuts off after ~230s on long analyses
         sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
                 "emotionVector", response.creatorEmotionalProfile(),
-                "signalWeights", signalWeights(geminiResult != null, audioOutput != null, textOutput != null)));
+                "signalWeights", signalWeights(geminiResult != null, audioOutput != null, textOutput != null),
+                "analysis", response));
     }
 
     private static void logLateGemini(UUID candidateId) {
