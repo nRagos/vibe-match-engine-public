@@ -11,6 +11,7 @@ import com.vibematch.model.enums.ProfileEmotions;
 import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
+import com.vibematch.service.CreatorEmotionalProfileBuilder;
 import com.vibematch.service.EmotionalProfileHandler;
 import com.vibematch.service.mapper.GeminiEmotionAnalysisMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +54,12 @@ public class YoutubeAnalysisPersistenceService {
 
     static final String GEMINI_UNAVAILABLE_WARNING =
             "Gemini visual analysis was unavailable; scores are derived from Imentiv audio analysis only.";
+
+    static final String GEMINI_UNAVAILABLE_WITH_TEXT_WARNING =
+            "Gemini visual analysis was unavailable; scores are blended from Imentiv audio and text analysis.";
+
+    /** Stateless per-item aggregation shared with the creator profile, used for stored item scores. */
+    private static final CreatorEmotionalProfileBuilder CONTENT_BLENDER = new CreatorEmotionalProfileBuilder();
 
     private final YoutubeShortCandidateRepository candidateRepository;
     private final CreatorRepository creatorRepository;
@@ -204,8 +211,9 @@ public class YoutubeAnalysisPersistenceService {
      * item with multiple signal channels.
      * </p>
      * <p>
-     * When Gemini was unavailable ({@code analysisResult} is {@code null}) the candidate's
-     * scores are taken from the Imentiv audio signal instead, so an audio signal is then required.
+     * The candidate's stored scores are the blend of every supplied signal, matching what
+     * the creator profile receives. When Gemini was unavailable ({@code analysisResult} is
+     * {@code null}) an audio signal is required.
      * </p>
      *
      * @param candidateId claimed candidate being completed
@@ -245,37 +253,20 @@ public class YoutubeAnalysisPersistenceService {
 
         List<ContentEmotionOutput> outputs = new ArrayList<>();
         if (analysisResult != null) {
-            PlutchikScores scores = analysisResult.aggregateScores().clamp();
             candidate.setAnalysisModel(analysisResult.model());
             candidate.setPromptVersion(analysisResult.promptVersion());
             candidate.setAnalysisConfidence(analysisResult.confidence());
-            candidate.setJoy(scores.joy());
-            candidate.setTrust(scores.trust());
-            candidate.setFear(scores.fear());
-            candidate.setSurprise(scores.surprise());
-            candidate.setSadness(scores.sadness());
-            candidate.setDisgust(scores.disgust());
-            candidate.setAnger(scores.anger());
-            candidate.setAnticipation(scores.anticipation());
             candidate.getAnalysisEvidence().addAll(analysisResult.evidence());
             candidate.getAnalysisWarnings().addAll(analysisResult.warnings());
             outputs.add(geminiEmotionAnalysisMapper.toVisualAnalysisOutput(
                     analysisResult, candidate.getPublishedAt()));
         } else {
-            // Axes Imentiv audio cannot measure (trust, anticipation) are stored as null, not 0.0.
-            Map<ProfileEmotions, Double> audio = audioOutput.emotionScores();
             candidate.setAnalysisModel(IMENTIV_FALLBACK_MODEL);
             candidate.setPromptVersion(null);
             candidate.setAnalysisConfidence(null);
-            candidate.setJoy(audio.get(ProfileEmotions.JOY));
-            candidate.setTrust(audio.get(ProfileEmotions.TRUST));
-            candidate.setFear(audio.get(ProfileEmotions.FEAR));
-            candidate.setSurprise(audio.get(ProfileEmotions.SURPRISE));
-            candidate.setSadness(audio.get(ProfileEmotions.SADNESS));
-            candidate.setDisgust(audio.get(ProfileEmotions.DISGUST));
-            candidate.setAnger(audio.get(ProfileEmotions.ANGER));
-            candidate.setAnticipation(audio.get(ProfileEmotions.ANTICIPATION));
-            candidate.getAnalysisWarnings().add(GEMINI_UNAVAILABLE_WARNING);
+            candidate.getAnalysisWarnings().add(textOutput == null
+                    ? GEMINI_UNAVAILABLE_WARNING
+                    : GEMINI_UNAVAILABLE_WITH_TEXT_WARNING);
         }
         if (audioOutput != null) {
             outputs.add(audioOutput);
@@ -283,6 +274,7 @@ public class YoutubeAnalysisPersistenceService {
         if (textOutput != null) {
             outputs.add(textOutput);
         }
+        storeBlendedScores(candidate, outputs);
         emotionalProfileHandler.handleCreatorContentAnalysis(creator, outputs);
 
         candidate.setAnalysisState(YoutubeAnalysisState.ANALYSED);
@@ -290,6 +282,30 @@ public class YoutubeAnalysisPersistenceService {
         creatorRepository.save(creator);
         candidateRepository.save(candidate);
         return toResponse(candidate, storedScores(candidate));
+    }
+
+    /**
+     * Stores the content item's blended scores: the same per-axis weighted mean of the
+     * visual, audio, and text signals that the creator profile receives, so the item's
+     * stored result never understates what went into the profile. Axes no signal measured
+     * (trust and anticipation with audio alone) are stored as null, not 0.0.
+     */
+    private void storeBlendedScores(YoutubeShortCandidate candidate, List<ContentEmotionOutput> outputs) {
+        EmotionVector blended = CONTENT_BLENDER.aggregateEmotionOutputs(outputs);
+        Map<ProfileEmotions, Double> scores = new EnumMap<>(ProfileEmotions.class);
+        for (ProfileEmotions emotion : ProfileEmotions.values()) {
+            boolean measured = outputs.stream()
+                    .anyMatch(output -> output.emotionScores().get(emotion) != null);
+            scores.put(emotion, measured ? blended.getWeight(emotion) : null);
+        }
+        candidate.setJoy(scores.get(ProfileEmotions.JOY));
+        candidate.setTrust(scores.get(ProfileEmotions.TRUST));
+        candidate.setFear(scores.get(ProfileEmotions.FEAR));
+        candidate.setSurprise(scores.get(ProfileEmotions.SURPRISE));
+        candidate.setSadness(scores.get(ProfileEmotions.SADNESS));
+        candidate.setDisgust(scores.get(ProfileEmotions.DISGUST));
+        candidate.setAnger(scores.get(ProfileEmotions.ANGER));
+        candidate.setAnticipation(scores.get(ProfileEmotions.ANTICIPATION));
     }
 
     /**

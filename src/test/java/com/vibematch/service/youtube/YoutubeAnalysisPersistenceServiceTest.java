@@ -13,6 +13,7 @@ import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
 import com.vibematch.service.EmotionalProfileHandler;
+import com.vibematch.service.mapper.GeminiEmotionAnalysisMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
@@ -153,6 +154,48 @@ class YoutubeAnalysisPersistenceServiceTest {
     }
 
     @Test
+    void storesTheAudioAndTextBlendWhenGeminiIsMissing() {
+        Creator creator = Creator.builder().id(UUID.randomUUID()).name("Creator").analysedContentCount(0).build();
+        YoutubeShortCandidate candidate = analysingCandidate(creator);
+        YoutubeAnalysisPersistenceService service = serviceFor(creator, candidate);
+        ContentEmotionOutput audio = ContentEmotionOutput.defaultImportance(
+                candidate.getId().toString(), ContentSignalType.AUDIO_ANALYSIS, candidate.getPublishedAt(),
+                Map.of(ProfileEmotions.JOY, 0.6, ProfileEmotions.SADNESS, 0.2));
+        ContentEmotionOutput text = ContentEmotionOutput.defaultImportance(
+                candidate.getId().toString(), ContentSignalType.CAPTION_TEXT, candidate.getPublishedAt(),
+                Map.of(ProfileEmotions.JOY, 0.3, ProfileEmotions.ANTICIPATION, 0.9));
+
+        YoutubeAnalysisResponse response = service.complete(candidate.getId(), null, audio, text);
+
+        // joy: (0.6 x 0.40 + 0.3 x 0.20) / 0.60; single-signal axes keep that signal's value.
+        assertEquals(0.5, candidate.getJoy(), 1e-9);
+        assertEquals(0.2, candidate.getSadness(), 1e-9);
+        assertEquals(0.9, candidate.getAnticipation(), 1e-9);
+        assertNull(candidate.getTrust());
+        assertEquals(0.5, response.scores().joy(), 1e-9);
+        assertEquals(
+                List.of(YoutubeAnalysisPersistenceService.GEMINI_UNAVAILABLE_WITH_TEXT_WARNING),
+                candidate.getAnalysisWarnings());
+    }
+
+    @Test
+    void storesTheVisualAndAudioBlendWhenGeminiSucceeds() {
+        Creator creator = Creator.builder().id(UUID.randomUUID()).name("Creator").analysedContentCount(0).build();
+        YoutubeShortCandidate candidate = analysingCandidate(creator);
+        YoutubeAnalysisPersistenceService service = serviceFor(creator, candidate);
+        ContentEmotionOutput audio = ContentEmotionOutput.defaultImportance(
+                candidate.getId().toString(), ContentSignalType.AUDIO_ANALYSIS, candidate.getPublishedAt(),
+                Map.of(ProfileEmotions.JOY, 0.4));
+
+        service.complete(candidate.getId(), analysis(candidate.getId()), audio, null);
+
+        // joy: (1.0 x 0.60 + 0.4 x 0.40) / 1.00
+        assertEquals(0.76, candidate.getJoy(), 1e-9);
+        assertEquals(0.0, candidate.getTrust(), 1e-9);
+        assertEquals("test-model", candidate.getAnalysisModel());
+    }
+
+    @Test
     void rejectsCompletionWithNeitherGeminiNorAudio() {
         YoutubeAnalysisPersistenceService service = new YoutubeAnalysisPersistenceService(
                 null, null, null, null, Clock.systemUTC());
@@ -160,6 +203,32 @@ class YoutubeAnalysisPersistenceServiceTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> service.complete(UUID.randomUUID(), null, null, null));
+    }
+
+    private YoutubeShortCandidate analysingCandidate(Creator creator) {
+        YoutubeAccount account = new YoutubeAccount("@creator", 1_000L, BigDecimal.ZERO, false);
+        account.setId(UUID.randomUUID());
+        account.setCreator(creator);
+        return candidate(account, "video", "2026-01-01T00:00:00Z", YoutubeAnalysisState.ANALYSING);
+    }
+
+    /** A service whose repositories resolve this creator and candidate for a first analysis. */
+    private YoutubeAnalysisPersistenceService serviceFor(Creator creator, YoutubeShortCandidate candidate) {
+        YoutubeShortCandidateRepository candidateRepository = mock(YoutubeShortCandidateRepository.class);
+        CreatorRepository creatorRepository = mock(CreatorRepository.class);
+        when(candidateRepository.findCreatorIdByCandidateId(candidate.getId()))
+                .thenReturn(Optional.of(creator.getId()));
+        when(creatorRepository.findByIdForUpdate(creator.getId())).thenReturn(Optional.of(creator));
+        when(candidateRepository.findDetailedById(candidate.getId())).thenReturn(Optional.of(candidate));
+        when(candidateRepository.countByCreatorIdAndAnalysisState(
+                creator.getId(), YoutubeAnalysisState.ANALYSED))
+                .thenReturn(0L);
+        return new YoutubeAnalysisPersistenceService(
+                candidateRepository,
+                creatorRepository,
+                mock(EmotionalProfileHandler.class),
+                new GeminiEmotionAnalysisMapper(),
+                Clock.fixed(Instant.parse("2026-01-10T00:00:00Z"), ZoneOffset.UTC));
     }
 
     private YoutubeShortCandidate candidate(
