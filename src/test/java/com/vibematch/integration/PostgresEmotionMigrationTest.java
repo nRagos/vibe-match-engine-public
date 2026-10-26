@@ -37,6 +37,10 @@ class PostgresEmotionMigrationTest {
             try(var result=sql.executeQuery("SELECT COUNT(*) FROM information_schema.columns WHERE table_name='campaigns' AND column_name LIKE 'target_%'")) { result.next();assertEquals(0,result.getInt(1)); }
             try(var result=sql.executeQuery("SELECT imentiv_audio_job_id FROM youtube_short_candidates LIMIT 0")) { assertFalse(result.next()); }
             try(var result=sql.executeQuery("SELECT version FROM flyway_schema_history WHERE version='12' AND success")) { assertTrue(result.next()); }
+            try(var result=sql.executeQuery("SELECT campaign_suggestion FROM campaigns")) { assertTrue(result.next());assertNull(result.getString(1)); }
+            try(var result=sql.executeQuery("SELECT evidence_coverage FROM emotional_profiles")) { assertTrue(result.next());assertNull(result.getString(1)); }
+            try(var result=sql.executeQuery("SELECT explanation_snapshot FROM vibe_match_scores LIMIT 0")) { assertFalse(result.next()); }
+            try(var result=sql.executeQuery("SELECT version FROM flyway_schema_history WHERE version='13' AND success")) { assertTrue(result.next()); }
         }
         } finally {
             try(var admin=DriverManager.getConnection(baseUrl,"postgres","local-test-only");var sql=admin.createStatement()) { sql.execute("DROP DATABASE "+database+" WITH (FORCE)"); }

@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useRef } from "react";
 import { Check } from "lucide-react";
-import { getTheme, applyTheme } from "../utils/theme";
+import { useTheme, applyTheme } from "../utils/theme";
 
 // swatches are hardcoded hex, not var() - a card has to show off a theme you're
 // NOT currently wearing, so it can't read the live custom properties
 const THEMES = [
-    { id: "classic", name: "Classic",   blurb: "The one you're looking at",        ready: true, swatch: ["#f8f9ff", "#ffffff", "#000000", "#00668a"] },
+    { id: "classic", name: "Classic",   blurb: "Light and clear",                  ready: true, swatch: ["#f8f9ff", "#ffffff", "#000000", "#00668a"] },
     { id: "dark",    name: "Dark Mode", blurb: "Same but darker",                  ready: true, swatch: ["#0d1117", "#161b22", "#e6edf3", "#58a6ff"] },
     { id: "cyber",   name: "Cyber",     blurb: "2077",                             ready: true, swatch: ["#0a0e14", "#10151f", "#fcee0a", "#00e5ff"] },
     { id: "vibey",   name: "Vibey",     blurb: "Making VibeMatch even vibey-er",   ready: true, swatch: ["#fdf4ff", "#ffffff", "#7c3aed", "#db2777"] },
@@ -26,15 +26,20 @@ const COLOURBLIND_THEMES = [
     { id: "tritanopia",   name: "Tritanopia",   blurb: "Tuned for blue-yellow blindness",              ready: true, swatch: ["#f7f7f7", "#ffffff", "#cc1771", "#0b8264"] },
 ];
 
+const ALL_THEMES = [...THEMES, ...COLOURBLIND_THEMES];
+
 // one card, reused for both groups below
-function ThemeCard({ theme, selected, onPick }) {
+function ThemeCard({ theme, selected, onPick, inputRef, onKeyDown }) {
     return (
         <button
             type="button"
             role="radio"
+            ref={inputRef}
+            tabIndex={selected ? 0 : -1}
             aria-checked={selected}
             className={selected ? "theme-card theme-card--selected" : "theme-card"}
             onClick={onPick}
+            onKeyDown={onKeyDown}
         >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
                 <span style={{ fontFamily: "var(--custom-heading)", fontWeight: 600, fontSize: "15px", color: "var(--text-h)" }}>
@@ -67,28 +72,40 @@ function ThemeCard({ theme, selected, onPick }) {
 // show them inline (the UI review said a popup-on-top-of-a-drawer was one layer too many)
 export default function ThemeOptions() {
     // read what's already saved so reopening shows the right one ticked
-    const [selected, setSelected] = useState(getTheme);
+    const theme = useTheme();
+    const selected = ALL_THEMES.some(option => option.id === theme) ? theme : "classic";
+    const options = useRef([]);
 
     function pick(theme) {
         applyTheme(theme.id);
-        setSelected(theme.id);
+    }
+
+    function handleKey(event, index) {
+        let next;
+        if (["ArrowRight", "ArrowDown"].includes(event.key)) next = (index + 1) % ALL_THEMES.length;
+        else if (["ArrowLeft", "ArrowUp"].includes(event.key)) next = (index + ALL_THEMES.length - 1) % ALL_THEMES.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = ALL_THEMES.length - 1;
+        else return;
+        event.preventDefault(); pick(ALL_THEMES[next]); options.current[next]?.focus();
+    }
+
+    function renderCard(theme, index) {
+        return <ThemeCard key={theme.id} theme={theme} selected={selected === theme.id} onPick={() => pick(theme)}
+            inputRef={element => { options.current[index] = element; }} onKeyDown={event => handleKey(event, index)} />;
     }
 
     return (
         <div role="radiogroup" aria-label="Theme">
             <div className="theme-grid">
-                {THEMES.map(theme => (
-                    <ThemeCard key={theme.id} theme={theme} selected={selected === theme.id} onPick={() => pick(theme)} />
-                ))}
+                {THEMES.map(renderCard)}
             </div>
 
             <p className="form-label" style={{ marginTop: "1.25rem", marginBottom: "0.5rem" }}>
                 Colour-vision friendly
             </p>
             <div className="theme-grid">
-                {COLOURBLIND_THEMES.map(theme => (
-                    <ThemeCard key={theme.id} theme={theme} selected={selected === theme.id} onPick={() => pick(theme)} />
-                ))}
+                {COLOURBLIND_THEMES.map((theme, index) => renderCard(theme, index + THEMES.length))}
             </div>
         </div>
     );

@@ -6,12 +6,15 @@ export function ExitButton({ style }) {
     const navigate = useNavigate();
 
     const handleExit = () => {
-        navigate(-1);
+        if (window.history.state?.idx > 0) navigate(-1);
+        else navigate("/");
     };
 
     return (
         <button
             className= "exit-button"
+            type="button"
+            aria-label="Go back"
             style={style}
             onClick={handleExit}
         >

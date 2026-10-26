@@ -124,6 +124,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
             if (document.querySelector('[role="dialog"]')) return;
 
             if (e.key === "Enter") {
+                if (e.repeat) return;
                 // enter in a textarea = new line
                 if (e.target.tagName === "TEXTAREA") return;
                 // already tabbed onto button

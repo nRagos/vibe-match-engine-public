@@ -37,3 +37,34 @@ it("contains keyboard focus, preserves it during edits, and restores the opener 
         expect(document.activeElement).toBe(opener);
     } finally { layout.mockRestore(); }
 });
+
+it("includes native rationale disclosures in the focus trap", () => {
+    const layout = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{ width: 100, height: 30 }]);
+    try {
+        render(<Modal open title="Edit campaign emotions" onClose={vi.fn()}>
+            <button type="button">First action</button>
+            <details><summary>Reasons for all eight emotions</summary><p>Saved rationale</p></details>
+        </Modal>);
+        const close = screen.getByRole("button", { name: "Close" });
+        const summary = screen.getByText("Reasons for all eight emotions");
+        close.focus(); fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+        expect(document.activeElement).toBe(summary);
+        fireEvent.keyDown(summary, { key: "Tab" });
+        expect(document.activeElement).toBe(close);
+    } finally { layout.mockRestore(); }
+});
+
+it("excludes controls disabled by a fieldset while a save is in progress", () => {
+    const layout = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{ width: 100, height: 30 }]);
+    try {
+        render(<Modal open closeDisabled title="Saving campaign emotions" onClose={vi.fn()}>
+            <fieldset disabled><input aria-label="Joy strength" /><button type="button">Suggest</button></fieldset>
+            <details><summary>Rationale</summary><p>Saved reasons</p></details>
+        </Modal>);
+        const summary = screen.getByText("Rationale"); summary.focus();
+        expect(fireEvent.keyDown(summary, { key: "Tab", shiftKey: true })).toBe(false);
+        expect(document.activeElement).toBe(summary);
+        expect(fireEvent.keyDown(summary, { key: "Tab" })).toBe(false);
+        expect(document.activeElement).toBe(summary);
+    } finally { layout.mockRestore(); }
+});

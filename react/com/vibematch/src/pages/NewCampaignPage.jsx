@@ -1,5 +1,5 @@
 import { EMPTY_EMOTIONS } from "../components/screen elements/emotionHeatmapConfig";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ExitButton } from "../components/screen elements/Exit";
 // Stepper benched along with the breadcrumb below
@@ -12,6 +12,7 @@ export default function NewCampaignPage() {
     const navigate = useNavigate();
 
     const [step, setStep] = useState(1);
+    useEffect(() => { window.scrollTo(0, 0); }, [step]);
     const [submitError, setSubmitError] = useState("");
     const [formData, setFormData] = useState({
         // Step 1: Campaign Details
@@ -41,8 +42,8 @@ export default function NewCampaignPage() {
             // straight to this campaign's shortlist - landing on "all campaigns" stopped the demo
             const created = await submitCampaign(formData);
             navigate("/creatorshortlist", { state: { campaign: created } });
-        } catch {
-            setSubmitError("Could not create this campaign. Please check the details and try again.");
+        } catch (failure) {
+            setSubmitError(failure.response?.data?.detail || failure.response?.data?.error || "Could not create this campaign. Your details have been kept; try again.");
         }
     }
 

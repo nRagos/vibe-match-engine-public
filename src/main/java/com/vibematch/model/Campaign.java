@@ -59,6 +59,10 @@ import com.vibematch.model.enums.Platform;
 @Builder
 public class Campaign {
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "campaign_suggestion")
+    private com.vibematch.dto.CampaignSuggestion campaignSuggestion;
+
     /**
      * The unique identifier for this campaign.
      */

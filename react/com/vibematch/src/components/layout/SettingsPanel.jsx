@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import useDialogFocus from "../../utils/useDialogFocus";
 import { ChevronDown, Palette } from "lucide-react";
 import ThemeOptions from "../ThemeOptions";
 // the separate theme popup is benched - themes live right inside the drawer now
@@ -9,15 +10,8 @@ export default function SettingsPanel({ open, onClose }) {
     // themes start folded away, click the row to open them up (UI review idea)
     const [themesOpen, setThemesOpen] = useState(false);
 
-    // esc closes the drawer
-    useEffect(() => {
-        if (!open) return;
-        const handleKey = (e) => {
-            if (e.key === "Escape") onClose();
-        };
-        window.addEventListener("keydown", handleKey);
-        return () => window.removeEventListener("keydown", handleKey);
-    }, [open, onClose]);
+    const panel = useRef(null);
+    useDialogFocus(panel, open, onClose);
 
     if (!open) return null;
 
@@ -26,10 +20,12 @@ export default function SettingsPanel({ open, onClose }) {
             {/* the dim bit behind the drawer - clicking it backs out */}
             <div className="settings-overlay" onClick={onClose} />
 
-            <aside className="settings-drawer" role="dialog" aria-modal="true" aria-label="Settings">
+            <aside ref={panel} tabIndex={-1} className="settings-drawer" role="dialog" aria-modal="true" aria-label="Settings">
                 <div className="settings-drawer-header">
                     <h2 style={{ margin: 0 }}>Settings</h2>
                     <button
+                        type="button"
+                        data-modal-close
                         onClick={onClose}
                         aria-label="Close"
                         style={{
@@ -67,7 +63,7 @@ export default function SettingsPanel({ open, onClose }) {
                 )}
 
                 <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", lineHeight: 1.5 }}>
-                    more settings coming — this is just the shell for now
+                    Choose a theme to personalise your workspace. Your choice is saved on this device.
                 </p>
             </aside>
         </>

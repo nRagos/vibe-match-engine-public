@@ -78,7 +78,7 @@ class CampaignServiceTest {
         Creator second = Creator.builder().id(UUID.randomUUID()).name("Second").emotionalProfile(currentProfile()).build();
         List<UUID> cachedCandidateIds = List.of(first.getId(), second.getId());
 
-        when(campaignRepository.findByIdWithEmotionalProfile(campaignId)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findByIdForUpdate(campaignId)).thenReturn(Optional.of(campaign));
         when(creatorFilterService.getCachedCandidates(campaignId)).thenReturn(cachedCandidateIds);
         when(creatorRepository.findWithEmotionalProfileByIdIn(cachedCandidateIds)).thenReturn(List.of(first, second));
         when(vibeMatchScoreRepository.findQualifyingScoresByCampaignId(campaignId)).thenReturn(List.of());
@@ -112,7 +112,7 @@ class CampaignServiceTest {
                 .platformRequirements(new ArrayList<>())
                 .build();
 
-        when(campaignRepository.findByIdWithEmotionalProfile(campaignId)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findByIdForUpdate(campaignId)).thenReturn(Optional.of(campaign));
         when(creatorFilterService.getCachedCandidates(campaignId)).thenReturn(null);
 
         IllegalStateException ex = assertThrows(IllegalStateException.class,

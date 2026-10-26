@@ -57,7 +57,7 @@ export async function suggestVibeWeights(description) {
     const response = await axios.post(`${API_BASE}/campaigns/suggest-vibe`, { description });
     return response.data; // { emotionalProfile: {...eight axes}, summary }
 }
-export async function reviewCampaignEmotions(id, emotionalProfile) {
-    const response = await axios.patch(`${API_BASE}/campaigns/${id}/emotional-profile`, emotionalProfile);
+export async function reviewCampaignEmotions(id, emotionalProfile, campaignSuggestion = null) {
+    const response = await axios.patch(`${API_BASE}/campaigns/${id}/emotional-profile`, { ...emotionalProfile, campaignSuggestion });
     return CampaignResponseDTO.from(response.data);
 }

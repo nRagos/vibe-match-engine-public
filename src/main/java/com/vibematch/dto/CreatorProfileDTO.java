@@ -27,6 +27,10 @@ import lombok.Setter;
 @Builder
 public class CreatorProfileDTO {
 
+    private EvidenceCoverage evidenceCoverage;
+    private MatchExplanation matchExplanation;
+    private java.time.Instant profileUpdatedAt;
+
     private String id;
     private String name;
     private Integer age;

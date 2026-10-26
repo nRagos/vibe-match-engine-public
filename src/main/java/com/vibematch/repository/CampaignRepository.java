@@ -30,6 +30,11 @@ import java.util.UUID;
 @Repository
 public interface CampaignRepository extends JpaRepository<Campaign, UUID> {
 
+    /** Lock the root before loading its lazy emotion graph; shared by editing and matching. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Campaign c WHERE c.id = :id")
+    Optional<Campaign> findByIdForUpdate(@Param("id") UUID id);
+
     /**
      * Returns all campaigns owned by the given brand, ordered from newest to
      * oldest.

@@ -149,6 +149,8 @@ public class CreatorQueryService {
     // not to render either when there's no campaign in the router state
     private CreatorProfileDTO toBrowseResponse(Creator creator) {
         return CreatorProfileDTO.builder()
+                .evidenceCoverage(com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()) ? creator.getEmotionalProfile().getEvidenceCoverage() : null)
+                .profileUpdatedAt(creator.getEmotionalProfile() == null ? null : creator.getEmotionalProfile().getUpdatedAt())
                 .id(creator.getId() != null ? creator.getId().toString() : null)
                 .name(creator.getName())
                 .profileImageUrl(creator.getProfileImageUrl())
