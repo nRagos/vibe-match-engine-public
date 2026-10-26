@@ -31,5 +31,8 @@ export class CreateCampaignDTO {
         this.vibeThreshold = formData.vibeThreshold ?? 70;
 
         this.emotionalProfile = Object.fromEntries(EMOTION_KEYS.map(key => [key, formData[key] ?? 0]));
+        this.campaignSuggestion = formData.campaignSuggestion
+            ? { ...formData.campaignSuggestion, currentBrief: formData.suggestionBrief ?? formData.campaignSuggestion.currentBrief ?? formData.campaignSuggestion.brief }
+            : null;
     }
 }

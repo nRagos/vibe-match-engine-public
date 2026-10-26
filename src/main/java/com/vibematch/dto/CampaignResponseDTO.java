@@ -26,6 +26,8 @@ import lombok.Setter;
 @Builder
 public class CampaignResponseDTO {
 
+    private CampaignSuggestion campaignSuggestion;
+
     private String id;
     private String campaignName;
     private String brand;

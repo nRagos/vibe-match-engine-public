@@ -5,7 +5,7 @@ import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { formatPercent, formatScore } from "./formatters";
-import { emotionGaps, plainSummary, verdict } from "./matchExplanation";
+import { explanationGaps, plainSummary, verdict } from "./matchExplanation";
 
 // Filesystem wants raw base64, but FileReader hands back a "data:<mime>;base64,..." URL
 function blobToBase64(blob) {
@@ -23,8 +23,11 @@ async function triggerDownload(blob, filename) {
         const a = document.createElement('a');
         a.href = url;
         a.download = filename;
+        document.body.appendChild(a);
         a.click();
-        URL.revokeObjectURL(url);
+        a.remove();
+        const revoke = URL.revokeObjectURL.bind(URL);
+        setTimeout(() => revoke(url), 1000);
         return;
     }
 
@@ -48,10 +51,27 @@ function orDash(value) {
     return value == null || value === '' ? '—' : value;
 }
 
+function recordedEmotion(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? formatPercent(value) : 'Not measured';
+}
+
+function csvRow(values) {
+    return values.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',');
+}
+
+function platformSummary(platform) {
+    const term = platform.name?.toLowerCase() === 'youtube' ? 'subscribers' : 'followers';
+    return `${platform.name ?? 'Platform'} ${platform.handle ?? ''} (${platform.followers == null ? `${term} not recorded` : `${platform.followers.toLocaleString()} ${term}`})`;
+}
+
+function hasCampaignScore(creator, campaignName) {
+    return Boolean(campaignName) && typeof creator.vibeMatchScore === 'number' && Number.isFinite(creator.vibeMatchScore);
+}
+
 export function exportAsTxt(creators, campaignName = 'campaign') {
     const lines = creators.map(c => {
-        const platforms = c.platforms
-            .map(p => `  - ${p.name} ${p.handle} — ${p.followers.toLocaleString()} followers`)
+        const platforms = (c.platforms ?? [])
+            .map(p => `  - ${platformSummary(p)}`)
             .join('\n');
         const emotions = emotionEntries(c)
             .map(([key, value]) => `  ${key.toUpperCase()}: ${value == null ? "Not measured" : formatPercent(value)}`)
@@ -70,11 +90,11 @@ export function exportAsTxt(creators, campaignName = 'campaign') {
 
     const header = `CREATOR SHORTLIST — ${campaignName.toUpperCase()}\n${'═'.repeat(40)}\n\n`;
     const content = header + lines.join('\n\n');
-    triggerDownload(new Blob([content], { type: 'text/plain' }), `${campaignName}-creators.txt`);
+    return triggerDownload(new Blob([content], { type: 'text/plain' }), `${slugify(campaignName)}-creators.txt`);
 }
 
 export function exportAsCsv(creators, campaignName = 'campaign') {
-    const emotionKeys = [...new Set(creators.flatMap(c => emotionEntries(c).map(([key]) => key)))];
+    const emotionKeys = EMOTION_KEYS;
     const headers = [
         'Name', 'Age', 'Gender', 'Country', 'Vibe Match Score',
         'Platforms',
@@ -82,22 +102,22 @@ export function exportAsCsv(creators, campaignName = 'campaign') {
     ];
 
     const rows = creators.map(c => {
-        const platforms = c.platforms
-            .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
+        const platforms = (c.platforms ?? [])
+            .map(platformSummary)
             .join(' | ');
-        return [
-            `"${c.name}"`,
+        return csvRow([
+            c.name,
             orDash(c.age),
-            `"${orDash(c.gender)}"`,
-            `"${orDash(c.country)}"`,
-            `"${formatScore(c.vibeMatchScore)}"`,
-            `"${platforms}"`,
-            ...emotionKeys.map(k => formatPercent(c.emotionalProfile?.[k] ?? 0)),
-        ].join(',');
+            orDash(c.gender),
+            orDash(c.country),
+            formatScore(c.vibeMatchScore),
+            platforms,
+            ...emotionKeys.map(k => recordedEmotion(c.emotionalProfile?.[k])),
+        ]);
     });
 
-    const csv = [headers.join(','), ...rows].join('\n');
-    triggerDownload(new Blob([csv], { type: 'text/csv' }), `${campaignName}-creators.csv`);
+    const csv = [csvRow(headers), ...rows].join('\r\n');
+    return triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${slugify(campaignName)}-creators.csv`);
 }
 
 // ===== the decision-ready shortlist pdf =====
@@ -109,10 +129,6 @@ const PDF_HEAD = [11, 28, 48];   // --text-h, same navy as the other exports
 const PDF_MUTED = 100;
 const PDF_MARGIN = 40;
 
-function totalFollowers(creator) {
-    return (creator.platforms ?? []).reduce((sum, p) => sum + (p.followers ?? 0), 0);
-}
-
 // stuff the backend doesn't send yet (relevance #2, conflicts #4, audience #17).
 // read them if they show up so the report lights up for free later - until
 // then say so out loud instead of quietly leaving them off
@@ -123,12 +139,12 @@ function notAssessed(value, format = (v) => v) {
 
 // why we'd pick them, in one breath. used on both the summary and the dossier
 function rationale(creator, gaps, threshold) {
-    const reach = totalFollowers(creator);
     const lines = [
         `${verdict(creator.vibeMatchScore, threshold)}: ${formatScore(creator.vibeMatchScore)} vs a ${threshold}% bar.`,
         plainSummary(gaps),
     ];
-    if (reach > 0) lines.push(`Reach: ${reach.toLocaleString()} followers.`);
+    const audiences = (creator.platforms ?? []).map(platformSummary);
+    if (audiences.length) lines.push(`Audience by platform: ${audiences.join('; ')}.`);
     return lines.join(' ');
 }
 
@@ -150,7 +166,7 @@ function sectionLabel(doc, text, y) {
 
 function topTargetEmotions(campaign, count = 4) {
     return EMOTION_KEYS.map(key => [key, campaign.emotionalProfile?.[key]])
-        .filter(([, value]) => typeof value === "number" && Number.isFinite(value))
+        .filter(([, value]) => typeof value === "number" && Number.isFinite(value) && value > 0)
         .sort(([, a], [, b]) => b - a)
         .slice(0, count)
         .map(([key, value]) => `${key} ${Math.round(value)}`)
@@ -165,7 +181,7 @@ function addSummaryPage(doc, ranked, campaign, threshold) {
     doc.setTextColor(...PDF_HEAD);
     doc.text(`${campaignName}: creator shortlist`, PDF_MARGIN, y);
     y += 16;
-    y = paragraph(doc, `${campaign.brand ?? '—'}  ·  generated ${new Date().toLocaleString()}`, y, { size: 9, colour: PDF_MUTED });
+    y = paragraph(doc, `${campaign.brand ?? '—'}  ·  generated ${new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' })}`, y, { size: 9, colour: PDF_MUTED });
 
     // the answer first - that's the whole point of a decision report
     y += 10;
@@ -274,10 +290,9 @@ function addCreatorPage(doc, { creator, gaps }, rank, threshold) {
 
     y += 10;
     y = sectionLabel(doc, 'Key metrics', y);
-    const platformLines = (creator.platforms ?? []).map(p => `${p.name} ${p.handle}: ${(p.followers ?? 0).toLocaleString()} followers`);
+    const platformLines = (creator.platforms ?? []).map(platformSummary);
     const metrics = [
         ...platformLines,
-        `Total reach: ${totalFollowers(creator).toLocaleString()} followers`,
         creator.emotionalAlignmentScore != null ? `Emotional alignment: ${formatPercent(creator.emotionalAlignmentScore)}` : null,
     ].filter(Boolean);
     metrics.forEach((line) => { y = paragraph(doc, line, y, { size: 9 }); });
@@ -314,7 +329,7 @@ export function exportAsPdf(creators, campaign = {}) {
     // work out every creator's gaps once, best match first
     const ranked = [...creators]
         .sort((a, b) => b.vibeMatchScore - a.vibeMatchScore)
-        .map((creator) => ({ creator, gaps: emotionGaps(campaign.emotionalProfile, creator.emotionalProfile) }));
+        .map((creator) => ({ creator, gaps: explanationGaps(creator.matchExplanation) }));
 
     addSummaryPage(doc, ranked, campaign, threshold);
     ranked.forEach((entry, i) => addCreatorPage(doc, entry, i + 1, threshold));
@@ -353,7 +368,7 @@ function historyEmotionKeys(rows) {
 
 export function exportProfileAsTxt(creator, heatmap = null, campaignName = null) {
     const platforms = (creator.platforms ?? [])
-        .map(p => `  - ${p.name} ${p.handle} — ${p.followers.toLocaleString()} followers`)
+        .map(p => `  - ${platformSummary(p)}`)
         .join('\n');
     const emotions = emotionEntries(creator)
         .map(([key, value]) => `  ${key.toUpperCase()}: ${value == null ? "Not measured" : formatPercent(value)}`)
@@ -363,10 +378,10 @@ export function exportProfileAsTxt(creator, heatmap = null, campaignName = null)
         `CREATOR PROFILE: ${creator.name}`,
         '═'.repeat(40),
         `Age: ${orDash(creator.age)} | Gender: ${orDash(creator.gender)} | Country: ${orDash(creator.country)}`,
-        `Vibe Match Score: ${formatScore(creator.vibeMatchScore)}${campaignName ? ` (with ${campaignName})` : ''}`,
+        ...(hasCampaignScore(creator, campaignName) ? [`Vibe Match Score: ${formatScore(creator.vibeMatchScore)} (with ${campaignName})`] : []),
     ];
 
-    const subScores = subScoreEntries(creator);
+    const subScores = hasCampaignScore(creator, campaignName) ? subScoreEntries(creator) : [];
     if (subScores.length) {
         lines.push('Score Breakdown:');
         subScores.forEach(([label, value]) => lines.push(`  ${label}: ${value}`));
@@ -388,48 +403,50 @@ export function exportProfileAsTxt(creator, heatmap = null, campaignName = null)
         });
     }
 
-    triggerDownload(new Blob([lines.join('\n')], { type: 'text/plain' }), `${slugify(creator.name)}-profile.txt`);
+    return triggerDownload(new Blob([lines.join('\n')], { type: 'text/plain' }), `${slugify(creator.name)}-profile.txt`);
 }
 
 export function exportProfileAsCsv(creator, heatmap = null, campaignName = null) {
     const emotionKeys = emotionEntries(creator).map(([key]) => key);
     const platforms = (creator.platforms ?? [])
-        .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
+        .map(platformSummary)
         .join(' | ');
 
     // block one: the creator summary, same shape as the shortlist export
+    const matched = hasCampaignScore(creator, campaignName);
+    const subScores = matched ? subScoreEntries(creator) : [];
     const summaryHeaders = [
-        'Name', 'Age', 'Gender', 'Country', 'Vibe Match Score', 'Campaign',
-        ...subScoreEntries(creator).map(([label]) => label),
+        'Name', 'Age', 'Gender', 'Country',
+        ...(matched ? ['Vibe Match Score', 'Campaign'] : []),
+        ...subScores.map(([label]) => label),
         'Platforms',
         ...emotionKeys,
     ];
     const summaryRow = [
-        `"${creator.name}"`,
+        creator.name,
         orDash(creator.age),
-        `"${orDash(creator.gender)}"`,
-        `"${orDash(creator.country)}"`,
-        `"${formatScore(creator.vibeMatchScore)}"`,
-        `"${campaignName ?? ''}"`,
-        ...subScoreEntries(creator).map(([, value]) => `"${value}"`),
-        `"${platforms}"`,
-        ...emotionKeys.map(k => formatPercent(creator.emotionalProfile?.[k] ?? 0)),
+        orDash(creator.gender),
+        orDash(creator.country),
+        ...(matched ? [formatScore(creator.vibeMatchScore), campaignName] : []),
+        ...subScores.map(([, value]) => value),
+        platforms,
+        ...emotionKeys.map(k => recordedEmotion(creator.emotionalProfile?.[k])),
     ];
 
-    const blocks = [[summaryHeaders.join(','), summaryRow.join(',')].join('\n')];
+    const blocks = [[csvRow(summaryHeaders), csvRow(summaryRow)].join('\r\n')];
 
     // block two: the per-post emotion matrix, when we have one
     const history = postHistoryRows(heatmap);
     if (history) {
         const historyKeys = historyEmotionKeys(history);
-        const matrixHeader = ['Post', ...historyKeys].join(',');
+        const matrixHeader = csvRow(['Post', ...historyKeys]);
         const matrixRows = history.map(([label, postEmotions]) =>
-            [`"${label}"`, ...historyKeys.map(k => formatPercent(postEmotions[k] ?? 0))].join(',')
+            csvRow([label, ...historyKeys.map(k => recordedEmotion(postEmotions[k]))])
         );
         blocks.push([matrixHeader, ...matrixRows].join('\n'));
     }
 
-    triggerDownload(new Blob([blocks.join('\n\n')], { type: 'text/csv' }), `${slugify(creator.name)}-profile.csv`);
+    return triggerDownload(new Blob([blocks.join('\r\n\r\n')], { type: 'text/csv;charset=utf-8' }), `${slugify(creator.name)}-profile.csv`);
 }
 
 export async function exportProfileAsXlsx(creator, heatmap = null, campaignName = null) {
@@ -452,16 +469,14 @@ export async function exportProfileAsXlsx(creator, heatmap = null, campaignName 
     styleHeaderRow(profileSheet.getRow(1));
 
     const platforms = (creator.platforms ?? [])
-        .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
+        .map(platformSummary)
         .join(' | ');
     const profileRows = [
         ['Name', creator.name],
         ['Age', orDash(creator.age)],
         ['Gender', orDash(creator.gender)],
         ['Country', orDash(creator.country)],
-        ['Vibe Match Score', formatScore(creator.vibeMatchScore)],
-        ...(campaignName ? [['Campaign', campaignName]] : []),
-        ...subScoreEntries(creator),
+        ...(hasCampaignScore(creator, campaignName) ? [['Vibe Match Score', formatScore(creator.vibeMatchScore)], ['Campaign', campaignName], ...subScoreEntries(creator)] : []),
         ['Platforms', platforms],
         ...(heatmap?.arcShape ? [['Emotional Arc', heatmap.arcShape]] : []),
         ...(heatmap?.peakEmotion ? [['Peak Emotion', heatmap.peakEmotion]] : []),
@@ -482,13 +497,13 @@ export async function exportProfileAsXlsx(creator, heatmap = null, campaignName 
         history.forEach(([label, postEmotions]) => {
             historySheet.addRow({
                 post: label,
-                ...historyKeys.reduce((acc, k) => ({ ...acc, [k]: formatPercent(postEmotions[k] ?? 0) }), {}),
+                ...historyKeys.reduce((acc, k) => ({ ...acc, [k]: recordedEmotion(postEmotions[k]) }), {}),
             });
         });
     }
 
     const buffer = await workbook.xlsx.writeBuffer();
-    triggerDownload(
+    return triggerDownload(
         new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         `${slugify(creator.name)}-profile.xlsx`,
     );
@@ -498,7 +513,7 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
     const ExcelJS = (await import('exceljs')).default;
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Creators');
-    const emotionKeys = [...new Set(creators.flatMap(c => emotionEntries(c).map(([key]) => key)))];
+    const emotionKeys = EMOTION_KEYS;
 
     sheet.columns = [
         { header: 'Name',             key: 'name',           width: 20 },
@@ -528,16 +543,16 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
             gender: orDash(c.gender),
             country: orDash(c.country),
             vibeMatchScore: formatScore(c.vibeMatchScore),
-            platforms: c.platforms
-                .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
+            platforms: (c.platforms ?? [])
+                .map(platformSummary)
                 .join(' | '),
-            ...emotionKeys.reduce((acc, k) => ({ ...acc, [k]: formatPercent(c.emotionalProfile?.[k] ?? 0) }), {}),
+            ...emotionKeys.reduce((acc, k) => ({ ...acc, [k]: recordedEmotion(c.emotionalProfile?.[k]) }), {}),
         });
     });
 
     const buffer = await workbook.xlsx.writeBuffer();
-    triggerDownload(
+    return triggerDownload(
         new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-        `${campaignName}-creators.xlsx`,
+        `${slugify(campaignName)}-creators.xlsx`,
     );
 }

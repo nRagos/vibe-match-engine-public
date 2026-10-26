@@ -9,6 +9,9 @@ export class CreatorProfileDTO {
         this.gender         = apiData.gender;
         this.country        = apiData.country;
         this.vibeMatchScore = apiData.vibeMatchScore ?? 0;
+        this.matchExplanation = apiData.matchExplanation ?? null;
+        this.evidenceCoverage = apiData.evidenceCoverage ?? null;
+        this.profileUpdatedAt = apiData.profileUpdatedAt ?? null;
 
         // the signal behind the score (0-100). null on old data, card skips the bar then
         this.emotionalAlignmentScore     = apiData.emotionalAlignmentScore ?? null;

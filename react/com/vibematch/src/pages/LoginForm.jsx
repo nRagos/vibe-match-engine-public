@@ -1,25 +1,27 @@
 import { useForm } from 'react-hook-form';
 import Container from '../components/screen elements/Container';
+import { useState } from 'react';
 
 export default function Login() {
+  const [validated, setValidated] = useState(false);
   // onChange mode = it complains as you type, not after you've given up
   const { register, handleSubmit, formState: { errors } } = useForm({
     mode: 'onChange'
   });
 
   // no auth behind this yet - just proves the form validates
-  function onSubmit(data) {
-    // never echo a typed password back onto the screen, even in a demo
-    alert(`Username: ${data.name}`);
+  function onSubmit() {
+    setValidated(true);
   }
 
   return (
     <div className="page-narrow">
-      <h1>Login</h1>
+      <h1>Login preview</h1>
+      <p>Account sign-in is not connected in this build. This form only validates your inputs.</p>
       {/* this page was rocking bare unstyled inputs for ages, finally dressed it up */}
       <Container>
         {/* Form uses handleSubmit from react-hook-form to validate before calling onSubmit */}
-        <form onSubmit={handleSubmit(onSubmit)}>
+        <form onSubmit={handleSubmit(onSubmit)} onChange={() => setValidated(false)}>
           <div style={{ marginBottom: '1rem' }}>
             <label className="form-label" htmlFor="login-name">Name</label>
             {/* register('name') connects this input to react-hook-form state */}
@@ -48,7 +50,7 @@ export default function Login() {
               {...register('password', {
                 required: "Password is required", // Must not be empty
                 minLength: { value: 4, message: "Password must be at least 4 characters" }, // This is bare minimum validation, read react hook documentation for more options
-                maxLength: { value: 20, message: "Password must be less than 20 characters" } // Maximum length
+                maxLength: { value: 20, message: "Password must be 20 characters or fewer" } // Maximum length
               })}
             />
             {/* Display validation error if password field has errors */}
@@ -58,7 +60,8 @@ export default function Login() {
           </div>
 
           {/* Submit button triggers form validation and onSubmit if valid */}
-          <button type="submit" className="btn-primary">Login</button>
+          <button type="submit" className="btn-primary">Validate form</button>
+          {validated && <p role="status">The form is valid. Sign-in is not connected.</p>}
         </form>
       </Container>
     </div>

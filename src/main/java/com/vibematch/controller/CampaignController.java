@@ -101,7 +101,7 @@ public class CampaignController {
      */
     @org.springframework.web.bind.annotation.PatchMapping("/{id}/emotional-profile")
     public CampaignResponseDTO reviewProfile(@PathVariable String id,
-            @Valid @RequestBody com.vibematch.dto.EmotionalProfileDTO profile) {
+            @Valid @RequestBody com.vibematch.dto.CampaignEmotionReviewDTO profile) {
         return campaignService.reviewEmotionalProfile(parseCampaignId(id), profile);
     }
 

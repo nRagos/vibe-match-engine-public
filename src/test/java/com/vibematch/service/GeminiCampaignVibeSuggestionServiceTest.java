@@ -23,7 +23,13 @@ class GeminiCampaignVibeSuggestionServiceTest {
         return mapper.writeValueAsString(Map.of("modelVersion","provider-build", "candidates",List.of(Map.of("finishReason",finish,"content",Map.of("parts",List.of(
                 Map.of("thought",true,"text","private thought"), Map.of("text",payload.substring(0,split),"thoughtSignature","metadata"),Map.of("text",payload.substring(split))))))));
     }
-    private String validPayload() { return "{\"usable\":true,\"summary\":\"Calm reassurance\",\"rejectionReason\":\"\",\"weights\":{\"joy\":12.5,\"trust\":80,\"fear\":0,\"surprise\":0,\"sadness\":0,\"disgust\":0,\"anger\":0,\"anticipation\":5}}"; }
+    private String validPayload() throws Exception {
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree("{\"usable\":true,\"summary\":\"Calm reassurance\",\"rejectionReason\":\"\",\"weights\":{\"joy\":12.5,\"trust\":80,\"fear\":0,\"surprise\":0,\"sadness\":0,\"disgust\":0,\"anger\":0,\"anticipation\":5}}");
+        var rationales = payload.putObject("rationales");
+        for (var emotion : com.vibematch.model.enums.ProfileEmotions.values()) rationales.putObject(emotion.name().toLowerCase(Locale.ROOT))
+                .put("reason", "An interpretation of the campaign context.").put("briefCue", "").put("inferred", true);
+        return mapper.writeValueAsString(payload);
+    }
     @Test void acceptsProviderMetadataAndMultipleTextPartsAndCachesIdenticalBriefs() throws Exception {
         server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
                 .andExpect(method(HttpMethod.POST)).andExpect(jsonPath("$.generationConfig.temperature").doesNotExist())
@@ -33,12 +39,26 @@ class GeminiCampaignVibeSuggestionServiceTest {
         assertTrue(result.isUsable()); assertEquals(80,result.getEmotionalProfile().getTrust());
         assertEquals(12.5,result.getEmotionalProfile().getJoy()); assertEquals(8,result.getEmotionalProfile().values().size());
         assertEquals("provider-build",result.getModel());
+        assertEquals(8, result.getRationales().size());
+        assertNotNull(result.getGeneratedAt());
+        assertEquals(GeminiCampaignVibeSuggestionService.PROMPT_VERSION, result.getPromptVersion());
         assertSame(result,service.suggest("A reassuring home insurance campaign")); server.verify();
     }
     @Test void rejectsPartialSuggestionsWithoutManufacturingMissingEmotions() throws Exception {
         String partial = validPayload().replace(",\"anticipation\":5","");
         server.expect(anything()).andRespond(withSuccess(envelope(partial,"STOP"),MediaType.APPLICATION_JSON));
         assertEquals("INVALID_PROVIDER_RESPONSE",assertThrows(SuggestionException.class,()->service.suggest("gym ad")).code);
+    }
+    @Test void rejectsMissingReasonsAndInventedBriefCues() throws Exception {
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(validPayload());
+        payload.remove("rationales");
+        server.expect(anything()).andRespond(withSuccess(envelope(mapper.writeValueAsString(payload),"STOP"),MediaType.APPLICATION_JSON));
+        payload = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(validPayload());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) payload.path("rationales").path("trust"))
+                .put("inferred", false).put("briefCue", "words absent from the brief");
+        server.expect(anything()).andRespond(withSuccess(envelope(mapper.writeValueAsString(payload),"STOP"),MediaType.APPLICATION_JSON));
+        assertEquals("INVALID_PROVIDER_RESPONSE", assertThrows(SuggestionException.class, () -> service.suggest("beach")).code);
+        assertEquals("INVALID_PROVIDER_RESPONSE", assertThrows(SuggestionException.class, () -> service.suggest("gym")).code);
     }
     @Test void rejectsTruncationAndMalformedJson() throws Exception {
         server.expect(anything()).andRespond(withSuccess(envelope(validPayload(),"MAX_TOKENS"),MediaType.APPLICATION_JSON));

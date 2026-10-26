@@ -3,9 +3,11 @@ import Container from "../components/screen elements/Container";
 import Slider from "../components/screen elements/Slider";
 import PlutchikWheel from "../components/screen elements/PlutchikWheel";
 import RainbowWord from "../components/screen elements/RainbowWord";
-import { EMOTION_KEYS, EMOTION_COLOURS, validateSuggestedProfile } from "../components/screen elements/emotionHeatmapConfig";
+import { EMOTION_KEYS, EMOTION_COLOURS } from "../components/screen elements/emotionHeatmapConfig";
 import { suggestVibeWeights } from "../controllers/campaignController";
 import { validateStepTwo } from "../utils/validators";
+import CampaignRationale from "../components/CampaignRationale";
+import { acceptCampaignSuggestion } from "../utils/explainability";
 
 
 // each slider represents a vibe axis from 0 (none) to 100 (max)
@@ -14,15 +16,15 @@ const SLIDERS = EMOTION_KEYS.map(key => ({ key, label: key[0].toUpperCase() + ke
 export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
     const revision = useRef(0);
     const requestActive = useRef(false);
+    const submissionActive = useRef(false);
     useEffect(() => () => { revision.current++; }, []);
     const [error, setError] = useState(null);
 
     // the brief the AI reads, seeded from step 1 so nobody writes the campaign out twice
-    const [brief, setBrief] = useState(formData.description ?? "");
+    const [brief, setBrief] = useState(formData.suggestionBrief ?? formData.description ?? "");
     const [suggesting, setSuggesting] = useState(false);
     // blocks a second create while the first one is still in flight
     const [submitting, setSubmitting] = useState(false);
-    const [summary, setSummary] = useState(null);
     const [suggestError, setSuggestError] = useState(null);
 
     // a starting point, not a lock - everything stays draggable, and a failure changes nothing
@@ -37,22 +39,20 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
         setSuggesting(true);
         setSuggestError(null);
         try {
-            const { emotionalProfile, summary: mood, usable, rejectionReason } = await suggestVibeWeights(brief);
+            const result = await suggestVibeWeights(brief);
 
             if (version !== revision.current) return;
 
             // gibberish, bare numbers, nothing about feeling - say so and leave the wheel alone
-            if (usable === false) {
-                setSuggestError(rejectionReason || "That brief doesn't describe a mood we can read.");
-                setSummary(null);
+            if (result.usable === false) {
+                setSuggestError(result.rejectionReason || "That brief doesn't describe a mood we can read.");
                 return;
             }
 
             // Reject incomplete suggestions before changing any controls.
-            const suggested = validateSuggestedProfile(emotionalProfile);
+            const suggestion = acceptCampaignSuggestion(result, brief);
             // only the eight axes get overwritten - threshold and step 1 data are left alone
-            setFormData(prev => ({ ...prev, ...suggested }));
-            setSummary(mood);
+            setFormData(prev => ({ ...prev, ...suggestion.emotionalProfile, campaignSuggestion: suggestion }));
             setError(null);
         } catch (err) {
             if (version === revision.current) setSuggestError(err.response?.data?.detail || err.message || "AI suggestions could not be completed. Your strengths have been kept.");
@@ -87,7 +87,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
 
     async function handleSubmit() {
         // this is a real POST and enter fires twice more easily than a click. one at a time please
-        if (submitting) return;
+        if (submissionActive.current) return;
 
         const err = validateStepTwo(formData, SLIDERS.map(s => s.key));
         if (err) {
@@ -95,10 +95,12 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
             return;
         }
         setError(null);
+        submissionActive.current = true;
         setSubmitting(true);
         try {
             await onSubmit();
         } finally {
+            submissionActive.current = false;
             setSubmitting(false);
         }
     }
@@ -113,7 +115,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                 // enter in the brief textarea = new line
                 if (e.target.tagName === "TEXTAREA") return;
                 // already tabbed onto a button, let the browser press that one
-                if (e.target.closest("button, a")) return;
+                if (e.target.closest("button, a, summary")) return;
                 // IME users press enter to pick a suggested word - not for us
                 if (e.isComposing) return;
                 // holding the key down shouldn't machine-gun the create endpoint
@@ -152,20 +154,20 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                         className="form-input"
                         value={brief}
                         maxLength={1000}
-                        onChange={(e) => { revision.current++; setBrief(e.target.value); setSummary(null); }}
+                        onChange={(e) => {
+                            revision.current++;
+                            setBrief(e.target.value);
+                            setFormData(prev => ({ ...prev, suggestionBrief: e.target.value }));
+                        }}
                         placeholder="e.g. beach — or a few sentences about the mood you want"
                     />
                     <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginTop: "0.4rem" }}>
                         <button className="btn-secondary" onClick={handleSuggest} disabled={suggesting}>
                             {suggesting ? "READING…" : "SUGGEST WEIGHTS"}
                         </button>
-                        {summary && (
-                            <span style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)" }}>
-                                {summary} — adjust anything below. {/* Need to somehow make it more obvious that they can still adjust*/}
-                            </span>
-                        )}
                     </div>
                     {suggestError && <p className="error-text">{suggestError}</p>}
+                    <CampaignRationale suggestion={formData.campaignSuggestion} currentStrengths={formData} brief={brief} manual />
                 </div>
 
                 <p className="form-label">CLICK A SPOKE TO SET IT, DRAG TO FINE-TUNE. EACH STRENGTH IS INDEPENDENT; THEY NEED NOT TOTAL 100%.</p>
@@ -201,6 +203,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                     <div className="vibe-slider-row">
                         <span className="vibe-slider-label">Threshold</span>
                         <Slider
+                            ariaLabel="Minimum match to shortlist"
                             min={0}
                             max={100}
                             step={1}
@@ -220,7 +223,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                 {error && <p className="error-text">{error}</p>}
 
                 {/* back goes to step 1, submit sends the whole form */}
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+                <div className="form-actions">
                     <button className="btn-secondary" onClick={onBack}>← BACK</button>
                     <button className="btn-primary btn-primary--card1" onClick={handleSubmit} disabled={submitting}>
                         {submitting ? "CREATING…" : "CREATE & FIND CREATORS →"}

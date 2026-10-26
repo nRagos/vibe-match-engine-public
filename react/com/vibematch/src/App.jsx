@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 
@@ -15,6 +15,9 @@ import ViewCampaignsPage from './pages/ViewCampaignsPage';
 import ViewCreatorsPage from './pages/ViewCreatorsPage';
 
 function App() {
+    const { pathname } = useLocation();
+    useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+
     // Android's back gesture closes the whole app by default. Walk back through
     // the router's history instead, and only exit when there's nowhere left to go.
     useEffect(() => {

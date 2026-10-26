@@ -31,6 +31,10 @@ import java.util.UUID;
 @AllArgsConstructor
 public class VibeMatchScore {
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "explanation_snapshot")
+    private com.vibematch.dto.MatchExplanation explanationSnapshot;
+
     /**
      * The unique identifier for this score.
      */

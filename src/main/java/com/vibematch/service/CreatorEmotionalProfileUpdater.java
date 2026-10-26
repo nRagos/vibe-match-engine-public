@@ -97,6 +97,8 @@ public class CreatorEmotionalProfileUpdater {
         }
 
         creator.setEmotionalProfile(emotionalProfile);
+        // Generic content outputs do not prove which videos or providers contributed.
+        emotionalProfile.setEvidenceCoverage(null);
         creator.setAnalysedContentCount(previousAnalysedContentCount + 1);
         creator.setUpdatedAt(Instant.now());
         return emotionalProfile;
@@ -167,6 +169,7 @@ public class CreatorEmotionalProfileUpdater {
             }
         }
 
+        profile.setEvidenceCoverage(null);
         creator.setAnalysedContentCount(chronologicalContentOutputs.size());
         creator.setUpdatedAt(now);
         return profile;
