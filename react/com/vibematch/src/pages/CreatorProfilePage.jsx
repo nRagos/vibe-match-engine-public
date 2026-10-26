@@ -3,7 +3,6 @@ import { useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ExitButton } from "../components/screen elements/Exit";
 import Container from "../components/screen elements/Container";
-import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
 import { EMOTION_KEYS, EMOTION_COLOURS, EMOTION_NOISE_FLOOR } from "../components/screen elements/emotionHeatmapConfig";
 import VibeRadar from "../components/screen elements/VibeRadar";
 import RainbowWord from "../components/screen elements/RainbowWord";
@@ -79,7 +78,7 @@ export default function CreatorProfilePage() {
                 setScorePending(false);
             }
             setHeatmapResult({ creatorId: initialCreator.id, data: results[1].status === "fulfilled" ? results[1].value : null,
-                error: results[1].status === "fulfilled" ? "" : "Could not load the emotion heatmap." });
+                error: results[1].status === "fulfilled" ? "" : "Could not load the emotion timeline." });
             setContentResult({ creatorId: initialCreator.id, data: results[2].status === "fulfilled" ? results[2].value : null,
                 error: results[2].status === "fulfilled" ? "" : "Could not load analysed content." });
             setReadPending(false);
@@ -125,7 +124,7 @@ export default function CreatorProfilePage() {
 
     const platforms = creator.platforms ?? [];
 
-    // one window shared by timeline + heatmap so both charts show the same slice
+    // the slice of posts the timeline chart currently shows
     const totalPosts = heatmap?.segments?.length ?? 0;
     const windowEndResolved = Math.min(windowEnd ?? totalPosts, totalPosts);
     const windowStart = Math.max(0, windowEndResolved - WINDOW_SIZE);
@@ -336,32 +335,6 @@ export default function CreatorProfilePage() {
                     )}
                     {!heatmapLoading && !heatmapError && (
                         <EmotionTimeline heatmap={heatmap} window={postWindow} />
-                    )}
-                </Container>
-            </div>
-
-            {/* emotion heatmap */}
-            <div style={{ marginTop: "1rem" }}>
-                <Container>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.25rem" }}>
-                        <p className="form-label" style={{ marginBottom: 0 }}>EMOTION HEATMAP</p>
-                        {pager}
-                    </div>
-                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", marginBottom: "1rem" }}>
-                        how each emotion shows up across this creator's analysed content
-                    </p>
-                    {heatmapLoading && (
-                        <p style={{ fontFamily: "var(--custom-badge)", fontSize: "12px", color: "var(--text)" }}>
-                            Loading heatmap...
-                        </p>
-                    )}
-                    {!heatmapLoading && heatmapError && (
-                        <p className="error-text">
-                            {heatmapError}
-                        </p>
-                    )}
-                    {!heatmapLoading && !heatmapError && (
-                        <EmotionHeatmap heatmap={heatmap} window={postWindow} />
                     )}
                 </Container>
             </div>

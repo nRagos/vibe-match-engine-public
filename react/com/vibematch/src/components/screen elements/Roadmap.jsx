@@ -195,6 +195,7 @@ export default function Roadmap() {
                             key={c.id}
                             className="capability-card"
                             style={{ "--card-accent": c.accent, "--card-ink": c.ink }}
+                            data-tour={`card-${c.id}`}
                         >
                             {/* invisible link stretched over the whole card. keeps the markup
                                 valid (no button inside an anchor) and you still get proper

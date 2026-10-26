@@ -24,7 +24,7 @@ const PLATFORMS = ["YouTube"];//, "Instagram", "TikTok", "Twitch", "Substack", "
 const PLATFORM_COLOURS = {
     Instagram: "#a855f7",  
     TikTok:    "#2dd4bf",  
-    YouTube:   "#ef4444",
+    YouTube:   "#efbedb",
 };
 // youtube people are subscribers
 const FOLLOWER_TERM = { Instagram: "FOLLOWER", TikTok: "FOLLOWER", YouTube: "SUBSCRIBER" };
@@ -202,7 +202,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 {/* cancel goes back, next moves to step 2 */}
                 <div className="form-actions">
                     <button className="btn-secondary" onClick={() => navigate("/")}>← CANCEL</button>
-                    <button className="btn-primary" onClick={handleNext}>NEXT: DIAL IN THE <RainbowWord word="VIBE" /> →</button>
+                    <button className="btn-primary btn-primary--card1" onClick={handleNext}>NEXT: DIAL IN THE <RainbowWord word="VIBE" /> →</button>
                 </div>
 
             </Container>

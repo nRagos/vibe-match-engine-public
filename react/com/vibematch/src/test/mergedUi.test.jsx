@@ -1,13 +1,11 @@
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import LoadingPage from "../pages/LoadingPage";
 import NotFoundPage from "../pages/NotFoundPage";
 import CreatorProfilePage from "../pages/CreatorProfilePage";
-import EmotionHeatmap from "../components/screen elements/EmotionHeatmap";
-import { EMOTION_KEYS, EMOTION_COLOURS, EMPTY_EMOTIONS } from "../components/screen elements/emotionHeatmapConfig";
+import { EMOTION_COLOURS, EMPTY_EMOTIONS } from "../components/screen elements/emotionHeatmapConfig";
 import { emotionGaps } from "../utils/matchExplanation";
-import { applyTheme } from "../utils/theme";
 import { fetchCreatorProfile, fetchCreatorEmotionHeatmap, fetchCreatorContent } from "../controllers/creatorController";
 
 vi.mock("../controllers/creatorController", () => ({
@@ -34,22 +32,6 @@ it("keeps the loading and 404 artwork coloured after the eight-emotion merge", (
     expect(petals).toHaveLength(8);
     expect(petals.every(petal => Object.values(EMOTION_COLOURS).includes(petal.getAttribute("fill")))).toBe(true);
     expect(petals.at(-1).getAttribute("transform")).toBe("rotate(315 80 80)");
-});
-
-it("keeps the new heatmap intensity scale responsive to themes and shows only canonical rows", () => {
-    const heatmap = { isEmpty: () => false, overall: { joy: 60, excitement: 90 }, segments: [] };
-    render(<EmotionHeatmap heatmap={heatmap} />);
-    const cell = screen.getByTitle(/^JOY/);
-    const originalColour = cell.style.backgroundColor;
-    expect(screen.getByRole("img", { name: "colour scale from gray at 0 to red at 100" })).toBeTruthy();
-    expect(screen.queryByTitle(/^EXCITEMENT/)).toBeNull();
-    expect(EMOTION_KEYS.every(key => screen.getByTitle(new RegExp(`^${key.toUpperCase()}`)))).toBe(true);
-    act(() => {
-        document.documentElement.style.setProperty("--heatmap-cold", "#000000");
-        document.documentElement.style.setProperty("--heatmap-hot", "#ffffff");
-        applyTheme("merge-test");
-    });
-    expect(cell.style.backgroundColor).not.toBe(originalColour);
 });
 
 it("keeps missing and obsolete dimensions out of the new score explanations", () => {

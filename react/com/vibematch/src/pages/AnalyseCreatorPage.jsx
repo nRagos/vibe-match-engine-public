@@ -412,7 +412,7 @@ export default function AnalyseCreatorPage() {
                     </label>
                 </div>
 
-                <button className="btn-primary analyse-submit" type="submit" disabled={working}>
+                <button className="btn-primary btn-primary--card2 analyse-submit" type="submit" disabled={working}>
                     {status === "DISCOVERING" && "FINDING RECENT SHORTS..."}
                     {status === "ANALYSING" && `GEMINI IS ANALYSING ${candidates.length} SHORT${candidates.length === 1 ? "" : "S"}...`}
                     {!working && "ANALYSE CREATOR →"}

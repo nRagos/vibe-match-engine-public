@@ -6,7 +6,10 @@ import { softPillStyle } from "../../utils/contrast";
 // chart box - fixed viewBox, svg scales to the card. left/bottom padding is for axis titles
 const W = 720;
 const H = 260;
-const PAD = { top: 12, right: 16, bottom: 44, left: 56 };
+// right padding is wider than it needs to be for the plot itself - the extra
+// room is the average column (see the AVG block below), the heatmap's old
+// "OVERALL" idea ported over to a line chart
+const PAD = { top: 20, right: 44, bottom: 44, left: 56 };
 const INNER_W = W - PAD.left - PAD.right;
 const INNER_H = H - PAD.top - PAD.bottom;
 
@@ -135,6 +138,60 @@ export default function EmotionTimeline({ heatmap, window: postWindow }) {
                             </g>
                         );
                     })}
+
+                    {/* average column - same heatmap.overall aggregate the old heatmap's
+                        rightmost "OVERALL" column showed, just pinned to the chart's own
+                        right edge as a per-line tag instead of a whole extra column. the
+                        declutter pass below only moves the TEXT when two lines' averages
+                        sit too close to read - the tick itself always marks the true value */}
+                    {(() => {
+                        const MIN_GAP = 13;
+                        const plotRight = W - PAD.right;
+                        const tagX = plotRight + 6;
+                        const entries = EMOTION_KEYS
+                            .filter(k => visible.has(k))
+                            .map(key => {
+                                const avg = clampPercent(heatmap.overall?.[key] ?? 0);
+                                return { key, avg, tickY: y(avg), labelY: y(avg) };
+                            })
+                            .sort((a, b) => a.tickY - b.tickY);
+
+                        for (let i = 1; i < entries.length; i++) {
+                            const minY = entries[i - 1].labelY + MIN_GAP;
+                            if (entries[i].labelY < minY) entries[i].labelY = minY;
+                        }
+                        const bottomLimit = H - PAD.bottom;
+                        if (entries.length && entries[entries.length - 1].labelY > bottomLimit) {
+                            entries[entries.length - 1].labelY = bottomLimit;
+                            for (let i = entries.length - 2; i >= 0; i--) {
+                                const maxY = entries[i + 1].labelY - MIN_GAP;
+                                if (entries[i].labelY > maxY) entries[i].labelY = maxY;
+                            }
+                        }
+
+                        return (
+                            <g>
+                                {entries.length > 0 && (
+                                    <>
+                                        <line x1={plotRight} x2={plotRight} y1={PAD.top} y2={bottomLimit}
+                                            stroke="var(--border)" strokeWidth="1" strokeDasharray="3 3" />
+                                        <text x={tagX} y={PAD.top - 7} style={{ ...axisText, fontWeight: 700, letterSpacing: "0.06em" }}>
+                                            AVG
+                                        </text>
+                                    </>
+                                )}
+                                {entries.map(({ key, avg, tickY, labelY }) => (
+                                    <g key={key}>
+                                        <line x1={plotRight} x2={tagX} y1={tickY} y2={tickY} stroke={EMOTION_COLOURS[key]} strokeWidth="1.5" />
+                                        <text x={tagX} y={labelY + 3} style={{ ...axisText, fontWeight: 700, fill: EMOTION_COLOURS[key] }}>
+                                            {Math.round(avg)}
+                                            <title>{`${key.toUpperCase()} · overall average: ${formatPercent(avg)}`}</title>
+                                        </text>
+                                    </g>
+                                ))}
+                            </g>
+                        );
+                    })()}
                 </svg>
             </div>
 

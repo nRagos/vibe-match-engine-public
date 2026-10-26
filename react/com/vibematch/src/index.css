@@ -39,6 +39,31 @@
   --card-3-accent: #a8d8e8; /* Review your matches */
   --card-4-accent: #efbedb; /* Browse creators */
 
+  /* same four cards, but a deep saturated shade of each instead of the pastel -
+     just for the nav link, so Campaigns feels bluer, Analyse feels greener, etc.
+     picked independently of the pastel (not just a darkened version of it) and
+     checked against plain white text, since --on-primary flips to dark text in
+     some themes and these need to stay readable regardless - see --on-card-shade
+     below. same four hexes in classic, dark, cyber and vibey; the colourblind
+     themes fall back to --primary instead (see the CB block below), so this is
+     opt-out for them, not themed */
+  --card-1-shade: #8a5a0f; /* Build a campaign - amber, 5.9:1 on white */
+  --card-2-shade: #1f6b3a; /* Analyse a creator - green, 6.5:1 */
+  --card-3-shade: #1f5f8b; /* Review your matches - blue, 6.8:1 */
+  --card-4-shade: #8a3d73; /* Browse creators - plum, 7.0:1 */
+  --on-card-shade: #ffffff;
+
+  /* the "main" button on a card's own page wears the card's actual pastel, not
+     a shade - same colour you just clicked off the home page, so the button
+     reads as a continuation of that card rather than a cousin of it. needs dark
+     ink instead of white, same pairing the card itself uses. only 3 cards end
+     in a single primary button (build, analyse, review), so no --btn-card-4.
+     colourblind themes opt out below, same as the nav shades above */
+  --btn-card-ink: var(--ink-on-accent);
+  --btn-card-1: var(--card-1-accent);
+  --btn-card-2: var(--card-2-accent);
+  --btn-card-3: var(--card-3-accent);
+
   /* target (what the brand asked for) vs measured (what we found) - the one
      comparison pair that shows up everywhere a score gets explained (the radar
      charts, the score-calculation popup). warm vs cool by default, unchanged from
@@ -101,13 +126,6 @@
   --ink-on-accent: #0b1c30;
 
 
-  /* the heatmap's gray -> red ramp. cold = "barely there", hot = "this emotion
-     ran the show". ink is just the axis label colour. themed so dark mode
-     doesn't get a glowing white grid */
-  --heatmap-cold: #eceef1;
-  --heatmap-hot: #b91c1c;
-  --heatmap-ink: #0b1c30;
-
 /* custom fonts that I got for the stuff (TEST */
 --custom-heading: "Bricolage Grotesque", sans-serif;
 --custom-body: "DM Sans", sans-serif;
@@ -160,9 +178,6 @@
   --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.4);
   --shadow-float: 0 10px 15px rgba(0, 0, 0, 0.5);
   --topnav-bg: rgba(13, 17, 23, 0.85);
-  --heatmap-cold: #262c36;
-  --heatmap-hot: #f05252;
-  --heatmap-ink: #e6edf3;
 
   /* dark surfaces everywhere, so the original bright rainbow already passes
      (lowest is purple at 4.4:1 on the dark card bg) - no need to darken it here */
@@ -200,9 +215,6 @@
   --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.5);
   --shadow-float: 0 10px 20px rgba(0, 229, 255, 0.12);
   --topnav-bg: rgba(10, 14, 20, 0.85);
-  --heatmap-cold: #1c2330;
-  --heatmap-hot: #ff4d6a;
-  --heatmap-ink: #eaf6ff;
 
   --rainbow-1: #f97316;
   --rainbow-2: #4ade80;
@@ -238,9 +250,6 @@
   --shadow-card: 0 4px 6px rgba(88, 28, 135, 0.08);
   --shadow-float: 0 10px 15px rgba(88, 28, 135, 0.15);
   --topnav-bg: rgba(253, 244, 255, 0.85);
-  --heatmap-cold: #f1edf5;
-  --heatmap-hot: #be123c;
-  --heatmap-ink: #2e1065;
   color-scheme: light;
 }
 
@@ -294,9 +303,6 @@
   --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
   --shadow-float: 0 10px 15px rgba(15, 23, 42, 0.1);
   --topnav-bg: rgba(246, 248, 250, 0.85);
-  --heatmap-cold: #eceef1;
-  --heatmap-hot: #bd490f;
-  --heatmap-ink: #17202b;
   --warning-ink: #857007;
   color-scheme: light;
 }
@@ -333,9 +339,6 @@
   --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
   --shadow-float: 0 10px 15px rgba(15, 23, 42, 0.1);
   --topnav-bg: rgba(250, 248, 245, 0.85);
-  --heatmap-cold: #eceef1;
-  --heatmap-hot: #bd490f;
-  --heatmap-ink: #241f16;
   --warning-ink: #857007;
   color-scheme: light;
 }
@@ -367,9 +370,6 @@
   --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
   --shadow-float: 0 10px 15px rgba(15, 23, 42, 0.1);
   --topnav-bg: rgba(247, 247, 247, 0.85);
-  --heatmap-cold: #eceef1;
-  --heatmap-hot: #bd490f;
-  --heatmap-ink: #18181b;
   --warning-ink: #857007;
   color-scheme: light;
 }
@@ -398,6 +398,20 @@
   --card-2-accent: #97f7d4; /* was green -> bluish-green */
   --card-3-accent: #97cdf7; /* was blue -> blue (kept the family) */
   --card-4-accent: #af97f7; /* was pink -> violet */
+
+  /* the nav/button "shade" treatment is opt-out here - these three themes keep
+     the plain --primary nav pill and button they've always had, same as before
+     this feature existed, instead of taking on four more hand-tuned hues to
+     re-verify per deficiency */
+  --card-1-shade: var(--primary);
+  --card-2-shade: var(--primary);
+  --card-3-shade: var(--primary);
+  --card-4-shade: var(--primary);
+  --on-card-shade: var(--on-primary);
+  --btn-card-ink: var(--on-primary);
+  --btn-card-1: var(--primary);
+  --btn-card-2: var(--primary);
+  --btn-card-3: var(--primary);
 
   /* reuse this theme's own primary/secondary - already verified distinct under
      its own deficiency (0.7-1.0 apart), better than the fixed orange/teal pair
@@ -447,8 +461,7 @@
 }
 
 /* one colour per feeling. these got re-tuned to punch harder on white cards -
-   the old pastels were made for the cream background and looked washed out here.
-   heads up: EmotionHeatmap.jsx has its own JS copy of these, keep them matching! */
+   the old pastels were made for the cream background and looked washed out here. */
 .emotion-colours {
     --joy: #fde047;
     --trust: #4ade80;
@@ -594,6 +607,16 @@ a {
     background-color: var(--primary);
     font-weight: 700;
 }
+
+/* every nav link but Home goes to the page a home card already promises, so
+   when active it wears that card's deep shade instead of the plain black pill
+   above - Home keeps the plain pill, since there's no "Home" card to match it
+   to. higher specificity than the rule above (two classes, not one) so these
+   win outright, hover included */
+.topnav-link-active.topnav-link--build     { color: var(--on-card-shade); background-color: var(--card-1-shade); }
+.topnav-link-active.topnav-link--analysis  { color: var(--on-card-shade); background-color: var(--card-2-shade); }
+.topnav-link-active.topnav-link--campaigns { color: var(--on-card-shade); background-color: var(--card-3-shade); }
+.topnav-link-active.topnav-link--creators  { color: var(--on-card-shade); background-color: var(--card-4-shade); }
 
 /* eats the leftover space so the gear ends up pinned right */
 .topnav-spacer { flex: 1; }
@@ -970,6 +993,24 @@ a {
 .btn-secondary:disabled:active {
     transform: none;
 }
+
+/* the one "main" button on a card's own page, wearing that card's own pastel -
+   the exact colour you clicked off the home page, not a cousin of it. only
+   three cards actually end in a single primary action (build, analyse,
+   review); browse is just a grid, no button */
+.btn-primary--card1 { color: var(--btn-card-ink); background-color: var(--btn-card-1); }
+.btn-primary--card2 { color: var(--btn-card-ink); background-color: var(--btn-card-2); }
+.btn-primary--card3 { color: var(--btn-card-ink); background-color: var(--btn-card-3); }
+
+/* same deep shade the nav pill for that page already wears (.topnav-link--build
+   etc above) - used by the guided tour's own Next/Finish button, so it reads as
+   "this page" even on pages that don't have a main button of their own (browse
+   has no card button, but it still gets a nav shade, so its tour button can
+   still match something real) */
+.btn-primary--shade1 { color: var(--on-card-shade); background-color: var(--card-1-shade); }
+.btn-primary--shade2 { color: var(--on-card-shade); background-color: var(--card-2-shade); }
+.btn-primary--shade3 { color: var(--on-card-shade); background-color: var(--card-3-shade); }
+.btn-primary--shade4 { color: var(--on-card-shade); background-color: var(--card-4-shade); }
 
 /* secondary action button - the chill outlined one for cancel/back */
 .btn-secondary {
@@ -2059,6 +2100,157 @@ a {
 
 .chevron { transition: transform 0.2s ease; }
 .chevron--open { transform: rotate(180deg); }
+
+/* ===== guided tour - the spotlight walkthrough opened from Settings =====
+   the halo is the whole trick: a transparent box whose shadow is enormous
+   (9999px), clipped to the viewport by the wrapper's overflow:hidden. that
+   single box-shadow both dims the page AND cuts the bright hole around
+   whatever it's pointing at, so there's no separate dim layer to keep in
+   sync. left/top/width/height transition on their own, so moving the halo
+   from one target to the next is just a state change away */
+.tour-dim-wrap {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    z-index: 2000;
+    animation: tour-fade 0.18s ease-out;
+}
+
+.tour-halo {
+    position: absolute;
+    display: block;
+    border-radius: 14px;
+    border: 2px solid var(--on-primary, #fff);
+    box-sizing: border-box;
+    box-shadow: 0 0 0 9999px rgba(8, 8, 14, 0.7);
+    pointer-events: none;
+    transition: left 320ms cubic-bezier(.2,.8,.2,1), top 320ms cubic-bezier(.2,.8,.2,1),
+        width 320ms cubic-bezier(.2,.8,.2,1), height 320ms cubic-bezier(.2,.8,.2,1);
+}
+
+/* docked to the right and vertically centred by default - out of the way of
+   whatever's actually highlighted, instead of sitting over the middle of the
+   page like a modal would. slides in from its own side (tour-rise-right) to
+   match. below 640px there isn't room for a right-hand rail at all, so the
+   mobile override further down swaps it back to a bottom sheet instead -
+   same pattern the reference file used */
+.tour-card {
+    position: fixed;
+    top: 50%;
+    right: 24px;
+    transform: translateY(-50%);
+    width: min(360px, calc(100vw - 48px));
+    box-sizing: border-box;
+    background-color: var(--container-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-float);
+    padding: 18px 20px 20px;
+    z-index: 2001;
+    animation: tour-rise-right 240ms cubic-bezier(.2,.9,.3,1.2);
+}
+
+@media (max-width: 640px) {
+    .tour-card {
+        top: auto;
+        right: auto;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        width: min(420px, calc(100vw - 32px));
+        animation: tour-rise 240ms cubic-bezier(.2,.9,.3,1.2);
+    }
+}
+
+.tour-step-label {
+    font-family: var(--custom-badge);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--secondary);
+}
+
+.tour-skip {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    opacity: 0.7;
+    font-family: var(--custom-body);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 2px;
+}
+
+.tour-skip:hover { opacity: 1; }
+
+.tour-icon-badge {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background-color: var(--primary);
+    color: var(--on-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tour-title {
+    margin: 0;
+    font-family: var(--custom-heading);
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--text-h);
+    letter-spacing: -0.01em;
+}
+
+.tour-text {
+    margin: 4px 0 0;
+    font-family: var(--custom-explainer);
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text);
+}
+
+.tour-dots {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 16px;
+}
+
+.tour-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--border);
+    transition: width 200ms ease, background-color 200ms ease;
+}
+
+.tour-dot--active {
+    width: 18px;
+    background-color: var(--primary);
+}
+
+@keyframes tour-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* desktop entrance - the card docks on the right, so it rises in from its own
+   side rather than from below */
+@keyframes tour-rise-right {
+    from { transform: translateY(-50%) translateX(16px) scale(.96); opacity: 0; }
+    to   { transform: translateY(-50%) translateX(0) scale(1); opacity: 1; }
+}
+
+/* mobile entrance - back to the bottom-sheet rise */
+@keyframes tour-rise {
+    from { transform: translate(-50%, 16px) scale(.96); opacity: 0; }
+    to   { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tour-dim-wrap, .tour-card, .tour-halo { animation: none; transition: none; }
+}
 
 /* ===== loading screen - little equaliser of emotion colours bouncing away.
    the old one was literally just the word "loading..." (UI review: add an animation) ===== */
