@@ -1,6 +1,8 @@
 package com.vibematch.repository;
 
 import com.vibematch.model.YoutubeShortCandidate;
+import com.vibematch.dto.CreatorKeywordText;
+import com.vibematch.dto.CreatorKeywordVideo;
 import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.model.enums.YoutubeShortConfidence;
 import org.springframework.data.domain.Page;
@@ -31,6 +33,16 @@ import java.util.UUID;
  * @since 2026-08-09
  */
 public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeShortCandidate, UUID> {
+
+    /** Discovery metadata is searchable before analysis, including pending or failed videos. */
+    @Query("SELECT new com.vibematch.dto.CreatorKeywordVideo(c.youtubeAccount.creator.id, c.title, c.description) "
+            + "FROM YoutubeShortCandidate c WHERE c.youtubeAccount.creator.id IN :ids")
+    List<CreatorKeywordVideo> findKeywordVideos(@Param("ids") List<UUID> ids);
+
+    /** Separate tag projection avoids repeating every description once per tag. */
+    @Query("SELECT new com.vibematch.dto.CreatorKeywordText(c.youtubeAccount.creator.id, tag) "
+            + "FROM YoutubeShortCandidate c JOIN c.tags tag WHERE c.youtubeAccount.creator.id IN :ids")
+    List<CreatorKeywordText> findKeywordTags(@Param("ids") List<UUID> ids);
 
     /**
      * Finds the candidate associated with a stable YouTube video identifier.

@@ -212,7 +212,7 @@ class YoutubeChannelSyncServiceTest {
         private List<String> lastClassifiedVideoIds = List.of();
 
         RecordingPersistence() {
-            super(null, null, null);
+            super(null, null, null, null);
         }
 
         @Override

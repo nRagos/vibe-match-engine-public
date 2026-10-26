@@ -14,6 +14,7 @@ import com.vibematch.repository.YoutubeAccountRepository;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
 import com.vibematch.service.CreatorEmotionalProfileBuilder;
 import com.vibematch.service.CreatorEmotionalProfileUpdater;
+import com.vibematch.service.CreatorFilterService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 @DataJpaTest
 @TestPropertySource(properties = {
@@ -53,13 +56,16 @@ class YoutubeChannelSyncPersistenceServiceTest {
     private EntityManager entityManager;
 
     private YoutubeChannelSyncPersistenceService service;
+    private CreatorFilterService filterService;
 
     @BeforeEach
     void setUp() {
+        filterService = mock(CreatorFilterService.class);
         service = new YoutubeChannelSyncPersistenceService(
                 creatorRepository,
                 youtubeAccountRepository,
-                candidateRepository);
+                candidateRepository,
+                filterService);
     }
 
     @Test
@@ -148,6 +154,7 @@ class YoutubeChannelSyncPersistenceServiceTest {
         assertEquals(1, youtubeAccountRepository.count());
         assertEquals(0, candidateRepository.count());
         assertEquals(List.of(), response.shortCandidates());
+        verify(filterService).evictAllCachedCandidates();
     }
 
     @Test

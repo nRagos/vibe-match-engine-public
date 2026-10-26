@@ -68,7 +68,9 @@ public final class CreatorFilterSpecifications {
      * Matches creators whose {@code contentCategories} overlap with the campaign's
      * required categories.
      * <p>
-     * Toggleable filter dimension: {@link com.vibematch.model.enums.FilterDimension#CONTENT_CATEGORY}.
+     * This exact-label lookup is retained for category consumers. Campaign keyword
+     * eligibility uses {@link com.vibematch.service.CreatorKeywordFilter} to search
+     * both labels and saved video metadata with word and phrase boundaries.
      * </p>
      *
      * @param campaignCategories the campaign's content categories

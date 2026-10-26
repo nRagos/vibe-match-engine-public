@@ -163,6 +163,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
                 {/* comma-separated keywords - "lifestyle, vlog, lifestyle vlog" splits into 3 */}
                 <TextBox label="Keywords" name="keywords" value={formData.keywords} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.keywords} placeholder="lifestyle, vlog, lifestyle vlog, ootd" />
+                <p className="explainability-meta">Optional: separate words or phrases with commas. Creators qualify by matching any term in their saved categories, video titles, descriptions, or tags. Capitalisation is ignored.</p>
 
                 {/* deadline on its own, centred. the channel pills that used to sit next to it
                     are gone - youtube is the only platform we analyse, so it's pre-selected in

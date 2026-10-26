@@ -48,7 +48,7 @@ public class CampaignResponseDTO {
     @Builder.Default
     private List<PlatformFollowerRangeDTO> platformRequirements = new ArrayList<>();
 
-    /** The campaign's keywords, also used as its content-category filter. */
+    /** Words and phrases checked against saved creator categories and video metadata. */
     @Builder.Default
     private List<String> keywords = new ArrayList<>();
 

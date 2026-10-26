@@ -170,7 +170,11 @@ Both 409 responses share the same status code and body shape; distinguish them, 
 
 `FilterDimension` has exactly two values today, and both are optional: the frontend controls which ones are active per filter call.
 
-**`CONTENT_CATEGORY`**: the creator must have at least one content category that overlaps with the campaign's required content categories. A creator tagged "fashion, lifestyle" satisfies a campaign requiring "fashion, tech" because "fashion" is shared; only one shared category is needed, not a full match.
+**`CONTENT_CATEGORY`**: the existing API value for the **Keyword match** chip. A creator qualifies when any campaign keyword or phrase appears in a saved creator category, YouTube video title, description, or tag. Imported creators do not need manually assigned categories or completed emotion analysis for their saved video metadata to be searchable. Older campaigns with terms stored only in their category list remain supported.
+
+Matching ignores case and normalises whitespace. Complete words and contiguous phrases are matched: `fashion` matches `#Fashion` and `fashion tips`, while `art` does not match `party`. A phrase such as `skin care` can span spaces or line breaks within one field, but cannot combine a title ending in `skin` with a description beginning in `care`. Punctuation is literal, so terms cannot act as wildcards or regular expressions. Empty keywords impose no restriction; disabling the chip also skips this check. Keywords select eligible creators and do not change their emotional alignment scores.
+
+Filtering reads metadata already stored by channel synchronisation; it does not fetch videos or call AI providers. A successful channel sync invalidates cached candidates because changed metadata or follower counts can affect eligibility. The next filter or matching flow must refresh the candidates as usual.
 
 **`FOLLOWER_RANGE`**: the creator must have at least one social media account, on one of the campaign's required platforms, whose follower count falls within that specific platform's minimum and maximum follower thresholds. Campaigns can set different follower ranges per platform (for example, a lower threshold for TikTok than for Instagram), and this check respects that: a creator's TikTok follower count is only ever compared against the campaign's TikTok range, never against its Instagram range.
 

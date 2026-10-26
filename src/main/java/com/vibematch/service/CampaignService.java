@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -264,9 +265,8 @@ public class CampaignService {
                 .targetEmotionalProfile(buildEmotionalProfile(request.getEmotionalProfile(), now))
                 .vibeMatchThreshold(resolveThreshold(request.getVibeThreshold()))
                 .region(request.getRegion())
-                // keywords do double duty: kept on the campaign for display, and mirrored
-                // into contentCategories because that is what the CONTENT_CATEGORY filter
-                // dimension actually matches creators against
+                // Mirror terms for older campaign/category consumers; keyword eligibility
+                // also searches saved video metadata through CreatorKeywordFilter.
                 .contentCategories(safeKeywords(request.getKeywords()))
                 .verificationBadgeRequired(false)
                 .platformRequirements(new ArrayList<>())
@@ -510,10 +510,9 @@ public class CampaignService {
      * Normalises the builder's keyword list into a non-null, trimmed, lowercase,
      * de-duplicated list.
      * <p>
-     * Lowercasing matters: {@code CreatorFilterSpecifications.hasCategoryOverlap}
-     * matches campaign categories against creator categories with an exact
-     * {@code IN} comparison, so a case difference would silently exclude every
-     * creator.
+     * Stored terms use a stable locale for display and deduplication. Eligibility
+     * normalises both terms and metadata again through {@link CreatorKeywordFilter}
+     * so older mixed-case records remain searchable.
      * </p>
      *
      * @param keywords the raw keywords from the campaign builder, possibly null
@@ -525,7 +524,7 @@ public class CampaignService {
         }
         return keywords.stream()
                 .filter(keyword -> keyword != null && !keyword.isBlank())
-                .map(keyword -> keyword.trim().toLowerCase())
+                .map(keyword -> keyword.trim().toLowerCase(Locale.ROOT))
                 .distinct()
                 .collect(Collectors.toCollection(ArrayList::new));
     }

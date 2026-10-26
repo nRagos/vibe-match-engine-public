@@ -10,6 +10,7 @@ import com.vibematch.model.enums.YoutubeShortConfidence;
 import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.YoutubeAccountRepository;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
+import com.vibematch.service.CreatorFilterService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -44,6 +45,7 @@ public class YoutubeChannelSyncPersistenceService {
     private final CreatorRepository creatorRepository;
     private final YoutubeAccountRepository youtubeAccountRepository;
     private final YoutubeShortCandidateRepository candidateRepository;
+    private final CreatorFilterService filterService;
 
     /**
      * Creates the channel-sync persistence service.
@@ -51,14 +53,17 @@ public class YoutubeChannelSyncPersistenceService {
      * @param creatorRepository creator identity and profile-image storage
      * @param youtubeAccountRepository linked YouTube account storage
      * @param candidateRepository Shorts discovery and analysis storage
+     * @param filterService invalidates keyword candidates after metadata changes
      */
     public YoutubeChannelSyncPersistenceService(
             CreatorRepository creatorRepository,
             YoutubeAccountRepository youtubeAccountRepository,
-            YoutubeShortCandidateRepository candidateRepository) {
+            YoutubeShortCandidateRepository candidateRepository,
+            CreatorFilterService filterService) {
         this.creatorRepository = creatorRepository;
         this.youtubeAccountRepository = youtubeAccountRepository;
         this.candidateRepository = candidateRepository;
+        this.filterService = filterService;
     }
 
     /**
@@ -144,6 +149,8 @@ public class YoutubeChannelSyncPersistenceService {
                         item -> item.classification().confidence(),
                         java.util.stream.Collectors.counting()));
 
+        // Titles, descriptions, tags, and follower counts can all change filter eligibility.
+        filterService.evictAllCachedCandidates();
         return new YoutubeChannelSyncResponse(
                 account.getCreator().getId(),
                 account.getId(),

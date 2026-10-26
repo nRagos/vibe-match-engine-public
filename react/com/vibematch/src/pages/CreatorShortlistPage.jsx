@@ -312,6 +312,9 @@ export default function CreatorShortlistPage() {
                         </PillButton>
                     ))}
                 </div>
+                {(campaign.keywords ?? []).length > 0 && <p className="explainability-meta">
+                    Keyword match accepts any complete keyword or phrase in saved creator categories, video titles, descriptions, or tags. Capitalisation is ignored.
+                </p>}
 
                 <div style={{ display: "flex", alignItems: "center", gap: "1.5rem", flexWrap: "wrap", marginTop: "1rem" }}>
                     <div>
