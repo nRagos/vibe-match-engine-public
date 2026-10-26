@@ -149,6 +149,31 @@ class ImentivTextEmotionServiceTest {
             assertFalse(output.emotionScores().isEmpty());
             server.verify();
         }
+
+        @Test
+        @DisplayName("analyseTextDetailed also returns the raw averaged emotions")
+        void analyseTextDetailed_returnsRawAveragedEmotions() {
+            RestClient.Builder builder = RestClient.builder();
+            MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+            ImentivTextEmotionService service = new ImentivTextEmotionService(
+                    builder, objectMapper, "fake-key-for-test", "http://imentiv.test", 1L, 30L);
+            server.expect(requestTo("http://imentiv.test/v2/texts"))
+                    .andRespond(withSuccess("{\"id\":\"t1\",\"status\":\"queue\"}", MediaType.APPLICATION_JSON));
+            server.expect(requestTo("http://imentiv.test/v1/texts/t1"))
+                    .andRespond(withSuccess("""
+                            {"id":"t1","status":"completed","segments":[
+                               {"sentence":"Love it.","emotions":{"joy":0.8}},
+                               {"sentence":"So proud.","emotions":{"joy":0.2,"pride":0.6}}
+                             ]}
+                            """, MediaType.APPLICATION_JSON));
+
+            var detailed = service.analyseTextDetailed(CONTENT_ID, SAMPLE_TEXT, NOW);
+
+            assertEquals(0.5, detailed.rawEmotions().get("joy"), 1e-9);
+            assertEquals(0.3, detailed.rawEmotions().get("pride"), 1e-9);
+            assertEquals(28, detailed.rawEmotions().size());
+            assertEquals(ContentSignalType.CAPTION_TEXT, detailed.output().signalType());
+        }
     }
 
     // ---------------------------------------------------------------

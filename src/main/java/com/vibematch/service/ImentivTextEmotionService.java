@@ -19,9 +19,12 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.lang.reflect.RecordComponent;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -110,6 +113,27 @@ public class ImentivTextEmotionService {
      * @throws IllegalStateException    if no Imentiv API key was configured
      */
     public ContentEmotionOutput analyseText(UUID contentId, String text, Instant postedAt) {
+        return analyseTextDetailed(contentId, text, postedAt).output();
+    }
+
+    /**
+     * Imentiv's averaged raw emotions alongside the Plutchik signal mapped from them.
+     *
+     * @param output      the mapped Plutchik signal, as {@link #analyseText} returns
+     * @param rawEmotions Imentiv's 28 text emotions averaged across sentences, keyed by
+     *                    lower-case label, each on {@code [0.0, 1.0]}
+     */
+    public record DetailedTextAnalysis(ContentEmotionOutput output, Map<String, Double> rawEmotions) {}
+
+    /**
+     * Same as {@link #analyseText} but also returns Imentiv's raw averaged emotions, for
+     * insights that want the full 28-emotion vocabulary rather than only the Plutchik axes.
+     *
+     * @throws NullPointerException     if {@code contentId} is {@code null}
+     * @throws IllegalArgumentException if {@code text} is blank or {@code null}
+     * @throws IllegalStateException    if no Imentiv API key was configured
+     */
+    public DetailedTextAnalysis analyseTextDetailed(UUID contentId, String text, Instant postedAt) {
         Objects.requireNonNull(contentId, "contentId must not be null");
         if (!StringUtils.hasText(text)) {
             throw new IllegalArgumentException("text must not be blank.");
@@ -215,7 +239,7 @@ public class ImentivTextEmotionService {
         }
     }
 
-    private ContentEmotionOutput mapToOutput(UUID contentId, ImentivTextResponse response, Instant postedAt) {
+    private DetailedTextAnalysis mapToOutput(UUID contentId, ImentivTextResponse response, Instant postedAt) {
         ImentivTextEmotionScores averaged = averageAcrossSentences(response.sentenceEmotions());
 
         log.info("Imentiv text averaged emotions (28): admiration={}, amusement={}, anger={}, "
@@ -234,8 +258,22 @@ public class ImentivTextEmotionService {
                 averaged.remorse(), averaged.sadness(), averaged.surprise(),
                 averaged.neutral());
 
-        return ImentivTextEmotionMapper.toTextAnalysisOutput(
-                contentId.toString(), averaged, postedAt);
+        return new DetailedTextAnalysis(
+                ImentivTextEmotionMapper.toTextAnalysisOutput(contentId.toString(), averaged, postedAt),
+                toRawEmotionMap(averaged));
+    }
+
+    /** Lists the record's 28 scores under their lower-case emotion names. */
+    private static Map<String, Double> toRawEmotionMap(ImentivTextEmotionScores scores) {
+        Map<String, Double> raw = new LinkedHashMap<>();
+        for (RecordComponent component : ImentivTextEmotionScores.class.getRecordComponents()) {
+            try {
+                raw.put(component.getName(), (Double) component.getAccessor().invoke(scores));
+            } catch (ReflectiveOperationException ex) {
+                throw new IllegalStateException("Could not read Imentiv emotion " + component.getName(), ex);
+            }
+        }
+        return raw;
     }
 
     private ImentivTextEmotionScores averageAcrossSentences(List<ImentivSentenceEmotion> sentences) {

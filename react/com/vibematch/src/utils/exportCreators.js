@@ -41,6 +41,32 @@ function emotionEntries(creator) {
     return Object.entries(creator.emotionalProfile ?? {});
 }
 
+// ===== audience insight (from public comments) =====
+// a complementary read for whoever opens the export - it is never part of the match score
+
+const AUDIENCE_NOTE = 'Audience insight is derived from public comments and is not part of the match score.';
+
+function topEntries(scores, count) {
+    return Object.entries(scores ?? {}).sort(([, a], [, b]) => b - a).slice(0, count);
+}
+
+// "312 comments on 4 Shorts" - the sample size, so nobody over-reads a thin one
+function audienceSample(audience) {
+    const shorts = audience.shortsAnalysed;
+    return `${audience.commentCount} comments on ${shorts} Short${shorts === 1 ? '' : 's'}`;
+}
+
+// one compact line for the shortlist table: top vibes, top raw reactions, sample size
+function audienceSummary(creator) {
+    const audience = creator.audienceProfile;
+    if (!audience) return '—';
+    const vibes = topEntries(audience.vibes, 3)
+        .map(([key, value]) => `${key.toUpperCase()} ${formatPercent(value)}`)
+        .join(', ');
+    const raw = topEntries(audience.rawEmotions, 2).map(([key]) => key).join(', ');
+    return [vibes, raw && `reactions: ${raw}`, `(${audienceSample(audience)})`].filter(Boolean).join('\n');
+}
+
 // backend doesn't send age/gender/country yet, so swap the ugly "undefined" for a dash
 function orDash(value) {
     return value == null || value === '' ? '—' : value;
@@ -140,17 +166,31 @@ export function exportAsPdf(creators, campaign = {}) {
             .slice(0, 3)
             .map(([key, value]) => `${key.toUpperCase()} ${formatPercent(value)}`)
             .join(', ') || '—',
+        audienceSummary(c),
     ]);
 
     autoTable(doc, {
         startY: y + 6,
-        head: [['Creator', 'Match', 'Emotional', 'Platforms', 'Top emotions']],
+        head: [['Creator', 'Match', 'Emotional', 'Platforms', 'Top emotions', 'Audience (comments)']],
         body,
         styles: { fontSize: 8, cellPadding: 4, valign: 'top' },
         headStyles: { fillColor: [11, 28, 48] },
-        columnStyles: { 3: { cellWidth: 180 }, 4: { cellWidth: 150 } },
+        columnStyles: { 3: { cellWidth: 160 }, 4: { cellWidth: 140 }, 5: { cellWidth: 170 } },
         margin: { left: marginX, right: marginX },
     });
+
+    // only worth the line when someone on the list actually has an audience read
+    if (creators.some(c => c.audienceProfile)) {
+        let noteY = doc.lastAutoTable.finalY + 14;
+        // a table that fills the page would push the note off the bottom edge
+        if (noteY > doc.internal.pageSize.getHeight() - 24) {
+            doc.addPage();
+            noteY = 48;
+        }
+        doc.setFontSize(8);
+        doc.setTextColor(90);
+        doc.text(AUDIENCE_NOTE, marginX, noteY);
+    }
 
     return triggerDownload(doc.output('blob'), `${slugify(campaignName)}-creators.pdf`);
 }
@@ -220,6 +260,19 @@ export function exportProfileAsTxt(creator, heatmap = null, campaignName = null)
         });
     }
 
+    const audience = creator.audienceProfile;
+    if (audience) {
+        lines.push('─'.repeat(40), `Audience Emotional Profile (from ${audienceSample(audience)}):`);
+        Object.entries(audience.vibes ?? {}).forEach(([key, value]) => {
+            lines.push(`  ${key.toUpperCase()}: ${formatPercent(value)}`);
+        });
+        lines.push('Top Audience Reactions:');
+        topEntries(audience.rawEmotions, 5).forEach(([key, value]) => {
+            lines.push(`  ${key}: ${formatPercent(value)}`);
+        });
+        lines.push(AUDIENCE_NOTE);
+    }
+
     triggerDownload(new Blob([lines.join('\n')], { type: 'text/plain' }), `${slugify(creator.name)}-profile.txt`);
 }
 
@@ -259,6 +312,19 @@ export function exportProfileAsCsv(creator, heatmap = null, campaignName = null)
             [`"${label}"`, ...historyKeys.map(k => formatPercent(postEmotions[k] ?? 0))].join(',')
         );
         blocks.push([matrixHeader, ...matrixRows].join('\n'));
+    }
+
+    // block three: the audience read from comments, when there is one
+    const audience = creator.audienceProfile;
+    if (audience) {
+        const rows = [
+            ['Audience', 'Emotion', 'Score'].join(','),
+            ...Object.entries(audience.vibes ?? {}).map(([key, value]) => ['"Vibe"', `"${key}"`, formatPercent(value)].join(',')),
+            ...Object.entries(audience.rawEmotions ?? {}).map(([key, value]) => ['"Reaction"', `"${key}"`, formatPercent(value)].join(',')),
+            `"Sample","${audienceSample(audience)}",`,
+            `"Note","${AUDIENCE_NOTE}",`,
+        ];
+        blocks.push(rows.join('\n'));
     }
 
     triggerDownload(new Blob([blocks.join('\n\n')], { type: 'text/csv' }), `${slugify(creator.name)}-profile.csv`);
@@ -317,6 +383,27 @@ export async function exportProfileAsXlsx(creator, heatmap = null, campaignName 
                 ...historyKeys.reduce((acc, k) => ({ ...acc, [k]: formatPercent(postEmotions[k] ?? 0) }), {}),
             });
         });
+    }
+
+    // sheet three: the audience read from comments, when there is one
+    const audience = creator.audienceProfile;
+    if (audience) {
+        const audienceSheet = workbook.addWorksheet('Audience');
+        audienceSheet.columns = [
+            { header: 'Type', key: 'type', width: 12 },
+            { header: 'Emotion', key: 'emotion', width: 22 },
+            { header: 'Score', key: 'score', width: 12 },
+        ];
+        styleHeaderRow(audienceSheet.getRow(1));
+        Object.entries(audience.vibes ?? {}).forEach(([key, value]) => {
+            audienceSheet.addRow({ type: 'Vibe', emotion: key, score: formatPercent(value) });
+        });
+        Object.entries(audience.rawEmotions ?? {}).forEach(([key, value]) => {
+            audienceSheet.addRow({ type: 'Reaction', emotion: key, score: formatPercent(value) });
+        });
+        audienceSheet.addRow({});
+        audienceSheet.addRow({ type: 'Sample', emotion: audienceSample(audience) });
+        audienceSheet.addRow({ type: 'Note', emotion: AUDIENCE_NOTE });
     }
 
     const buffer = await workbook.xlsx.writeBuffer();

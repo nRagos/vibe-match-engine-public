@@ -51,4 +51,8 @@ public class CreatorProfileDTO {
     // false when the AI pipeline hasn't profiled them yet - the card shows a badge and
     // no vibe pills, because there genuinely is nothing to show
     private boolean hasEmotionalProfile;
+
+    // what the creator's comment sections feel, for exports. null until comments on at
+    // least one analysed Short have been read. never part of the match score
+    private AudienceProfileDTO audienceProfile;
 }

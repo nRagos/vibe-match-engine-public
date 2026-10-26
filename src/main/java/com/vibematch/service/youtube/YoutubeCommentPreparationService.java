@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.lang.Nullable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -36,17 +37,28 @@ public class YoutubeCommentPreparationService {
     private final Clock clock;
     private final ThreadPoolExecutor executor;
     private final Set<UUID> scheduled = ConcurrentHashMap.newKeySet();
+    // Optional complementary insight run on a READY dataset; never affects the preparation outcome.
+    @Nullable
+    private final YoutubeAudienceAnalysisService audienceAnalysis;
 
     @Autowired
     public YoutubeCommentPreparationService(YoutubeCommentPreparationStore store, YoutubeCommentCollector collector,
                                            ObjectMapper mapper, YoutubeApiProperties api,
-                                           YoutubeCommentPreparationProperties limits) {
-        this(store, collector, mapper, api, limits, Clock.systemUTC(), newExecutor());
+                                           YoutubeCommentPreparationProperties limits,
+                                           @Nullable YoutubeAudienceAnalysisService audienceAnalysis) {
+        this(store, collector, mapper, api, limits, Clock.systemUTC(), newExecutor(), audienceAnalysis);
     }
 
     YoutubeCommentPreparationService(YoutubeCommentPreparationStore store, YoutubeCommentCollector collector,
                                     ObjectMapper mapper, YoutubeApiProperties api,
                                     YoutubeCommentPreparationProperties limits, Clock clock, ThreadPoolExecutor executor) {
+        this(store, collector, mapper, api, limits, clock, executor, null);
+    }
+
+    YoutubeCommentPreparationService(YoutubeCommentPreparationStore store, YoutubeCommentCollector collector,
+                                    ObjectMapper mapper, YoutubeApiProperties api,
+                                    YoutubeCommentPreparationProperties limits, Clock clock, ThreadPoolExecutor executor,
+                                    @Nullable YoutubeAudienceAnalysisService audienceAnalysis) {
         this.store = store;
         this.collector = collector;
         this.mapper = mapper;
@@ -54,6 +66,12 @@ public class YoutubeCommentPreparationService {
         this.limits = limits;
         this.clock = clock;
         this.executor = executor;
+        this.audienceAnalysis = audienceAnalysis;
+    }
+
+    /** Whether comments can be collected at all, so callers can skip a prepare that would only throw. */
+    public boolean isConfigured() {
+        return api.isConfigured();
     }
 
     static ThreadPoolExecutor newExecutor() {
@@ -120,6 +138,7 @@ public class YoutubeCommentPreparationService {
             String json = mapper.writeValueAsString(result.comments());
             store.complete(job, owner, result, json, collectedAt, clock.instant(),
                     limits.getRetentionDays(), limits.getMaxTotalTextBytes());
+            analyseAudience(candidateId, result.comments());
         } catch (RuntimeException | JsonProcessingException ex) {
             // Never persist provider response bodies, API keys, or comment text in failure details.
             log.warn("Comment preparation {} failed ({})", attemptId, ex.getClass().getSimpleName());
@@ -127,6 +146,17 @@ public class YoutubeCommentPreparationService {
             catch (RuntimeException persistenceFailure) {
                 log.warn("Could not record comment preparation failure for {}", attemptId);
             }
+        }
+    }
+
+    /** Runs after the dataset is READY; a failure here is logged and leaves the dataset READY. */
+    private void analyseAudience(UUID candidateId, java.util.List<StoredYoutubeComment> comments) {
+        if (audienceAnalysis == null) return;
+        try {
+            audienceAnalysis.analyse(candidateId, comments);
+        } catch (RuntimeException ex) {
+            // Never log comment text or provider bodies here.
+            log.warn("Audience analysis for candidate {} failed ({})", candidateId, ex.getClass().getSimpleName());
         }
     }
 

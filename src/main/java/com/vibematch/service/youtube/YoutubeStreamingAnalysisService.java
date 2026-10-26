@@ -63,6 +63,7 @@ public class YoutubeStreamingAnalysisService {
     private final ImentivAudioEmotionService imentivAudioService;
     private final ImentivTextEmotionService imentivTextService;
     private final YoutubeTranscriptService transcriptService;
+    private final YoutubeCommentPreparationService commentPreparation;
 
     /**
      * Creates the streaming analysis coordinator.
@@ -73,6 +74,8 @@ public class YoutubeStreamingAnalysisService {
      * @param imentivAudioService optional Imentiv audio analysis service, or {@code null} when disabled
      * @param imentivTextService optional Imentiv text analysis service, or {@code null} when disabled
      * @param transcriptService optional transcript source for text analysis, or {@code null} when disabled
+     * @param commentPreparation optional comment collection started after each completed analysis
+     *        for the audience insight, or {@code null} to skip it
      */
     public YoutubeStreamingAnalysisService(
             YoutubeAnalysisPersistenceService persistenceService,
@@ -80,13 +83,15 @@ public class YoutubeStreamingAnalysisService {
             YoutubeCreatorAnalysisLockRegistry lockRegistry,
             @Nullable ImentivAudioEmotionService imentivAudioService,
             @Nullable ImentivTextEmotionService imentivTextService,
-            @Nullable YoutubeTranscriptService transcriptService) {
+            @Nullable YoutubeTranscriptService transcriptService,
+            @Nullable YoutubeCommentPreparationService commentPreparation) {
         this.persistenceService = persistenceService;
         this.geminiAnalysisService = geminiAnalysisService;
         this.lockRegistry = lockRegistry;
         this.imentivAudioService = imentivAudioService;
         this.imentivTextService = imentivTextService;
         this.transcriptService = transcriptService;
+        this.commentPreparation = commentPreparation;
     }
 
     /**
@@ -261,12 +266,28 @@ public class YoutubeStreamingAnalysisService {
             throw failure;
         }
 
+        startCommentPreparation(candidateId);
+
         // carries the full stored result so the page can render it without waiting on the
         // separate batch request, which Azure cuts off after ~230s on long analyses
         sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
                 "emotionVector", response.creatorEmotionalProfile(),
                 "signalWeights", signalWeights(geminiResult != null, audioOutput != null, textOutput != null),
                 "analysis", response));
+    }
+
+    /**
+     * Queues background comment collection for the audience insight. Runs off this thread,
+     * and any problem (no YouTube key, quota, comments disabled, busy queue) is only logged.
+     */
+    private void startCommentPreparation(UUID candidateId) {
+        if (commentPreparation == null || !commentPreparation.isConfigured()) return;
+        try {
+            commentPreparation.prepare(candidateId);
+        } catch (RuntimeException ex) {
+            log.info("Comment collection for the audience insight was not started for candidate {}: {}",
+                    candidateId, ex.getClass().getSimpleName());
+        }
     }
 
     private static void logLateGemini(UUID candidateId) {

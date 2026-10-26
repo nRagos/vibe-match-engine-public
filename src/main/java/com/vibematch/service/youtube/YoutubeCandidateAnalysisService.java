@@ -57,9 +57,10 @@ public class YoutubeCandidateAnalysisService {
     private final ImentivAudioEmotionService imentivAudioService;
     private final ImentivTextEmotionService imentivTextService;
     private final YoutubeTranscriptService transcriptService;
+    private final YoutubeCommentPreparationService commentPreparation;
 
     /**
-     * Creates the shared application service.
+     * Creates the service without starting comment collection after each analysis.
      *
      * @param persistenceService candidate state and profile persistence boundary
      * @param geminiAnalysisService provider client for public YouTube URL analysis
@@ -68,7 +69,6 @@ public class YoutubeCandidateAnalysisService {
      * @param imentivTextService optional Imentiv text analysis service, or {@code null} when disabled
      * @param transcriptService optional transcript source for text analysis, or {@code null} when disabled
      */
-    @Autowired
     public YoutubeCandidateAnalysisService(
             YoutubeAnalysisPersistenceService persistenceService,
             GeminiYoutubeVideoAnalysisService geminiAnalysisService,
@@ -76,12 +76,32 @@ public class YoutubeCandidateAnalysisService {
             @Nullable ImentivAudioEmotionService imentivAudioService,
             @Nullable ImentivTextEmotionService imentivTextService,
             @Nullable YoutubeTranscriptService transcriptService) {
+        this(persistenceService, geminiAnalysisService, lockRegistry,
+                imentivAudioService, imentivTextService, transcriptService, null);
+    }
+
+    /**
+     * Creates the shared application service.
+     *
+     * @param commentPreparation optional comment collection started after each completed analysis
+     *        for the audience insight, or {@code null} to skip it
+     */
+    @Autowired
+    public YoutubeCandidateAnalysisService(
+            YoutubeAnalysisPersistenceService persistenceService,
+            GeminiYoutubeVideoAnalysisService geminiAnalysisService,
+            YoutubeCreatorAnalysisLockRegistry lockRegistry,
+            @Nullable ImentivAudioEmotionService imentivAudioService,
+            @Nullable ImentivTextEmotionService imentivTextService,
+            @Nullable YoutubeTranscriptService transcriptService,
+            @Nullable YoutubeCommentPreparationService commentPreparation) {
         this.persistenceService = persistenceService;
         this.geminiAnalysisService = geminiAnalysisService;
         this.lockRegistry = lockRegistry;
         this.imentivAudioService = imentivAudioService;
         this.imentivTextService = imentivTextService;
         this.transcriptService = transcriptService;
+        this.commentPreparation = commentPreparation;
     }
 
     /**
@@ -236,7 +256,10 @@ public class YoutubeCandidateAnalysisService {
             if (result == null && !imentivProducedASignal) {
                 throw geminiFailure.get();
             }
-            return persistenceService.complete(candidateId, result, audioOutput, textOutput);
+            YoutubeAnalysisResponse response =
+                    persistenceService.complete(candidateId, result, audioOutput, textOutput);
+            startCommentPreparation(candidateId);
+            return response;
         } catch (RuntimeException failure) {
             // CompletableFuture.join() wraps a supplier's exception in CompletionException;
             // unwrap it so callers (e.g. YoutubeControllerAdvice's EmotionAnalysisException
@@ -251,6 +274,20 @@ public class YoutubeCandidateAnalysisService {
                 cause.addSuppressed(persistenceFailure);
             }
             throw cause;
+        }
+    }
+
+    /**
+     * Queues background comment collection for the audience insight. It never throws, so a
+     * completed analysis cannot be marked failed because of it.
+     */
+    private void startCommentPreparation(UUID candidateId) {
+        if (commentPreparation == null || !commentPreparation.isConfigured()) return;
+        try {
+            commentPreparation.prepare(candidateId);
+        } catch (RuntimeException ex) {
+            log.info("Comment collection for the audience insight was not started for candidate {}: {}",
+                    candidateId, ex.getClass().getSimpleName());
         }
     }
 

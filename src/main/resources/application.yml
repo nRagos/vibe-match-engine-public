@@ -60,3 +60,10 @@ imentiv:
   base-url: https://api.imentiv.ai
   poll-interval-ms: 3000
   poll-timeout-seconds: 300
+  # audience emotion from comments: an export-only insight, never part of scoring
+  audience:
+    enabled: ${IMENTIV_AUDIENCE_ENABLED:true}
+    # fewer usable comments than this and the Short is skipped
+    min-comments: 5
+    # longest comment text sent to Imentiv per Short
+    max-chars: 20000

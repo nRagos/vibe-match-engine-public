@@ -13,13 +13,16 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import com.vibematch.dto.AudienceProfileDTO;
 import com.vibematch.dto.CampaignResponseDTO;
 import com.vibematch.dto.CreateCampaignDTO;
 import com.vibematch.dto.CreatorPlatformDTO;
@@ -82,6 +85,8 @@ public class CampaignService {
     private final VibeMatchScoreRepository vibeMatchScoreRepository;
     private final VibeMatchService vibeMatchService;
     private final CreatorFilterService creatorFilterService;
+    // export-only audience insight; null leaves every creator's audienceProfile empty
+    private final CreatorAudienceProfileService audienceProfileService;
 
     public CampaignService(
             CampaignRepository campaignRepository,
@@ -90,12 +95,26 @@ public class CampaignService {
             VibeMatchScoreRepository vibeMatchScoreRepository,
             VibeMatchService vibeMatchService,
             CreatorFilterService creatorFilterService) {
+        this(campaignRepository, brandRepository, creatorRepository, vibeMatchScoreRepository,
+                vibeMatchService, creatorFilterService, null);
+    }
+
+    @Autowired
+    public CampaignService(
+            CampaignRepository campaignRepository,
+            BrandRepository brandRepository,
+            CreatorRepository creatorRepository,
+            VibeMatchScoreRepository vibeMatchScoreRepository,
+            VibeMatchService vibeMatchService,
+            CreatorFilterService creatorFilterService,
+            @Nullable CreatorAudienceProfileService audienceProfileService) {
         this.campaignRepository = campaignRepository;
         this.brandRepository = brandRepository;
         this.creatorRepository = creatorRepository;
         this.vibeMatchScoreRepository = vibeMatchScoreRepository;
         this.vibeMatchService = vibeMatchService;
         this.creatorFilterService = creatorFilterService;
+        this.audienceProfileService = audienceProfileService;
     }
 
     /**
@@ -239,8 +258,16 @@ public class CampaignService {
      */
     @Transactional(readOnly = true)
     public List<CreatorProfileDTO> listQualifiedCreators(UUID campaignId) {
-        return vibeMatchScoreRepository.findQualifyingScoresByCampaignId(campaignId).stream()
-                .map(this::toCreatorProfileDTO)
+        List<VibeMatchScore> scores = vibeMatchScoreRepository.findQualifyingScoresByCampaignId(campaignId);
+        // one lookup for the whole shortlist instead of one per creator
+        Map<UUID, AudienceProfileDTO> audience = audienceProfileService == null
+                ? Map.of()
+                : audienceProfileService.findByCreatorIds(scores.stream()
+                        .map(score -> score.getCreator().getId())
+                        .filter(Objects::nonNull)
+                        .toList());
+        return scores.stream()
+                .map(score -> toCreatorProfileDTO(score, audience.get(score.getCreator().getId())))
                 .toList();
     }
 
@@ -452,7 +479,7 @@ public class CampaignService {
                 .build();
     }
 
-    private CreatorProfileDTO toCreatorProfileDTO(VibeMatchScore score) {
+    private CreatorProfileDTO toCreatorProfileDTO(VibeMatchScore score, AudienceProfileDTO audienceProfile) {
         var creator = score.getCreator();
         return CreatorProfileDTO.builder()
                 .id(creator.getId() != null ? creator.getId().toString() : null)
@@ -467,6 +494,8 @@ public class CampaignService {
                 // is shared with the creator-browse path where that isn't true - keep
                 // both mappers setting it explicitly so neither one drifts
                 .hasEmotionalProfile(creator.getEmotionalProfile() != null)
+                // carried for exports only; the score above never reads it
+                .audienceProfile(audienceProfile)
                 .build();
     }
 

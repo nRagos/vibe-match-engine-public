@@ -22,6 +22,11 @@ export class CreatorProfileDTO {
         // hide the badge on any response that forgot the field, which is the wrong way
         // round - better to over-report "not analysed" than to quietly claim they are
         this.hasEmotionalProfile = apiData.hasEmotionalProfile ?? false;
+
+        // what the creator's comment sections feel - { vibes, rawEmotions, commentCount,
+        // shortsAnalysed, updatedAt }. export-only insight, never part of the match score.
+        // null until comments on an analysed Short have been read
+        this.audienceProfile = apiData.audienceProfile ?? null;
     }
 
     // Returns the top N emotion keys sorted by value — used by card and profile views

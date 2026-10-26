@@ -1,5 +1,6 @@
 package com.vibematch.service;
 
+import com.vibematch.dto.AudienceProfileDTO;
 import com.vibematch.dto.CreatorPickerResponse;
 import com.vibematch.dto.CreatorPlatformDTO;
 import com.vibematch.dto.CreatorProfileDTO;
@@ -14,9 +15,11 @@ import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.VibeMatchScoreRepository;
 import com.vibematch.repository.YoutubeShortCandidateRepository;
 import com.vibematch.service.support.EmotionTheoryMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -25,6 +28,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -34,16 +38,29 @@ public class CreatorQueryService {
     private final VibeMatchScoreRepository vibeMatchScoreRepository;
     private final YoutubeShortCandidateRepository candidateRepository;
     private final CreatorFilterService creatorFilterService;
+    // export-only audience insight; null leaves every creator's audienceProfile empty
+    private final CreatorAudienceProfileService audienceProfileService;
 
     public CreatorQueryService(
             CreatorRepository creatorRepository,
             VibeMatchScoreRepository vibeMatchScoreRepository,
             YoutubeShortCandidateRepository candidateRepository,
             CreatorFilterService creatorFilterService) {
+        this(creatorRepository, vibeMatchScoreRepository, candidateRepository, creatorFilterService, null);
+    }
+
+    @Autowired
+    public CreatorQueryService(
+            CreatorRepository creatorRepository,
+            VibeMatchScoreRepository vibeMatchScoreRepository,
+            YoutubeShortCandidateRepository candidateRepository,
+            CreatorFilterService creatorFilterService,
+            @Nullable CreatorAudienceProfileService audienceProfileService) {
         this.creatorRepository = creatorRepository;
         this.vibeMatchScoreRepository = vibeMatchScoreRepository;
         this.candidateRepository = candidateRepository;
         this.creatorFilterService = creatorFilterService;
+        this.audienceProfileService = audienceProfileService;
     }
 
     @Transactional(readOnly = true)
@@ -96,7 +113,14 @@ public class CreatorQueryService {
                 ? creatorRepository.searchByNameContainingIgnoreCase(query.trim(), pageRequest)
                 : creatorRepository.findAllBy(pageRequest);
 
-        return PagedResponse.from(creators.map(this::toBrowseResponse));
+        // one lookup for the whole page instead of one per creator
+        Map<UUID, AudienceProfileDTO> audience = audienceProfileService == null
+                ? Map.of()
+                : audienceProfileService.findByCreatorIds(creators.getContent().stream()
+                        .map(Creator::getId)
+                        .filter(Objects::nonNull)
+                        .toList());
+        return PagedResponse.from(creators.map(creator -> toBrowseResponse(creator, audience.get(creator.getId()))));
     }
 
     /**
@@ -141,7 +165,7 @@ public class CreatorQueryService {
     // no campaign in this context, so no score to compute - vibeMatchScore stays at
     // its DTO default (0) and emotionalAlignmentScore stays null. the frontend knows
     // not to render either when there's no campaign in the router state
-    private CreatorProfileDTO toBrowseResponse(Creator creator) {
+    private CreatorProfileDTO toBrowseResponse(Creator creator, AudienceProfileDTO audienceProfile) {
         return CreatorProfileDTO.builder()
                 .id(creator.getId() != null ? creator.getId().toString() : null)
                 .name(creator.getName())
@@ -149,6 +173,7 @@ public class CreatorQueryService {
                 .platforms(toCreatorPlatformDTOs(creator.getSocialMediaAccounts()))
                 .emotionalProfile(toCampaignEmotionMap(creator.getEmotionalProfile()))
                 .hasEmotionalProfile(creator.getEmotionalProfile() != null)
+                .audienceProfile(audienceProfile)
                 .build();
     }
 

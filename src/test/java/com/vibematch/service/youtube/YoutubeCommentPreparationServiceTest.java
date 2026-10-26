@@ -55,6 +55,32 @@ class YoutubeCommentPreparationServiceTest {
     }
 
     @Test
+    void audienceAnalysisFailureLeavesTheDatasetReady() throws Exception {
+        var audience = mock(YoutubeAudienceAnalysisService.class);
+        api.setApiKey("test");
+        // comments carry Instants, which need the java.time module Spring's own mapper registers
+        var service = new YoutubeCommentPreparationService(store, collector, new ObjectMapper().findAndRegisterModules(), api,
+                new YoutubeCommentPreparationProperties(), Clock.fixed(now, ZoneOffset.UTC),
+                YoutubeCommentPreparationService.newExecutor(), audience);
+        try {
+            var job = new YoutubeCommentPreparationStore.Job(candidate, attempt, "video");
+            var comments = List.of(new StoredYoutubeComment("c1", "Love this!", now, now));
+            when(store.enqueue(candidate, now)).thenReturn(new YoutubeCommentPreparationStore.Start(queued, true));
+            when(store.claim(eq(candidate), eq(attempt), any(), eq(now))).thenReturn(Optional.of(job));
+            when(collector.collect(eq("video"), any())).thenReturn(new YoutubeCommentCollector.Collection(comments, 10, null));
+            var analysed = new CountDownLatch(1);
+            doAnswer(call -> { analysed.countDown(); throw new IllegalStateException("imentiv down"); })
+                    .when(audience).analyse(candidate, comments);
+
+            service.prepare(candidate);
+
+            assertTrue(analysed.await(5, TimeUnit.SECONDS));
+            verify(store).complete(eq(job), any(), any(), any(), eq(now), eq(now), eq(29), eq(16777216L));
+            verify(store, after(500).never()).fail(any(), any(), any(), any(), any());
+        } finally { service.shutdown(); }
+    }
+
+    @Test
     void rejectsSaturationAndLeavesAPersistedRetryableFailure() throws Exception {
         var executor = YoutubeCommentPreparationService.newExecutor();
         var release = new CountDownLatch(1);
