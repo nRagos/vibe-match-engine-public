@@ -58,7 +58,7 @@ class CreatorQueryServiceTest {
                 .id(creatorId)
                 .name("Creator Name")
                 .analysedContentCount(3)
-                .emotionalProfile(EmotionalProfile.builder().build())
+                .emotionalProfile(EmotionalProfile.builder().emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION).emotions(new com.vibematch.model.EmotionVector(.3,.4,0,0,0,0,0,0)).build())
                 .build();
         YoutubeAccount account = new YoutubeAccount(
                 "@creator",

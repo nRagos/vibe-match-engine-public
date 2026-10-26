@@ -21,10 +21,18 @@ import lombok.Setter;
 @Builder
 public class VibeSuggestionDTO {
 
+    private String brief;
+    private java.util.Map<String, EmotionRationale> rationales;
+    private java.time.Instant generatedAt;
+    private String promptVersion;
+
     private EmotionalProfileDTO emotionalProfile;
 
     /** One-line plain-English read of the mood, shown under the brief box. */
     private String summary;
+
+    /** Actual Gemini model/version that produced this suggestion, including cached results. */
+    private String model;
 
     /**
      * False when the brief carried no readable mood — gibberish, bare numbers, or

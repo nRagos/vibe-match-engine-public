@@ -1,13 +1,11 @@
 import Modal from "./screen elements/Modal";
 import RainbowWord from "./screen elements/RainbowWord";
 
-// t warm (brand-crafted), c cool (AI-measured). these two belong to the t/c comparison and nothing else
-const T_COLOUR = "#c2410c";
-const C_COLOUR = "#0f766e";
-
-// the one accent left for "authenticity gap" - "vibe" itself went multicolour, so it
-// gets RainbowWord instead of this now
-const VIBE_ACCENT = "#be185d";
+// t warm (brand-crafted), c cool (AI-measured). themed via CSS vars so the
+// colourblind themes get their own verified-safe pair - see VibeRadar.jsx, which
+// uses the exact same tokens so the two never drift apart
+const T_COLOUR = "var(--target-ink)";
+const C_COLOUR = "var(--measured-ink)";
 
 // illustrative only, NOT real weights - just shows "same 8 axes, different values"
 const T_HEIGHTS = [70, 55, 40, 25, 15, 30, 45, 60];
@@ -19,7 +17,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={onClose}
-      title={<>How the <RainbowWord word="vibe" /> match score is calculated</>}
+      title={<>How the <RainbowWord word="vibe" rainbow /> match score is calculated</>}
       subtitle="A quick tour of the pipeline behind every score."
     >
       {/* body */}
@@ -68,16 +66,13 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                 margin: "0 0 12px",
               }}
             >
-              Before scoring runs, creators are narrowed to a candidate pool.{" "}
+              Before anyone is scored, VibeMatch narrows the field to creators who are
+              actually{" "}
               <span style={{ color: "var(--text-h)", fontWeight: 500 }}>
-                Filtering
-              </span>{" "}
-              is about{" "}
-              <span style={{ color: "var(--text-h)", fontWeight: 500 }}>
-                relevance
+                eligible
               </span>
-              , not{" "}
-              <span style={{ fontWeight: 500 }}><RainbowWord word="vibe" /></span>.
+              . This step is pass/fail, a creator either meets every condition or
+              drops out, and <RainbowWord word="vibe" /> does not come into it yet.
             </p>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <span
@@ -91,7 +86,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                   border: "0.5px solid var(--border)",
                 }}
               >
-                ✓ On at least one required platform
+                ✓ On YouTube
               </span>
               <span
                 style={{
@@ -117,7 +112,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                   border: "0.5px solid var(--border)",
                 }}
               >
-                Content category (optional)
+                Keywords (optional)
               </span>
             </div>
           </div>
@@ -161,7 +156,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                   color: "var(--text-h)",
                 }}
               >
-                Root Mean Squared Deviation across 8 Plutchik emotions
+                Target versus measured, emotion by emotion
               </span>
             </div>
 
@@ -240,8 +235,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                     margin: 0,
                   }}
                 >
-                  The brand manager dials in 12 emotion sliders. These map onto
-                  Plutchik's 8 emotions via a theory-based mapping.
+                  You set a strength from 0 to 100 for each of the 8 core emotions, how much joy, how much anger, and so on, and together those eight values form the target every creator is measured against.
                 </p>
               </div>
 
@@ -264,11 +258,11 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                     marginBottom: "10px",
                   }}
                 >
-                  RMSD
+                  The gap, as one number
                 </div>
                 <div
                   style={{
-                    background: "var(--surface)",
+                    background: "var(--surface-container)",
                     padding: "12px 8px",
                     borderRadius: "6px",
                     marginBottom: "10px",
@@ -313,7 +307,7 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                   <span style={{ color: T_COLOUR, fontWeight: 500 }}>t</span> =
                   campaign target,{" "}
                   <span style={{ color: C_COLOUR, fontWeight: 500 }}>c</span> =
-                  creator measured
+                  creator's measured value (both on a 0 to 1 scale here)
                 </p>
                 <p
                   style={{
@@ -321,11 +315,14 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                     fontSize: "12.5px",
                     color: "var(--text)",
                     lineHeight: 1.55,
-                    margin: 0,
+                    margin: "0 0 4px",
                   }}
                 >
-                  Per-emotion mismatch, averaged and inverted. Higher means a
-                  closer match.
+                  The gap on each emotion is squared, averaged across all eight,
+                  then square-rooted. The result is the RMSD, short for
+                  root-mean-square deviation, and it is the name you may see in
+                  the data. Subtracting it from 1 flips the scale, so a closer
+                  match scores higher.
                 </p>
               </div>
 
@@ -397,11 +394,14 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                     margin: 0,
                   }}
                 >
-                  Emotional signals are measured by two complementary models: Gemini analyses the
-                  full video holistically, while Imentiv AI independently measures vocal
-                  emotion from speech prosody (pitch, tone, rhythm) through audio analysis. Both
-                  signals are aggregated into a single emotional profile,
-                  weighted more heavily toward recent content.
+                  Two complementary models produce the readings. Gemini analyses each
+                  video as a whole, while Imentiv AI uses audio analysis to measure
+                  vocal emotion from speech prosody, the pitch, tone, and rhythm of
+                  how something is said. Imentiv also analyses the content summary
+                  that Gemini generates. For each emotion, the available readings are
+                  blended at base weights of 0.60, 0.40, and 0.20 respectively, then
+                  combined into a single emotional profile. Recent content carries
+                  more weight.
                 </p>
               </div>
             </div>
@@ -426,9 +426,9 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                 lineHeight: 1.5,
               }}
             >
-              A creator qualifies for the shortlist when their score reaches the
-              campaign's threshold (default{" "}
-              <span style={{ fontWeight: 500 }}>0.70</span>).
+              A creator makes the shortlist once their score reaches the campaign's
+              threshold, which is{" "}
+              <span style={{ fontWeight: 500 }}>0.70 (70%)</span> by default.
             </p>
           </div>
 
@@ -450,23 +450,9 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                 lineHeight: 1.6,
               }}
             >
-              This is how <RainbowWord word="vibe" /> matching closes the{" "}
-              <span
-                style={{
-                  color: VIBE_ACCENT,
-                  fontWeight: 500,
-                  borderBottom: `1.5px solid ${VIBE_ACCENT}`,
-                  paddingBottom: "1px",
-                }}
-              >
-                authenticity gap
-              </span>{" "}
-              between a brand campaign and a creator, using{" "}
-              <span style={{ fontWeight: 500 }}>quantitative metrics</span> and{" "}
-              <span style={{ fontWeight: 500 }}>
-                qualitative emotional resonance
-              </span>
-              .
+              That is the whole idea behind <RainbowWord word="vibe" /> matching:
+              follower counts show how far a creator reaches, while their actual
+              content shows whether they are a real fit.
             </p>
           </div>
       </div>

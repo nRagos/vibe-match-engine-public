@@ -17,7 +17,14 @@ import java.util.UUID;
  * producing duplicates.
  * </p>
  *
+ * <p>
+ * The explanation snapshot belongs to this score and preserves its original
+ * campaign strengths, creator strengths, and evidence. It must not be reconstructed
+ * from a creator profile that may have changed since matching.
+ * </p>
+ *
  * @author Kendall Sables
+ * @author Gabriel Chetty
  * @version 1.0
  * @since 2026-05-18
  */
@@ -30,6 +37,10 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 public class VibeMatchScore {
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "explanation_snapshot")
+    private com.vibematch.dto.MatchExplanation explanationSnapshot;
 
     /**
      * The unique identifier for this score.

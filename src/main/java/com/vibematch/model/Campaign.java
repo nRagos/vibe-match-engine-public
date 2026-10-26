@@ -46,7 +46,14 @@ import com.vibematch.model.enums.Platform;
  * managed by dedicated methods on this class.
  * </p>
  *
+ * <p>
+ * Accepted suggestion metadata records the original advisory targets and reasons;
+ * the target emotional profile remains the manager's editable source of truth.
+ * Manual target changes therefore do not overwrite the suggestion history.
+ * </p>
+ *
  * @author Karabo Motsileng
+ * @author Gabriel Chetty
  * @version 1.0
  * @since 2026-05-06
  */
@@ -58,6 +65,11 @@ import com.vibematch.model.enums.Platform;
 @AllArgsConstructor
 @Builder
 public class Campaign {
+
+    /** Null on older campaigns where no suggestion provenance was recorded. */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "campaign_suggestion")
+    private com.vibematch.dto.CampaignSuggestion campaignSuggestion;
 
     /**
      * The unique identifier for this campaign.
@@ -143,27 +155,9 @@ public class Campaign {
     @JoinColumn(name = "emotional_profile_id", nullable = false)
     private EmotionalProfile targetEmotionalProfile;
 
-    /**
-     * Original 12-axis campaign vibe values submitted by the UI.
-     *
-     * <p>
-     * Matching uses {@link #targetEmotionalProfile}, which stores the Plutchik
-     * projection. These fields preserve the exact Brand Manager slider inputs for
-     * campaign display, avoiding a lossy Plutchik-to-campaign round-trip.
-     * </p>
-     */
-    private Double targetExcitement;
-    private Double targetSerenity;
-    private Double targetEmpowerment;
-    private Double targetPlayfulness;
-    private Double targetWarmth;
-    private Double targetJoy;
-    private Double targetAnger;
-    private Double targetSadness;
-    private Double targetIntensity;
-    private Double targetEdginess;
-    private Double targetInspiration;
-    private Double targetSeriousness;
+    /** Existing campaigns require explicit review after the eight-axis cutover. */
+    @Column(nullable = false)
+    private boolean emotionReviewRequired;
 
     /**
      * The minimum vibe match score (0.0 to 1.0) a creator must achieve to be shortlisted

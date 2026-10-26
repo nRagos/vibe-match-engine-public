@@ -7,7 +7,16 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
-/** Small, explicit budgets for Neon. Byte limits count original UTF-8 text, not index/JSON overhead. */
+/**
+ * Defines the collection, storage, and retention limits for prepared YouTube comments.
+ * <p>
+ * Byte budgets count the original UTF-8 comment text, rather than JSON or database
+ * overhead. Per-video limits bound a collection before it is published; the shared
+ * storage budget is enforced transactionally across all retained datasets.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Getter
 @Setter
 @Validated

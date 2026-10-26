@@ -33,6 +33,12 @@ import java.util.Objects;
  * relationships remain stable.
  * </p>
  *
+ * <p>
+ * Video rebuilds receive coverage from the exact contributing history. Generic
+ * content updates clear video provenance because their input cannot establish
+ * which videos or sources contributed to the resulting profile.
+ * </p>
+ *
  * @author Gabriel Chetty
  * @version 2.0
  * @since 2026-08-09
@@ -82,10 +88,11 @@ public class CreatorEmotionalProfileUpdater {
 
         int previousAnalysedContentCount = Math.max(0, creator.getAnalysedContentCount());
         EmotionalProfile existingProfile = creator.getEmotionalProfile();
+        if (!com.vibematch.service.support.EmotionProfiles.isCurrent(existingProfile)) previousAnalysedContentCount = 0;
         EmotionalProfile newContentProfile = builder.buildCreatorEmotionalProfile(emotionOutputs);
         EmotionalProfile emotionalProfile = newContentProfile;
 
-        if (existingProfile != null && existingProfile.getEmotions() != null && previousAnalysedContentCount > 0) {
+        if (com.vibematch.service.support.EmotionProfiles.isCurrent(existingProfile) && previousAnalysedContentCount > 0) {
             int effectivePreviousContentCount = Math.max(1, previousAnalysedContentCount);
             emotionalProfile = updateExistingProfile(
                     existingProfile,
@@ -96,6 +103,8 @@ public class CreatorEmotionalProfileUpdater {
         }
 
         creator.setEmotionalProfile(emotionalProfile);
+        // Generic content outputs do not prove which videos or providers contributed.
+        emotionalProfile.setEvidenceCoverage(null);
         creator.setAnalysedContentCount(previousAnalysedContentCount + 1);
         creator.setUpdatedAt(Instant.now());
         return emotionalProfile;
@@ -166,6 +175,7 @@ public class CreatorEmotionalProfileUpdater {
             }
         }
 
+        profile.setEvidenceCoverage(null);
         creator.setAnalysedContentCount(chronologicalContentOutputs.size());
         creator.setUpdatedAt(now);
         return profile;

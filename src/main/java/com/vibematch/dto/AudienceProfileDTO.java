@@ -22,7 +22,7 @@ import lombok.Setter;
 @Builder
 public class AudienceProfileDTO {
 
-    // the same twelve campaign vibes as the creator profile, 0-100, highest first
+    // The same eight independent emotions as the creator profile, 0-100, highest first.
     @Builder.Default
     private Map<String, Double> vibes = new LinkedHashMap<>();
 

@@ -16,7 +16,6 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -34,8 +33,14 @@ import java.util.stream.Collectors;
  * {@link FilterDimension#FOLLOWER_RANGE}) are applied only when present in
  * {@code activeDimensions}.
  * </p>
+ * <p>
+ * The legacy {@code CONTENT_CATEGORY} API value represents keyword matching in
+ * saved categories and video metadata. Platform and follower predicates run first;
+ * {@link CreatorKeywordFilter} then checks only the eligible creator IDs.
+ * </p>
  *
  * @author Karabo Motsileng
+ * @author Gabriel Chetty
  * @version 1.0
  * @since 2026-07-20
  */
@@ -45,6 +50,7 @@ public class CreatorFilterService {
 
     private final CampaignRepository campaignRepository;
     private final CreatorRepository creatorRepository;
+    private final CreatorKeywordFilter keywordFilter;
 
     /**
      * Filters creators against the given campaign's requirements and the caller's
@@ -76,17 +82,19 @@ public class CreatorFilterService {
         Specification<Creator> spec = Specification.where(
                 CreatorFilterSpecifications.hasPresenceOnAnyRequiredPlatform(requiredPlatforms));
 
-        if (activeDimensions.contains(FilterDimension.CONTENT_CATEGORY)) {
-            spec = spec.and(CreatorFilterSpecifications.hasCategoryOverlap(
-                    new HashSet<>(campaign.getContentCategories())));
-        }
         if (activeDimensions.contains(FilterDimension.FOLLOWER_RANGE)) {
             spec = spec.and(CreatorFilterSpecifications.meetsFollowerRangeOnRequiredPlatforms(campaignId));
         }
 
-        return creatorRepository.findAll(spec).stream()
+        List<UUID> eligible = creatorRepository.findAll(spec).stream()
                 .map(Creator::getId)
                 .toList();
+        if (!activeDimensions.contains(FilterDimension.CONTENT_CATEGORY)) return eligible;
+
+        // Older campaigns stored their terms only as categories; new campaigns use keywords.
+        var keywords = campaign.getKeywords();
+        return keywordFilter.filter(eligible, keywords == null || keywords.isEmpty()
+                ? campaign.getContentCategories() : keywords);
     }
 
     /**

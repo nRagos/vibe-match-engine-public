@@ -26,6 +26,8 @@ import lombok.Setter;
 @Builder
 public class CampaignResponseDTO {
 
+    private CampaignSuggestion campaignSuggestion;
+
     private String id;
     private String campaignName;
     private String brand;
@@ -46,12 +48,14 @@ public class CampaignResponseDTO {
     @Builder.Default
     private List<PlatformFollowerRangeDTO> platformRequirements = new ArrayList<>();
 
-    /** The campaign's keywords, also used as its content-category filter. */
+    /** Words and phrases checked against saved creator categories and video metadata. */
     @Builder.Default
     private List<String> keywords = new ArrayList<>();
 
     /** Minimum vibe-match score a creator must reach to be shortlisted, as a whole percent. */
     private int vibeThreshold;
+
+    private boolean emotionReviewRequired;
 
     private EmotionalProfileDTO emotionalProfile;
 }

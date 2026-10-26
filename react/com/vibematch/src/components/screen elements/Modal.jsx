@@ -1,28 +1,20 @@
-import { useEffect } from "react";
+import { useId, useRef } from "react";
+import useDialogFocus from "../../utils/useDialogFocus";
 
 // the popup shell everything borrows - overlay, escape, click-outside. modals just bring content
-export default function Modal({ open, onClose, title, subtitle, maxWidth = "744px", children }) {
-    // escape to close, and only while we're open so listeners don't pile up
-    useEffect(() => {
-        if (!open) return;
-        const handleKey = (e) => {
-            if (e.key === "Escape") onClose();
-        };
-        window.addEventListener("keydown", handleKey);
-        return () => window.removeEventListener("keydown", handleKey);
-    }, [open, onClose]);
+export default function Modal({ open, onClose, title, subtitle, maxWidth = "744px", closeDisabled = false, children }) {
+    const panel = useRef(null);
+    const titleId = useId();
+    useDialogFocus(panel, open, onClose, closeDisabled);
 
     if (!open) return null;
-
-    // aria-labelledby needs something to point at. safe to hardcode - we swap modals, never stack them
-    const titleId = "modal-title";
 
     return (
         <div
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            onClick={onClose}
+            onClick={() => { if (!closeDisabled) onClose(); }}
             style={{
                 position: "fixed",
                 inset: 0,
@@ -36,6 +28,8 @@ export default function Modal({ open, onClose, title, subtitle, maxWidth = "744p
         >
             {/* stopPropagation so clicking INSIDE the box doesn't count as clicking outside it */}
             <div
+                ref={panel}
+                tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
                 style={{
                     background: "var(--surface-container-low)",
@@ -87,7 +81,9 @@ export default function Modal({ open, onClose, title, subtitle, maxWidth = "744p
                         )}
                     </div>
                     <button
+                        data-modal-close
                         onClick={onClose}
+                        disabled={closeDisabled}
                         aria-label="Close"
                         style={{
                             background: "transparent",

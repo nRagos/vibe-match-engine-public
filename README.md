@@ -26,7 +26,7 @@ Install these first:
 Optional, depending on what you need to run:
 
 - **Maven:** optional because this project includes the Maven wrapper (`mvnw` / `mvnw.cmd`)
-- **Python 3.11:** only needed to run the transcript service (`fastapi-service`) locally, which Imentiv text analysis depends on
+- **Python 3.11:** only needed to run the transcript service (`fastapi-service`) locally for transcript-based text analysis
 
 Check that the required tools are installed:
 
@@ -76,30 +76,51 @@ Then open `.env` and fill in any API keys your feature needs. The database defau
 DB_URL=jdbc:postgresql://localhost:5432/vibematch
 DB_USER=postgres
 DB_PASS=postgres
-# Hume AI (legacy -- only needed for the file-upload emotion pipeline)
-HUME_API_KEY=your_hume_api_key_here
 GEMINI_API_KEY=your_gemini_api_key_here
-# Optional -- defaults to gemini-3.7-flash
-GEMINI_MODEL=gemini-3.7-flash
-# Optional -- tried once when the main model returns HTTP 503; blank disables it
-GEMINI_FALLBACK_MODEL=
-# Optional -- longest wait for one Gemini response (default 300)
-GEMINI_READ_TIMEOUT_SECONDS=300
 YOUTUBE_API_KEY=your_youtube_data_api_key_here
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
 # Imentiv AI (optional -- audio and text analysis disabled when blank)
 IMENTIV_API_KEY=your_imentiv_api_key_here
-# Transcript service for Imentiv text analysis (blank disables text analysis)
+# Transcript service for text analysis (blank uses Gemini's summary instead)
 TRANSCRIPT_SERVICE_URL=http://localhost:8000
 TRANSCRIPT_READ_TIMEOUT_SECONDS=120
 # Audience insight from comments (export only, never scored)
 IMENTIV_AUDIENCE_ENABLED=true
+# Explicit re-analyses of an already analysed Short allowed per day
+YOUTUBE_ANALYSIS_REFRESH_DAILY_LIMIT=5
 ```
 
 Keep API keys in `.env`; never hardcode or commit them. Gemini-backed analysis
-requires `GEMINI_API_KEY` and YouTube discovery requires `YOUTUBE_API_KEY`.
-Imentiv audio analysis requires `IMENTIV_API_KEY`; Imentiv text analysis also
-needs `TRANSCRIPT_SERVICE_URL` pointing at a running transcript service.
+requires `GEMINI_API_KEY`, YouTube discovery requires `YOUTUBE_API_KEY`, and
+Imentiv audio and text analysis requires `IMENTIV_API_KEY` (optional). Text
+analysis reads the Short's transcript when `TRANSCRIPT_SERVICE_URL` points at a
+running transcript service, and Gemini's content summary otherwise.
+
+Gemini requests use the following model order by default:
+
+```env
+GEMINI_MODEL=gemini-3.7-flash
+GEMINI_FALLBACK_MODELS=gemini-3.6-flash,gemini-3.5-flash-lite
+GEMINI_FALLBACK_COOLDOWN_SECONDS=60
+GEMINI_REQUEST_TIMEOUT_SECONDS=60
+```
+
+For HTTP 500, 502, 503, or 504, the backend tries the next available model,
+sequentially, with at most one call per model and three calls total. Models that
+return those errors are skipped for 60 seconds across Gemini-backed requests.
+There are no background retries. Quota errors (429), billing, authentication,
+permissions, invalid requests, unusable briefs, and malformed outputs stop the
+operation. A network timeout also stops the operation because the provider may
+already be processing it. Each provider call has a five-second connection timeout
+and the configured response timeout.
+
+The same fallback client serves campaign suggestions, YouTube analysis, and
+image/frame analysis. Results retain the actual responding model/version; cached
+suggestions retain that metadata too. Fallback does not restart Imentiv or consume
+another local video-refresh allowance. Gemini's own limits still apply to each
+provider call, and availability across the three models is not guaranteed.
+Set `GEMINI_FALLBACK_MODELS=` to disable fallback. Restart the backend after
+changing these settings; the cooldown is held in memory and resets on restart.
 
 ### 4. Start the Database
 
@@ -118,14 +139,19 @@ Open a terminal in the project root and run:
 On Windows:
 
 ```cmd
-mvnw.cmd spring-boot:run
+mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 On macOS/Linux/Git Bash:
 
 ```bash
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
+
+The `local` profile uses the Docker PostgreSQL database even if the root `.env`
+contains a remote `DB_URL`. API keys still come from `.env`. Override
+`LOCAL_DB_URL`, `LOCAL_DB_USER`, or `LOCAL_DB_PASS` if your local database differs
+from `docker-compose.yml`.
 
 The backend runs at:
 
@@ -144,6 +170,12 @@ Expected response:
 ```json
 {"status":"UP"}
 ```
+
+Keep this backend terminal running alongside Vite. If the frontend loads but
+adding a creator reports a connection error, check this health endpoint and the
+backend startup log first. A Flyway validation failure keeps the API offline
+even though the React page still loads. V12 upgrades the original V11 schema
+without resetting the database or disabling migration validation.
 
 ### 6. Run the React Frontend
 
@@ -187,8 +219,9 @@ The Android app loads this same site instead of a copy bundled into the APK (`se
 
 The transcript service downloads a Short's audio with yt-dlp and transcribes it
 with Whisper, so Imentiv's text model can analyse what is said. Run it locally
-only if you want text analysis on your machine. Without it, analysis continues
-with the other signals. See `fastapi-service/README.md` for details.
+only if you want transcript-based text analysis on your machine. Without it,
+text analysis uses Gemini's content summary. See `fastapi-service/README.md` for
+details.
 
 ```bash
 cd fastapi-service
@@ -249,20 +282,19 @@ Each candidate Short is analysed by up to three concurrent signals:
 
 - **Gemini** reads the visual track from the public watch URL.
 - **Imentiv audio** reads speech and prosody (needs `IMENTIV_API_KEY`).
-- **Imentiv text** reads the Short's transcript from the transcript service
-  (needs `IMENTIV_API_KEY` and `TRANSCRIPT_SERVICE_URL`). Videos without speech
-  skip this signal.
+- **Imentiv text** reads the Short's transcript when `TRANSCRIPT_SERVICE_URL` is
+  set, and Gemini's content summary otherwise (needs `IMENTIV_API_KEY`). Videos
+  without speech skip the transcript path.
 
-The signals are blended per Short with base weights of visual 0.60, audio 0.40
-and text 0.20, renormalised over whichever signals are present. The Short's
-stored scores are this blend, which is also what enters the creator profile.
+The signals are blended per emotion with base weights of Gemini 0.60, Imentiv
+audio 0.40 and Imentiv text 0.20, renormalised over the sources that actually
+measured that emotion. The Short's stored scores are this blend.
 
-The models cover for one another. If Gemini returns HTTP 503 and
-`GEMINI_FALLBACK_MODEL` is set, that model is tried once. If Gemini fails, or is
-still running once both Imentiv analyses have finished, the analysis completes
-from the Imentiv signals and any late Gemini result is discarded. If Imentiv
-fails, Gemini completes the analysis alone. An analysis fails only when no
-signal succeeded.
+The models cover for one another. Gemini falls back to other models as described
+above. If Gemini fails, or is still running once both Imentiv analyses have
+finished, the analysis completes from the Imentiv readings and any late Gemini
+result is discarded. If Imentiv fails, Gemini completes the analysis alone. An
+analysis fails only when no source produced a reading.
 
 Configure the API keys in `.env`:
 
@@ -272,7 +304,7 @@ GEMINI_API_KEY=your_gemini_api_key
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
 # Optional -- audio and text analysis disabled when blank
 IMENTIV_API_KEY=your_imentiv_api_key_here
-# Optional -- text analysis disabled when blank
+# Optional -- text analysis uses Gemini's summary when blank
 TRANSCRIPT_SERVICE_URL=http://localhost:8000
 ```
 
@@ -340,13 +372,16 @@ progress in the frontend:
 curl -N "http://localhost:8080/api/v1/youtube/short-candidates/{candidateId}/analyse-stream"
 ```
 
-The stream opens with `analysis-started`. Each signal then reports once, in
+The stream opens with `analysis-started`. Each source then reports once, in
 whichever order it finishes: `gemini-complete` or `gemini-skipped`,
 `imentiv-complete` or `imentiv-skipped` (audio), and `text-complete` or
 `text-skipped`. A skipped event carries a `reason`. The stream ends with
-`aggregation-complete`, which carries the blended creator profile, the signal
-weights used and the stored `analysis` result. If a fatal error occurs,
-`analysis-failed` replaces the remaining events.
+`aggregation-complete`, which carries the stored analysis result. If a fatal
+error occurs, `analysis-failed` replaces the remaining events.
+
+An already analysed Short replays its stored result. To re-analyse it, add
+`refresh=true` to the stream or analyse URL; refreshes are limited per day by
+`YOUTUBE_ANALYSIS_REFRESH_DAILY_LIMIT` (default 5).
 
 The creator picker uses:
 
@@ -613,13 +648,13 @@ Once inside, use these commands:
 Use the Maven wrapper:
 
 ```bash
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 On Windows:
 
 ```cmd
-mvnw.cmd spring-boot:run
+mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 ### 7. Verify It Works
@@ -703,3 +738,7 @@ npm run build
 ```
 
 Maintain a minimum of 70% test coverage across service classes.
+
+## Eight-emotion release
+
+The application uses eight independent emotion strengths: joy, trust, fear, surprise, sadness, disgust, anger, and anticipation. Gemini and Imentiv readings are blended per available emotion. Generated implementation notes and QA outputs are kept locally and excluded from Git.

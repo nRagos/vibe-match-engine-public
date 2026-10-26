@@ -1,3 +1,10 @@
+/**
+ * Shows comment preparation status while a Short is open.
+ * Collection starts only on request; polling stops on terminal status or unmount.
+ * Prepared audience comments remain separate from the creator emotion profile.
+ *
+ * @author Gabriel Chetty
+ */
 import { useEffect, useState } from "react";
 import {
     apiErrorMessage,

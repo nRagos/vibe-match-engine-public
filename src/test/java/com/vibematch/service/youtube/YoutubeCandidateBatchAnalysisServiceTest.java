@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class YoutubeCandidateBatchAnalysisServiceTest {
@@ -100,7 +100,7 @@ class YoutubeCandidateBatchAnalysisServiceTest {
     }
 
     @Test
-    void rebuildsCompletedYoutubeOnlyPrefixWhenALaterAnalysisFails() {
+    void doesNotApplyASecondAggregationWhenALaterAnalysisFails() {
         YoutubeAccount account = account();
         account.getCreator().setAnalysedContentCount(0);
         YoutubeShortCandidate oldest = candidate(
@@ -136,11 +136,11 @@ class YoutubeCandidateBatchAnalysisServiceTest {
         assertEquals(
                 List.of(oldest.getId(), newest.getId()),
                 analysisService.analysedIds);
-        verify(rebuildService).rebuildYoutubeOnlyProfile(account.getCreator().getId());
+        verifyNoInteractions(rebuildService);
     }
 
     @Test
-    void rebuildsYoutubeOnlyProfileWhenLegacyAnalysisAlreadyContainsTheNewestShort() {
+    void permitsBackfillsWhenLegacyHistoryAlreadyContainsANewerShort() {
         YoutubeAccount account = account();
         YoutubeShortCandidate oldest = candidate(
                 account,
@@ -174,7 +174,7 @@ class YoutubeCandidateBatchAnalysisServiceTest {
         assertEquals(
                 List.of(oldest.getId(), newest.getId()),
                 analysisService.analysedIds);
-        verify(rebuildService).rebuildYoutubeOnlyProfile(account.getCreator().getId());
+        verifyNoInteractions(rebuildService);
     }
 
     private YoutubeAccount account() {

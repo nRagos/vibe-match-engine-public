@@ -4,33 +4,21 @@ import com.vibematch.dto.ContentEmotionOutput;
 import com.vibematch.dto.gemini.PlutchikScores;
 import com.vibematch.dto.gemini.YoutubeVideoEmotionAnalysisResult;
 import com.vibematch.dto.youtube.YoutubeAnalysisResponse;
-import com.vibematch.model.enums.ContentSignalType;
-import com.vibematch.model.enums.ProfileEmotions;
 import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.service.GeminiYoutubeVideoAnalysisService;
-import com.vibematch.service.ImentivAudioEmotionService;
-import com.vibematch.service.ImentivTextEmotionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.lang.Nullable;
 import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 class YoutubeCandidateAnalysisServiceTest {
 
     @Test
@@ -67,149 +55,20 @@ class YoutubeCandidateAnalysisServiceTest {
         assertSame(failure, persistence.markedFailure);
     }
 
-    @Test
-    void geminiFailureFallsBackToImentivAudio() {
-        UUID candidateId = UUID.randomUUID();
-        String url = "https://www.youtube.com/watch?v=abc";
-        YoutubeAnalysisResponse stored = response(candidateId);
-        RecordingPersistence persistence = new RecordingPersistence(
-                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
-                stored);
-        RecordingGemini gemini = new RecordingGemini();
-        gemini.failure = new RuntimeException("503 Service Unavailable");
-        ContentEmotionOutput audio = ContentEmotionOutput.defaultImportance(
-                candidateId.toString(),
-                ContentSignalType.AUDIO_ANALYSIS,
-                Instant.now(),
-                Map.of(ProfileEmotions.JOY, 0.5));
-        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
-                persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
-                new FakeImentivAudio(audio, null), null, null);
-
-        assertSame(stored, service.analyse(candidateId));
-        assertTrue(persistence.completeCalled);
-        assertNull(persistence.completedResult);
-        assertSame(audio, persistence.completedAudio);
-        assertNull(persistence.markedFailure);
-    }
-
-    @Test
-    void textAnalysisUsesTranscriptEvenWhenGeminiFails() {
-        UUID candidateId = UUID.randomUUID();
-        String url = "https://www.youtube.com/watch?v=abc";
-        RecordingPersistence persistence = new RecordingPersistence(
-                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
-                response(candidateId));
-        RecordingGemini gemini = new RecordingGemini();
-        gemini.failure = new RuntimeException("503 Service Unavailable");
-        ContentEmotionOutput audio = output(candidateId, ContentSignalType.AUDIO_ANALYSIS);
-        ContentEmotionOutput text = output(candidateId, ContentSignalType.CAPTION_TEXT);
-        FakeImentivText imentivText = new FakeImentivText(text);
-        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
-                persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
-                new FakeImentivAudio(audio, null), imentivText,
-                new FakeTranscript(Optional.of("I love this new camera.")));
-
-        service.analyse(candidateId);
-
-        assertEquals("I love this new camera.", imentivText.analysedText);
-        assertSame(text, persistence.completedText);
-        assertSame(audio, persistence.completedAudio);
-    }
-
-    @Test
-    void videoWithoutSpeechSkipsTextAnalysis() {
-        UUID candidateId = UUID.randomUUID();
-        String url = "https://www.youtube.com/watch?v=abc";
-        RecordingPersistence persistence = new RecordingPersistence(
-                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
-                response(candidateId));
-        FakeImentivText imentivText = new FakeImentivText(output(candidateId, ContentSignalType.CAPTION_TEXT));
-        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
-                persistence, new RecordingGemini(), new YoutubeCreatorAnalysisLockRegistry(),
-                null, imentivText, new FakeTranscript(Optional.empty()));
-
-        service.analyse(candidateId);
-
-        assertNull(imentivText.analysedText);
-        assertTrue(persistence.completeCalled);
-        assertNull(persistence.completedText);
-    }
-
-    @Test
-    void doesNotWaitForGeminiOnceImentivAnalysesHaveFinished() {
-        UUID candidateId = UUID.randomUUID();
-        String url = "https://www.youtube.com/watch?v=abc";
-        RecordingPersistence persistence = new RecordingPersistence(
-                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
-                response(candidateId));
-        RecordingGemini gemini = new RecordingGemini();
-        gemini.blockUntil = new CountDownLatch(1);
-        ContentEmotionOutput audio = output(candidateId, ContentSignalType.AUDIO_ANALYSIS);
-        ContentEmotionOutput text = output(candidateId, ContentSignalType.CAPTION_TEXT);
-        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
-                persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
-                new FakeImentivAudio(audio, null), new FakeImentivText(text),
-                new FakeTranscript(Optional.of("I love this new camera.")));
-
+    @Test void streamedFailureKeepsTheProviderReasonEvenIfSavingTheFailureFails() {
+        UUID id = UUID.randomUUID();
+        var failure = new com.vibematch.service.exception.EmotionAnalysisException("Gemini temporarily unavailable (HTTP 503). Try again later.");
+        var persistence = new RecordingPersistence(new YoutubeAnalysisClaim(id, "https://youtu.be/fixture", Instant.now(), false), null);
+        persistence.saveFailure = new IllegalStateException("private persistence details");
+        var gemini = new RecordingGemini(); gemini.failure = failure;
+        var service = new YoutubeCandidateAnalysisService(persistence, gemini);
+        var events = new java.util.ArrayList<Object>();
         try {
-            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> service.analyse(candidateId));
-        } finally {
-            gemini.blockUntil.countDown();
-        }
-
-        assertTrue(persistence.completeCalled);
-        assertNull(persistence.completedResult);
-        assertSame(audio, persistence.completedAudio);
-        assertSame(text, persistence.completedText);
-        assertNull(persistence.markedFailure);
-    }
-
-    @Test
-    void completesFromTextAloneWhenGeminiAndAudioFail() {
-        UUID candidateId = UUID.randomUUID();
-        String url = "https://www.youtube.com/watch?v=abc";
-        RecordingPersistence persistence = new RecordingPersistence(
-                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
-                response(candidateId));
-        RecordingGemini gemini = new RecordingGemini();
-        gemini.failure = new RuntimeException("503 Service Unavailable");
-        ContentEmotionOutput text = output(candidateId, ContentSignalType.CAPTION_TEXT);
-        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
-                persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
-                new FakeImentivAudio(null, new RuntimeException("imentiv down")), new FakeImentivText(text),
-                new FakeTranscript(Optional.of("I love this new camera.")));
-
-        service.analyse(candidateId);
-
-        assertTrue(persistence.completeCalled);
-        assertNull(persistence.completedResult);
-        assertNull(persistence.completedAudio);
-        assertSame(text, persistence.completedText);
-    }
-
-    private ContentEmotionOutput output(UUID candidateId, ContentSignalType type) {
-        return ContentEmotionOutput.defaultImportance(
-                candidateId.toString(), type, Instant.now(), Map.of(ProfileEmotions.JOY, 0.5));
-    }
-
-    @Test
-    void geminiAndImentivFailureMarksCandidateFailedWithGeminiError() {
-        UUID candidateId = UUID.randomUUID();
-        String url = "https://www.youtube.com/watch?v=abc";
-        RuntimeException geminiFailure = new RuntimeException("503 Service Unavailable");
-        RecordingPersistence persistence = new RecordingPersistence(
-                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
-                null);
-        RecordingGemini gemini = new RecordingGemini();
-        gemini.failure = geminiFailure;
-        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
-                persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
-                new FakeImentivAudio(null, new RuntimeException("imentiv down")), null, null);
-
-        assertSame(geminiFailure, assertThrows(RuntimeException.class, () -> service.analyse(candidateId)));
-        assertSame(geminiFailure, persistence.markedFailure);
-        assertFalse(persistence.completeCalled);
+            assertSame(failure, assertThrows(RuntimeException.class, () -> service.analyse(id, false,
+                    (event, data) -> { if (event.equals("analysis-failed")) events.add(data); })));
+            org.junit.jupiter.api.Assertions.assertTrue(events.getFirst().toString().contains("503"));
+            org.junit.jupiter.api.Assertions.assertFalse(events.getFirst().toString().contains("private"));
+        } finally { service.shutdown(); }
     }
 
     private YoutubeAnalysisResponse response(UUID candidateId) {
@@ -232,10 +91,7 @@ class YoutubeCandidateAnalysisServiceTest {
         private final YoutubeAnalysisClaim claim;
         private final YoutubeAnalysisResponse stored;
         private Throwable markedFailure;
-        private boolean completeCalled;
-        private YoutubeVideoEmotionAnalysisResult completedResult;
-        private ContentEmotionOutput completedAudio;
-        private ContentEmotionOutput completedText;
+        private RuntimeException saveFailure;
 
         RecordingPersistence(YoutubeAnalysisClaim claim, YoutubeAnalysisResponse stored) {
             super(null, null, null, null, java.time.Clock.systemUTC());
@@ -249,7 +105,7 @@ class YoutubeCandidateAnalysisServiceTest {
         }
 
         @Override
-        public YoutubeAnalysisClaim claim(UUID candidateId) {
+        public YoutubeAnalysisClaim claim(UUID candidateId, boolean refresh, Instant requestedAt) {
             return claim;
         }
 
@@ -264,39 +120,27 @@ class YoutubeCandidateAnalysisServiceTest {
                 YoutubeVideoEmotionAnalysisResult analysisResult,
                 @Nullable ContentEmotionOutput audioOutput,
                 @Nullable ContentEmotionOutput textOutput) {
-            this.completeCalled = true;
-            this.completedResult = analysisResult;
-            this.completedAudio = audioOutput;
-            this.completedText = textOutput;
             return stored;
         }
 
         @Override
-        public void markFailed(UUID candidateId, Throwable failure) {
+        public void markFailed(UUID candidateId, UUID attemptId, Throwable failure) {
             this.markedFailure = failure;
+            if (saveFailure != null) throw saveFailure;
         }
     }
 
     private static class RecordingGemini extends GeminiYoutubeVideoAnalysisService {
         private int calls;
         private RuntimeException failure;
-        /** When set, the call hangs until it is released, like a stalled Gemini request. */
-        private CountDownLatch blockUntil;
 
         RecordingGemini() {
             super(RestClient.builder(), new ObjectMapper(), "key", "model");
         }
 
         @Override
-        public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl) {
+        public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl, long durationSeconds) {
             calls++;
-            if (blockUntil != null) {
-                try {
-                    blockUntil.await();
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                }
-            }
             if (failure != null) {
                 throw failure;
             }
@@ -310,55 +154,6 @@ class YoutubeCandidateAnalysisServiceTest {
                     List.of(),
                     List.of(),
                     null);
-        }
-    }
-
-    private static class FakeImentivAudio extends ImentivAudioEmotionService {
-        private final ContentEmotionOutput output;
-        private final RuntimeException failure;
-
-        FakeImentivAudio(ContentEmotionOutput output, RuntimeException failure) {
-            super(RestClient.builder(), new ObjectMapper(), "key", "http://localhost", 1, 1);
-            this.output = output;
-            this.failure = failure;
-        }
-
-        @Override
-        public ContentEmotionOutput analyseAudio(UUID contentId, String youtubeWatchUrl, Instant postedAt) {
-            if (failure != null) {
-                throw failure;
-            }
-            return output;
-        }
-    }
-
-    private static class FakeImentivText extends ImentivTextEmotionService {
-        private final ContentEmotionOutput output;
-        private volatile String analysedText;
-
-        FakeImentivText(ContentEmotionOutput output) {
-            super(RestClient.builder(), new ObjectMapper(), "key", "http://localhost", 1, 1);
-            this.output = output;
-        }
-
-        @Override
-        public ContentEmotionOutput analyseText(UUID contentId, String text, Instant postedAt) {
-            this.analysedText = text;
-            return output;
-        }
-    }
-
-    private static class FakeTranscript extends YoutubeTranscriptService {
-        private final Optional<String> transcript;
-
-        FakeTranscript(Optional<String> transcript) {
-            super(RestClient.create());
-            this.transcript = transcript;
-        }
-
-        @Override
-        public Optional<String> fetchTranscript(UUID candidateId, String youtubeWatchUrl) {
-            return transcript;
         }
     }
 }

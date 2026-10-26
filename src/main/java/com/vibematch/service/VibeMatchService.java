@@ -24,8 +24,15 @@ import java.util.*;
  * canonical score for the creator/campaign pair and is updated on recalculation.
  * </p>
  *
+ * <p>
+ * Each recalculation saves the exact input strengths and profile evidence beside
+ * the result. The explanation describes the same eight equally weighted emotion
+ * gaps used in the score; display rounding does not alter threshold qualification.
+ * </p>
+ *
  * @author Kendall Sables
  * @author Karabo Motsileng
+ * @author Gabriel Chetty
  * @version 1.0
  * @since 2026-05-18
  */
@@ -54,6 +61,11 @@ public class VibeMatchService {
         Objects.requireNonNull(creator, "creator must not be null");
         Objects.requireNonNull(campaign, "campaign must not be null");
 
+        if (campaign.isEmotionReviewRequired()) throw new IllegalStateException("Review the campaign emotion strengths first.");
+        if (!com.vibematch.service.support.EmotionProfiles.isValid(campaign.getTargetEmotionalProfile()))
+            throw new IllegalArgumentException("Supply eight valid campaign strengths before matching.");
+        if (!com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()))
+            throw new IllegalArgumentException("Refresh this creator's emotion analysis before matching.");
         double emotional = calculateEmotionalAlignment(creator, campaign);
         BigDecimal score = toBigDecimal(emotional);
 
@@ -67,6 +79,11 @@ public class VibeMatchService {
         result.setOverallScore(score);
         result.setMeetsThreshold(score.compareTo(campaign.getVibeMatchThreshold()) >= 0);
         result.setCalculatedAt(Instant.now());
+        var profile = creator.getEmotionalProfile();
+        result.setExplanationSnapshot(new com.vibematch.dto.MatchExplanation(
+                com.vibematch.dto.EmotionalProfileDTO.fromVector(campaign.getTargetEmotionalProfile().getEmotions()).values(),
+                com.vibematch.dto.EmotionalProfileDTO.fromVector(profile.getEmotions()).values(),
+                profile.getEmotionalModel(), profile.getUpdatedAt(), profile.getEvidenceCoverage(), result.getCalculatedAt()));
 
         return Objects.requireNonNull(
                 vibeMatchScoreRepository.save(result),

@@ -16,7 +16,7 @@ import lombok.Setter;
  * <p>
  * Backs the emotion heatmap on the React creator profile page
  * ({@code react/com/vibematch/src/pages/CreatorProfilePage.jsx}). The heatmap
- * renders the twelve UI vibe axes as rows and the creator's emotional-arc
+ * renders the eight emotion axes as rows and the creator's emotional-arc
  * segments as columns, with {@code overall} providing the aggregate column.
  * All emotion values are expressed on the UI's 0–100 scale.
  * </p>

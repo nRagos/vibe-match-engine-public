@@ -36,6 +36,10 @@ public class YoutubeCreatorProfileRebuildService {
     private final YoutubeShortCandidateRepository candidateRepository;
     private final CreatorRepository creatorRepository;
     private final CreatorEmotionalProfileUpdater profileUpdater;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.vibematch.repository.VibeMatchScoreRepository scoreRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.vibematch.service.CreatorFilterService filterService;
 
     /**
      * Creates the profile rebuild service.
@@ -77,44 +81,17 @@ public class YoutubeCreatorProfileRebuildService {
                         creatorId,
                         YoutubeAnalysisState.ANALYSED);
 
-        if (analysedCandidates.isEmpty()
-                || creator.getAnalysedContentCount() != analysedCandidates.size()) {
-            throw new YoutubeConflictException(
-                    "The creator profile cannot be rebuilt exclusively from YouTube history.");
-        }
-
-        List<ContentEmotionOutput> chronologicalOutputs = analysedCandidates.stream()
-                .map(this::toContentEmotionOutput)
+        var contributors = com.vibematch.service.support.ProfileEvidence.contributingVideos(analysedCandidates);
+        List<ContentEmotionOutput> chronologicalOutputs = contributors.stream()
+                .map(c -> ContentEmotionOutput.defaultImportance(c.getId().toString(), ContentSignalType.VISUAL_ANALYSIS, c.getPublishedAt(),
+                        com.vibematch.service.support.EmotionProfiles.typed(c.getSourceSnapshot().contentScores())))
                 .toList();
+        if (chronologicalOutputs.isEmpty()) throw new YoutubeConflictException("Refresh this creator's analysis before rebuilding.");
         profileUpdater.rebuildCreatorEmotionalProfile(creator, chronologicalOutputs);
+        creator.getEmotionalProfile().setEvidenceCoverage(com.vibematch.service.support.ProfileEvidence.coverage(contributors));
         creatorRepository.saveAndFlush(creator);
+        if (scoreRepository != null) scoreRepository.deleteByCreatorId(creatorId);
+        if (filterService != null) filterService.evictAllCachedCandidates();
     }
 
-    /** Recreates the shared profile-updater input from one stored YouTube result. */
-    private ContentEmotionOutput toContentEmotionOutput(YoutubeShortCandidate candidate) {
-        return ContentEmotionOutput.defaultImportance(
-                candidate.getId().toString(),
-                ContentSignalType.VISUAL_ANALYSIS,
-                candidate.getPublishedAt(),
-                storedScores(candidate));
-    }
-
-    /** Restores all eight Plutchik scores, treating legacy nulls as zero. */
-    private Map<ProfileEmotions, Double> storedScores(YoutubeShortCandidate candidate) {
-        EnumMap<ProfileEmotions, Double> scores = new EnumMap<>(ProfileEmotions.class);
-        scores.put(ProfileEmotions.JOY, value(candidate.getJoy()));
-        scores.put(ProfileEmotions.TRUST, value(candidate.getTrust()));
-        scores.put(ProfileEmotions.FEAR, value(candidate.getFear()));
-        scores.put(ProfileEmotions.SURPRISE, value(candidate.getSurprise()));
-        scores.put(ProfileEmotions.SADNESS, value(candidate.getSadness()));
-        scores.put(ProfileEmotions.DISGUST, value(candidate.getDisgust()));
-        scores.put(ProfileEmotions.ANGER, value(candidate.getAnger()));
-        scores.put(ProfileEmotions.ANTICIPATION, value(candidate.getAnticipation()));
-        return scores;
-    }
-
-    /** Converts nullable persistence values into the updater's primitive score contract. */
-    private double value(Double score) {
-        return score == null ? 0.0 : score;
-    }
 }

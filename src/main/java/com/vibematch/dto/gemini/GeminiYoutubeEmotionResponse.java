@@ -24,7 +24,8 @@ public record GeminiYoutubeEmotionResponse(
         double confidence,
         List<String> evidence,
         List<String> warnings,
-        @Nullable Analysis analysis
+        @Nullable Analysis analysis,
+        com.fasterxml.jackson.databind.JsonNode timeline
 ) {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Analysis(@Nullable String summary) {}

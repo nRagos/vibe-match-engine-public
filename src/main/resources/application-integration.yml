@@ -11,6 +11,3 @@ spring:
     show-sql: false
   flyway:
     enabled: false
-
-# Hume config is still read from my .env via spring-dotenv
-# No override needed here, as it loads automatically

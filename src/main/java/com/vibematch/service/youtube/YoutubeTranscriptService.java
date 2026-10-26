@@ -28,7 +28,7 @@ import java.util.UUID;
  * ({@code POST /api/v1/transcript}), for use as the input to text emotion analysis.
  * <p>
  * The service is optional: when {@code transcript.base-url} is blank, {@link #isEnabled()}
- * returns {@code false} and callers skip text analysis.
+ * returns {@code false} and the shared pipeline can use Gemini's summary instead.
  * </p>
  */
 @Service

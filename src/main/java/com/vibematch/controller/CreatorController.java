@@ -51,6 +51,11 @@ public class CreatorController {
         this.candidateQueryService = candidateQueryService;
     }
 
+    @GetMapping("/{id}")
+    public CreatorProfileDTO getCreator(@PathVariable String id) {
+        return creatorQueryService.get(parseCreatorId(id));
+    }
+
     @GetMapping
     public PagedResponse<CreatorPickerResponse> listCreators(
             @RequestParam(defaultValue = "") String query,

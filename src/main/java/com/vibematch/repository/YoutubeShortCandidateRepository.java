@@ -1,6 +1,8 @@
 package com.vibematch.repository;
 
 import com.vibematch.model.YoutubeShortCandidate;
+import com.vibematch.dto.CreatorKeywordText;
+import com.vibematch.dto.CreatorKeywordVideo;
 import com.vibematch.model.enums.YoutubeAnalysisState;
 import com.vibematch.model.enums.YoutubeShortConfidence;
 import org.springframework.data.domain.Page;
@@ -32,6 +34,16 @@ import java.util.UUID;
  */
 public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeShortCandidate, UUID> {
 
+    /** Discovery metadata is searchable before analysis, including pending or failed videos. */
+    @Query("SELECT new com.vibematch.dto.CreatorKeywordVideo(c.youtubeAccount.creator.id, c.title, c.description) "
+            + "FROM YoutubeShortCandidate c WHERE c.youtubeAccount.creator.id IN :ids")
+    List<CreatorKeywordVideo> findKeywordVideos(@Param("ids") List<UUID> ids);
+
+    /** Separate tag projection avoids repeating every description once per tag. */
+    @Query("SELECT new com.vibematch.dto.CreatorKeywordText(c.youtubeAccount.creator.id, tag) "
+            + "FROM YoutubeShortCandidate c JOIN c.tags tag WHERE c.youtubeAccount.creator.id IN :ids")
+    List<CreatorKeywordText> findKeywordTags(@Param("ids") List<UUID> ids);
+
     /**
      * Finds the candidate associated with a stable YouTube video identifier.
      *
@@ -39,6 +51,9 @@ public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeSh
      * @return the candidate, or empty when the upload has not been discovered
      */
     Optional<YoutubeShortCandidate> findByYoutubeVideoId(String youtubeVideoId);
+
+    @Query("SELECT COUNT(c) FROM YoutubeShortCandidate c WHERE c.youtubeAccount.creator.id = :creatorId AND c.analysedAt IS NOT NULL AND (c.mappingVersion IS NULL OR c.mappingVersion <> :version)")
+    long countAwaitingRefresh(@Param("creatorId") UUID creatorId, @Param("version") String version);
 
     /**
      * Resolves the owning creator without loading the full candidate graph.
@@ -160,7 +175,7 @@ public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeSh
     @Query("""
             SELECT c FROM YoutubeShortCandidate c
             WHERE c.youtubeAccount.creator.id = :creatorId
-              AND c.analysisState = :state
+              AND (c.analysisState = :state OR c.analysedAt IS NOT NULL)
             ORDER BY c.publishedAt DESC
             """)
     List<YoutubeShortCandidate> findAnalysedByCreatorId(

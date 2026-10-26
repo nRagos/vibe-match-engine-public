@@ -72,22 +72,9 @@ class ImentivAudioEmotionMapperTest {
     }
 
     @Test
-    void toPlutchikScoresClampsAllValuesToUnitRange() {
-        ImentivAudioEmotions outOfRange = new ImentivAudioEmotions(
-                1.50, -0.50, 1.50, 1.50, 1.50, -0.50, 0.0, 0.0, 0.0);
-        // happy, sad, angry, surprise, fear, disgust, neutral, other, unknown
-
-        Map<ProfileEmotions, Double> scores = ImentivAudioEmotionMapper.toPlutchikScores(outOfRange);
-
-        for (Map.Entry<ProfileEmotions, Double> entry : scores.entrySet()) {
-            double value = entry.getValue();
-            assertEquals(true, value >= 0.0 && value <= 1.0,
-                    entry.getKey() + " must be clamped to [0.0, 1.0] but was " + value);
-        }
-        assertEquals(1.0, scores.get(ProfileEmotions.JOY), 0.0001);
-        assertEquals(0.0, scores.get(ProfileEmotions.SADNESS), 0.0001);
-        assertEquals(1.0, scores.get(ProfileEmotions.ANGER), 0.0001);
-        assertEquals(0.0, scores.get(ProfileEmotions.DISGUST), 0.0001);
+    void invalidProviderValuesAreRejected() {
+        ImentivAudioEmotions outOfRange = new ImentivAudioEmotions(1.5, -.5, 1.5, 1.5, 1.5, -.5, 0.0, 0.0, 0.0);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ImentivAudioEmotionMapper.toPlutchikScores(outOfRange));
     }
 
     @Test

@@ -9,6 +9,9 @@ export class CreatorProfileDTO {
         this.gender         = apiData.gender;
         this.country        = apiData.country;
         this.vibeMatchScore = apiData.vibeMatchScore ?? 0;
+        this.matchExplanation = apiData.matchExplanation ?? null;
+        this.evidenceCoverage = apiData.evidenceCoverage ?? null;
+        this.profileUpdatedAt = apiData.profileUpdatedAt ?? null;
 
         // the signal behind the score (0-100). null on old data, card skips the bar then
         this.emotionalAlignmentScore     = apiData.emotionalAlignmentScore ?? null;
@@ -17,6 +20,10 @@ export class CreatorProfileDTO {
         this.platforms      = apiData.platforms ?? [];
 
         this.emotionalProfile = apiData.emotionalProfile ?? {};
+        this.previousEmotionalProfile = apiData.previousEmotionalProfile ?? {};
+        this.emotionRefreshRequired = apiData.emotionRefreshRequired ?? !apiData.hasEmotionalProfile;
+        this.contributingVideoCount = apiData.contributingVideoCount ?? 0;
+        this.awaitingRefreshCount = apiData.awaitingRefreshCount ?? 0;
 
         // false = the AI pipeline hasn't profiled them yet. defaulting to true would
         // hide the badge on any response that forgot the field, which is the wrong way

@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 class CreatorAudienceProfileServiceTest {
 
     @Test
-    void mapsToTheTwelveVibesAndSortedRawReactionsWithoutNeutral() {
+    void mapsToEightEmotionsAndSortedRawReactionsWithoutNeutral() {
         var profile = new YoutubeAudienceStore.CreatorProfile(UUID.randomUUID(), 3, 120,
                 Map.of("joy", 0.8, "trust", 0.6, "anticipation", 0.2),
                 Map.of("admiration", 0.30, "amusement", 0.45, "neutral", 0.9),
@@ -23,7 +23,8 @@ class CreatorAudienceProfileServiceTest {
 
         AudienceProfileDTO dto = CreatorAudienceProfileService.toDto(profile);
 
-        assertEquals(12, dto.getVibes().size());
+        assertEquals(8, dto.getVibes().size());
+        assertEquals(80.0, dto.getVibes().get("joy"), 1e-9);
         assertEquals(List.of("amusement", "admiration"), List.copyOf(dto.getRawEmotions().keySet()));
         assertEquals(45.0, dto.getRawEmotions().get("amusement"), 1e-9);
         assertFalse(dto.getRawEmotions().containsKey("neutral"));
