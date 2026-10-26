@@ -126,13 +126,6 @@
   --ink-on-accent: #0b1c30;
 
 
-  /* the heatmap's gray -> red ramp. cold = "barely there", hot = "this emotion
-     ran the show". ink is just the axis label colour. themed so dark mode
-     doesn't get a glowing white grid */
-  --heatmap-cold: #eceef1;
-  --heatmap-hot: #b91c1c;
-  --heatmap-ink: #0b1c30;
-
 /* custom fonts that I got for the stuff (TEST */
 --custom-heading: "Bricolage Grotesque", sans-serif;
 --custom-body: "DM Sans", sans-serif;
@@ -185,9 +178,6 @@
   --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.4);
   --shadow-float: 0 10px 15px rgba(0, 0, 0, 0.5);
   --topnav-bg: rgba(13, 17, 23, 0.85);
-  --heatmap-cold: #262c36;
-  --heatmap-hot: #f05252;
-  --heatmap-ink: #e6edf3;
 
   /* dark surfaces everywhere, so the original bright rainbow already passes
      (lowest is purple at 4.4:1 on the dark card bg) - no need to darken it here */
@@ -225,9 +215,6 @@
   --shadow-card: 0 4px 6px rgba(0, 0, 0, 0.5);
   --shadow-float: 0 10px 20px rgba(0, 229, 255, 0.12);
   --topnav-bg: rgba(10, 14, 20, 0.85);
-  --heatmap-cold: #1c2330;
-  --heatmap-hot: #ff4d6a;
-  --heatmap-ink: #eaf6ff;
 
   --rainbow-1: #f97316;
   --rainbow-2: #4ade80;
@@ -263,9 +250,6 @@
   --shadow-card: 0 4px 6px rgba(88, 28, 135, 0.08);
   --shadow-float: 0 10px 15px rgba(88, 28, 135, 0.15);
   --topnav-bg: rgba(253, 244, 255, 0.85);
-  --heatmap-cold: #f1edf5;
-  --heatmap-hot: #be123c;
-  --heatmap-ink: #2e1065;
   color-scheme: light;
 }
 
@@ -319,9 +303,6 @@
   --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
   --shadow-float: 0 10px 15px rgba(15, 23, 42, 0.1);
   --topnav-bg: rgba(246, 248, 250, 0.85);
-  --heatmap-cold: #eceef1;
-  --heatmap-hot: #bd490f;
-  --heatmap-ink: #17202b;
   --warning-ink: #857007;
   color-scheme: light;
 }
@@ -358,9 +339,6 @@
   --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
   --shadow-float: 0 10px 15px rgba(15, 23, 42, 0.1);
   --topnav-bg: rgba(250, 248, 245, 0.85);
-  --heatmap-cold: #eceef1;
-  --heatmap-hot: #bd490f;
-  --heatmap-ink: #241f16;
   --warning-ink: #857007;
   color-scheme: light;
 }
@@ -392,9 +370,6 @@
   --shadow-card: 0 4px 6px rgba(15, 23, 42, 0.05);
   --shadow-float: 0 10px 15px rgba(15, 23, 42, 0.1);
   --topnav-bg: rgba(247, 247, 247, 0.85);
-  --heatmap-cold: #eceef1;
-  --heatmap-hot: #bd490f;
-  --heatmap-ink: #18181b;
   --warning-ink: #857007;
   color-scheme: light;
 }
@@ -486,8 +461,7 @@
 }
 
 /* one colour per feeling. these got re-tuned to punch harder on white cards -
-   the old pastels were made for the cream background and looked washed out here.
-   heads up: EmotionHeatmap.jsx has its own JS copy of these, keep them matching! */
+   the old pastels were made for the cream background and looked washed out here. */
 .emotion-colours {
     --joy: #fde047;
     --trust: #4ade80;
