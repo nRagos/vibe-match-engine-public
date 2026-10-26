@@ -1,3 +1,10 @@
+/**
+ * Explains a saved emotional-alignment score using its original input snapshot.
+ * Expanded rows retain numeric targets, strengths, and signed gaps so colour is
+ * not required to understand the comparison.
+ *
+ * @author Gabriel Chetty
+ */
 import { EMOTION_KEYS, EMOTION_COLOURS } from "./screen elements/emotionHeatmapConfig";
 import { displayStrength, explanationGaps, plainSummary } from "../utils/matchExplanation";
 import { formatAnalysisTime } from "../utils/explainability";

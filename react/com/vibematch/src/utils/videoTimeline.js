@@ -1,7 +1,15 @@
+/**
+ * Builds display readings from saved intervals without filling missing measurements.
+ * Times are seconds and strengths remain unit intensities until rendered.
+ * Neighbour interpolation affects the display, not stored analysis or match scores.
+ *
+ * @author Gabriel Chetty
+ */
 import { EMOTION_KEYS } from "../components/screen elements/emotionHeatmapConfig";
 
 export const clampTime = (time, duration) => Math.max(0, Math.min(duration, Number.isFinite(time) ? time : 0));
 export const formatVideoTime = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+// Missing readings have no winner. A measured zero is still a valid observation.
 export function strongest(scores) {
     const measured = EMOTION_KEYS.filter(key => typeof scores?.[key] === "number" && Number.isFinite(scores[key]));
     if (!measured.length) return null;
@@ -19,6 +27,7 @@ export function buildTimeline(intervals = []) {
             rightStrength: right ? (right.intensity + current.intensity) / 2 : current.intensity };
     });
 }
+// Bins exclude their right edge except at the video's final endpoint.
 export function timelineReading(intervals, time) {
     const bin = intervals.find((interval, i) => time >= interval.startSeconds && (time < interval.endSeconds || (i === intervals.length - 1 && time === interval.endSeconds)));
     if (!bin?.reading) return null;

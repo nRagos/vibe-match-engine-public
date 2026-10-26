@@ -45,28 +45,24 @@ import com.vibematch.repository.VibeMatchScoreRepository;
 
 
 /**
- * Application service bridging the campaign-builder REST API and the JPA domain model.
+ * Bridges the campaign-builder API and the persisted campaign aggregate.
  * <p>
- * The React campaign builder works with a flat, lightweight payload, while the
- * {@link Campaign} aggregate is considerably richer. This service owns the
- * (necessarily lossy) translation in both directions:
+ * Eight independent UI strengths are converted from 0-100 into unit intensities;
+ * each platform retains its own follower range. Accepted suggestion metadata is
+ * stored separately from the manager's final target strengths.
  * </p>
- * <ul>
- *   <li>Fields the UI does not collect ({@code objective}, {@code proposition},
- *       vibe-match threshold) are filled with documented
- *       placeholder defaults so the entity satisfies its non-null constraints.</li>
- *   <li>The UI uses eight independent Plutchik emotions directly
- *       for matching, while the exact original slider values are preserved for
- *       campaign display.</li>
- *   <li>Builder platform selections are expanded into per-platform requirements that
- *       share the same follower threshold until the UI captures platform-specific
- *       constraints.</li>
- * </ul>
+ * <p>
+ * Saved emotion edits and matching acquire the same campaign row lock. Actual
+ * target changes invalidate scores and cached candidates atomically, while no-op
+ * and rationale-only edits preserve the existing shortlist.
+ * </p>
+ *
+ * @author Gabriel Chetty
  */
 @Service
 public class CampaignService {
 
-    /** Vibe-match threshold applied to new campaigns until the UI captures one. */
+    /** Fallback qualification threshold when the builder omits an explicit value. */
     private static final BigDecimal DEFAULT_VIBE_THRESHOLD = new BigDecimal("0.70");
 
     /** Industry assigned to brands auto-created from a campaign submission. */
@@ -75,7 +71,7 @@ public class CampaignService {
     /** Placeholder for mandatory campaign fields the builder does not yet collect. */
     private static final String UNSPECIFIED = "To be defined";
 
-    /** Upper follower bound reported back to the UI slider (entity stores only the min). */
+    /** Display fallback for older platform requirements without a saved upper bound. */
     private static final long DEFAULT_FOLLOWER_MAX = 1_000_000L;
 
     private final CampaignRepository campaignRepository;
@@ -335,8 +331,7 @@ public class CampaignService {
     }
 
     /**
-     * Builds the campaign's target emotional profile using the campaign-vibe to
-     * Plutchik mapping from the planning model.
+     * Stores the eight independent targets as unit strengths under the current model version.
      */
     private EmotionalProfile buildEmotionalProfile(EmotionalProfileDTO vibe, Instant now) {
         return EmotionalProfile.builder()
@@ -405,6 +400,20 @@ public class CampaignService {
         return EmotionalProfileDTO.fromVector(profile == null ? null : profile.getEmotions());
     }
 
+    /**
+     * Saves an editable target and any explicitly accepted replacement rationale atomically.
+     * <p>
+     * Acquire the campaign row lock before traversing its emotion graph, as matching
+     * does, so a concurrent run cannot restore scores based on superseded targets.
+     * A required legacy review also invalidates scores even when values are unchanged.
+     * Rationale-only changes preserve scores, status, and cached candidates.
+     * </p>
+     *
+     * @param id campaign whose saved targets are being reviewed
+     * @param target flat eight-emotion profile, optionally carrying suggestion metadata
+     * @return the updated campaign, with zero matches when targets were invalidated
+     * @throws IllegalStateException if the campaign is not approved or reviewing
+     */
     @Transactional
     public CampaignResponseDTO reviewEmotionalProfile(UUID id, EmotionalProfileDTO target) {
         Campaign campaign = campaignRepository.findByIdForUpdate(id)

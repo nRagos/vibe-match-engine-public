@@ -1,3 +1,10 @@
+/**
+ * Validates accepted rationale metadata and formats recorded analysis times.
+ * Suggestion acceptance is all-or-nothing so incomplete provider output cannot
+ * replace either the user's current controls or an already accepted rationale.
+ *
+ * @author Gabriel Chetty
+ */
 import { EMOTION_KEYS, validateSuggestedProfile } from "../components/screen elements/emotionHeatmapConfig";
 
 export function formatAnalysisTime(value) {

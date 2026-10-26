@@ -1,3 +1,10 @@
+/**
+ * Hosts the shared emotion form in a modal with guarded dismissal.
+ * Close requests pass through the form's unsaved-change check; saving temporarily
+ * blocks dismissal and focus returns to the opener when the editor closes.
+ *
+ * @author Gabriel Chetty
+ */
 import { useRef, useState } from "react";
 import Modal from "./screen elements/Modal";
 import CampaignEmotionForm from "./CampaignEmotionForm";

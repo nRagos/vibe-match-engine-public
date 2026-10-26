@@ -1,3 +1,10 @@
+/**
+ * Presents recorded video and source coverage without inventing a confidence score.
+ * Historical records with no coverage remain explicitly unavailable, and the last
+ * contributing analysis time stays distinct from the score calculation time.
+ *
+ * @author Gabriel Chetty
+ */
 import { formatAnalysisTime } from "../utils/explainability";
 
 const SOURCES = [

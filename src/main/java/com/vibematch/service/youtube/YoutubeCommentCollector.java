@@ -12,7 +12,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Bounded collection into memory: no intermediate comment writes or provider analysis calls. */
+/**
+ * Collects a bounded, deduplicated sample of public top-level YouTube comments.
+ * <p>
+ * Pages are accumulated in memory until the count, UTF-8 text budget, or page limit
+ * is reached. A comment is retained in full or omitted; partial text is never saved.
+ * The caller renews its job lease through the heartbeat before provider requests.
+ * Collection itself performs neither intermediate writes nor emotion analysis.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Component
 public class YoutubeCommentCollector {
     private final YoutubeDataApiClient client;

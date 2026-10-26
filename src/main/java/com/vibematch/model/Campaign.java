@@ -46,7 +46,14 @@ import com.vibematch.model.enums.Platform;
  * managed by dedicated methods on this class.
  * </p>
  *
+ * <p>
+ * Accepted suggestion metadata records the original advisory targets and reasons;
+ * the target emotional profile remains the manager's editable source of truth.
+ * Manual target changes therefore do not overwrite the suggestion history.
+ * </p>
+ *
  * @author Karabo Motsileng
+ * @author Gabriel Chetty
  * @version 1.0
  * @since 2026-05-06
  */
@@ -59,6 +66,7 @@ import com.vibematch.model.enums.Platform;
 @Builder
 public class Campaign {
 
+    /** Null on older campaigns where no suggestion provenance was recorded. */
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "campaign_suggestion")
     private com.vibematch.dto.CampaignSuggestion campaignSuggestion;

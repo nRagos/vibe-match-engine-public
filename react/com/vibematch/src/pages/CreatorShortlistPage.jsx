@@ -27,6 +27,13 @@ const DIMENSIONS = [
 // creators per page of the shortlist
 const PAGE_SIZE = 9;
 
+/**
+ * Coordinates campaign filters, saved match results, and editable campaign targets.
+ * Saving new strengths invalidates in-flight reads and clears stale results while
+ * retaining the selected filters for the user's next explicit matching run.
+ *
+ * @author Gabriel Chetty
+ */
 export default function CreatorShortlistPage() {
     const location = useLocation();
     const navigate = useNavigate();
@@ -66,6 +73,7 @@ export default function CreatorShortlistPage() {
 
     function handleEmotionsSaved(updated, { emotionsChanged }) {
         setCampaignUpdate({ source: routeCampaign, value: updated, emotionsUpdated: emotionsChanged || matchingRequired });
+        // Invalidate every pending read before clearing results, or an old response could restore them.
         contextRevision.current++;
         filterRunRef.current++;
         matchRunRef.current++;

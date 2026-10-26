@@ -1,3 +1,10 @@
+/**
+ * Owns the YouTube iframe lifecycle and exposes player controls to the timeline.
+ * Playback time comes from the player. Hidden tabs suspend clock polling,
+ * and unmounting destroys the player and releases its timer.
+ *
+ * @author Gabriel Chetty
+ */
 import { useEffect, useRef } from "react";
 
 let apiPromise;

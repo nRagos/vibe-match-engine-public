@@ -1,3 +1,10 @@
+/**
+ * Explains the accepted suggestion rather than rewriting reasons after manual edits.
+ * Original suggested strengths determine the leading reasons; current strengths
+ * are compared separately to show adjustments and an earlier-brief notice.
+ *
+ * @author Gabriel Chetty
+ */
 import { EMOTION_KEYS, EMOTION_COLOURS } from "./screen elements/emotionHeatmapConfig";
 import { displayStrength } from "../utils/matchExplanation";
 import { formatAnalysisTime } from "../utils/explainability";

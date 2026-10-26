@@ -1,3 +1,10 @@
+/**
+ * Keeps required legacy review on the same form and validation as ordinary edits.
+ * Confirmation may save unchanged strengths because review itself is required
+ * before the campaign can use the current emotion model.
+ *
+ * @author Gabriel Chetty
+ */
 import CampaignEmotionForm from "./CampaignEmotionForm";
 
 export default function CampaignEmotionReview({ campaign, onSaved }) {

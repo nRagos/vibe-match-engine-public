@@ -19,6 +19,14 @@ import lombok.Setter;
  * {@code getTopVibes()} iterates {@code emotionalProfile} entries, so it is
  * carried as an open keyed map rather than a fixed-shape object.
  * </p>
+ * <p>
+ * Browse responses describe the current profile and its evidence. Campaign responses
+ * additionally carry a saved explanation whose inputs and coverage belong to the
+ * score calculation. Missing historical metadata must remain unavailable rather
+ * than being reconstructed from a newer profile.
+ * </p>
+ *
+ * @author Gabriel Chetty
  */
 @Getter
 @Setter

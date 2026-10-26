@@ -321,6 +321,12 @@ function addPageNumbers(doc, campaignName) {
     }
 }
 
+/**
+ * Exports the shortlist using each saved score's original comparison inputs.
+ * Shared summary wording keeps the PDF consistent with the score explanation panel.
+ *
+ * @author Gabriel Chetty
+ */
 export function exportAsPdf(creators, campaign = {}) {
     const campaignName = campaign.campaignName ?? 'campaign';
     const threshold = campaign.vibeThreshold ?? 70;

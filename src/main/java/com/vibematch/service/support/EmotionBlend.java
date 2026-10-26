@@ -8,7 +8,17 @@ import com.vibematch.model.enums.ProfileEmotions;
 import com.vibematch.service.mapper.ImentivPlutchikMapping;
 import java.util.*;
 
-/** Shared by persistence, streamed results, profile rebuilds, and timed readings. */
+/**
+ * Shares source blending between persisted analysis, profile rebuilds, and timelines.
+ * <p>
+ * Base weights are relative contributions, not percentages that must total one.
+ * Each emotion renormalises across the sources that actually measured it; a real
+ * zero participates while a missing reading does not. Timelines blend only timed
+ * video and voice observations, excluding whole-summary text analysis.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 public final class EmotionBlend {
     public static final String VERSION = "plutchik-blend-v2/" + ImentivPlutchikMapping.VERSION;
     public static final Map<String, Double> BASE_WEIGHTS = Map.of("gemini", .6, "imentivAudio", .4, "imentivText", .2);
@@ -26,6 +36,7 @@ public final class EmotionBlend {
         return result;
     }
     public static Map<String, Double> missing() { return EmotionProfiles.named(Map.of()); }
+    /** Retains effective weights per emotion so source coverage can count actual contributions. */
     public static Result blend(Map<String, Map<String, Double>> sources, Map<String, Double> weights) {
         Map<String, Double> result = new LinkedHashMap<>();
         Map<String, Map<String, Double>> effective = new LinkedHashMap<>();
@@ -98,6 +109,7 @@ public final class EmotionBlend {
     }
     private record TimedAudio(Map<String, Double> scores, double coverage) {}
     private static TimedAudio timedAudio(List<ImentivAudioSegment> list, double start, double end) {
+        // Split at every segment edge so overlapping speakers cannot double-count elapsed time.
         TreeSet<Double> cuts = new TreeSet<>(List.of(start, end));
         var overlaps = list.stream().filter(a -> a.startMillis()/1000 < end && a.endMillis()/1000 > start).toList();
         overlaps.forEach(a -> { cuts.add(Math.max(start, a.startMillis()/1000)); cuts.add(Math.min(end, a.endMillis()/1000)); });

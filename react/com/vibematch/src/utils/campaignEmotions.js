@@ -1,3 +1,10 @@
+/**
+ * Shares emotion-edit validation, status rules, and decimal comparisons.
+ * Independent strengths do not need to sum to 100; empty or invalid input must
+ * remain invalid instead of being silently treated as a measured zero.
+ *
+ * @author Gabriel Chetty
+ */
 import { EMOTION_KEYS } from "../components/screen elements/emotionHeatmapConfig";
 
 export function canEditCampaignEmotions(status) {

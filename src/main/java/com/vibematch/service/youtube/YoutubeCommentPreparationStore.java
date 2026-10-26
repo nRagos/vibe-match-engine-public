@@ -16,7 +16,17 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** PostgreSQL-specific persistence. Status reads deliberately never select the JSON payload. */
+/**
+ * Persists comment attempts and retained datasets using PostgreSQL transactions.
+ * <p>
+ * Attempt identifiers and expiring owner leases prevent superseded workers from
+ * publishing results. Replacing a dataset and enforcing the shared text budget use
+ * the same transaction, preserving the previous dataset if replacement fails.
+ * Status queries select metadata only, so polling does not load comment payloads.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Repository
 public class YoutubeCommentPreparationStore {
     private static final long BUDGET_LOCK = 834625019L;
@@ -35,6 +45,7 @@ public class YoutubeCommentPreparationStore {
     public record Payload(UUID candidateId, UUID datasetId, String videoId, Instant collectedAt,
                           Instant expiresAt, boolean sampled, String limitReason, String json) {}
 
+    /** Reuses active work; a replacement attempt retains the previous successful payload. */
     public Start enqueue(UUID candidateId, Instant now) {
         return tx.execute(transaction -> {
             // Keep creator deletion from racing the initial insert.
@@ -107,6 +118,10 @@ public class YoutubeCommentPreparationStore {
         if (changed == 0) throw new YoutubeConflictException("Comment preparation is no longer owned by this worker.");
     }
 
+    /**
+     * Publishes only for the current lease owner, under the shared storage-budget lock.
+     * A rejected replacement rolls back without removing the previous usable dataset.
+     */
     public void complete(Job job, UUID owner, YoutubeCommentCollector.Collection result, String json,
                          Instant collectedAt, Instant now, int retentionDays, long budget) {
         tx.executeWithoutResult(transaction -> {
@@ -142,6 +157,7 @@ public class YoutubeCommentPreparationStore {
                 """, message, ts(now), candidateId, attemptId, owner == null ? null : owner.toString(), owner);
     }
 
+    /** Copies an unexpired payload inside the transaction; callers process it after return. */
     public Optional<Payload> read(UUID datasetId, Instant now) {
         // One SQL statement supplies a consistent bounded snapshot even during replacement.
         return jdbc.query("""

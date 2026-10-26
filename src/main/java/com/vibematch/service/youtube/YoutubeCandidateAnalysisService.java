@@ -12,7 +12,16 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BiConsumer;
 
-/** One pipeline for synchronous, batch, streamed, refreshed, and cached analysis. */
+/**
+ * Runs the shared candidate-analysis workflow for REST, batches, and streaming clients.
+ * <p>
+ * The same claim and persistence path handles cached results and explicit refreshes.
+ * Provider work is separated from transactional persistence so progress transport
+ * does not change the stored blend, timeline, or creator-profile rebuilding rules.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Service
 public class YoutubeCandidateAnalysisService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(YoutubeCandidateAnalysisService.class);

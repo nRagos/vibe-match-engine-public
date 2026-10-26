@@ -6,7 +6,17 @@ import com.vibematch.model.enums.YoutubeAnalysisState;
 import java.time.Instant;
 import java.util.*;
 
-/** Shared membership rules for profile rebuilding and its evidence snapshot. */
+/**
+ * Keeps creator-profile membership and evidence coverage on the same video history.
+ * <p>
+ * Only distinct, analysed candidates with a snapshot from the current blend version
+ * contribute. Publication ordering makes recency-weighted rebuilding deterministic.
+ * Source counts reflect positive effective contribution, including measured zero
+ * strength, rather than merely the presence of a provider response.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 public final class ProfileEvidence {
     private ProfileEvidence() {}
 
@@ -23,6 +33,7 @@ public final class ProfileEvidence {
                 Comparator.nullsLast(Comparator.naturalOrder()))).toList();
     }
 
+    /** Counts the already-filtered history returned by {@link #contributingVideos}. */
     public static EvidenceCoverage coverage(List<YoutubeShortCandidate> contributors) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (String source : List.of("gemini", "imentivAudio", "imentivText")) {

@@ -3,7 +3,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.UUID;
-/** Progress transport only. The application pipeline is shared with REST and batches. */
+/**
+ * Adapts the shared analysis workflow into server-sent progress events.
+ * <p>
+ * Scoring and persistence remain in the candidate-analysis pipeline so streamed
+ * and ordinary REST requests apply the same source and profile rules. Transport
+ * cleanup closes the event stream independently of the persisted analysis state.
+ * </p>
+ *
+ * @author Gabriel Chetty
+ */
 @Service
 public class YoutubeStreamingAnalysisService {
     private final YoutubeCandidateAnalysisService analysis;
