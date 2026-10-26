@@ -260,7 +260,7 @@ export default function CreatorShortlistPage() {
                     <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                         {/* the cheap one - reads the shortlist straight out of the database */}
                         <button
-                            className="btn-primary"
+                            className="btn-primary btn-primary--card3"
                             onClick={handleShowCreators}
                             disabled={showing || matching}
                         >

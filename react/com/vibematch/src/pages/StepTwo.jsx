@@ -222,7 +222,7 @@ export default function StepTwo({ formData, setFormData, onSubmit, onBack }) {
                 {/* back goes to step 1, submit sends the whole form */}
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
                     <button className="btn-secondary" onClick={onBack}>← BACK</button>
-                    <button className="btn-primary" onClick={handleSubmit} disabled={submitting}>
+                    <button className="btn-primary btn-primary--card1" onClick={handleSubmit} disabled={submitting}>
                         {submitting ? "CREATING…" : "CREATE & FIND CREATORS →"}
                     </button>
                 </div>
