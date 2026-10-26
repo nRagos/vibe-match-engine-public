@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -20,6 +21,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -92,9 +94,25 @@ public class GeminiYoutubeVideoAnalysisService {
     }
 
     /**
-     * Creates a configured Gemini client with an optional backup model.
+     * Creates a configured Gemini client with an optional backup model and no read timeout.
      *
      * @param fallbackModel model used once when {@code model} returns HTTP 503, or blank to disable
+     */
+    public GeminiYoutubeVideoAnalysisService(
+            RestClient.Builder restClientBuilder,
+            ObjectMapper objectMapper,
+            String apiKey,
+            String model,
+            @Nullable String fallbackModel) {
+        this(restClientBuilder, objectMapper, apiKey, model, fallbackModel, null);
+    }
+
+    /**
+     * Creates the production Gemini client.
+     *
+     * @param fallbackModel model used once when {@code model} returns HTTP 503, or blank to disable
+     * @param readTimeoutSeconds longest wait for Gemini's response, so a stalled call fails
+     *        instead of holding its thread indefinitely; {@code null} keeps the builder's defaults
      */
     @Autowired
     public GeminiYoutubeVideoAnalysisService(
@@ -102,14 +120,20 @@ public class GeminiYoutubeVideoAnalysisService {
             ObjectMapper objectMapper,
             @Value("${gemini.api-key:}") String apiKey,
             @Value("${gemini.model:gemini-3.7-flash}") String model,
-            @Value("${gemini.fallback-model:}") @Nullable String fallbackModel) {
+            @Value("${gemini.fallback-model:}") @Nullable String fallbackModel,
+            @Value("${gemini.read-timeout-seconds:300}") @Nullable Long readTimeoutSeconds) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.apiKey = requireText(apiKey, "gemini.api-key", "GEMINI_API_KEY");
         this.model = requireText(model, "gemini.model", null);
         this.fallbackModel = StringUtils.hasText(fallbackModel) ? fallbackModel.trim() : null;
-        this.restClient = restClientBuilder
-                .baseUrl("https://generativelanguage.googleapis.com")
-                .build();
+        RestClient.Builder builder = restClientBuilder.baseUrl("https://generativelanguage.googleapis.com");
+        if (readTimeoutSeconds != null) {
+            SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+            requestFactory.setConnectTimeout(Duration.ofSeconds(10));
+            requestFactory.setReadTimeout(Duration.ofSeconds(readTimeoutSeconds));
+            builder.requestFactory(requestFactory);
+        }
+        this.restClient = builder.build();
     }
 
     /**

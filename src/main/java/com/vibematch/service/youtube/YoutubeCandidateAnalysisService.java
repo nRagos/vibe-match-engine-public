@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -29,8 +30,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * When an enabled {@link ImentivAudioEmotionService} is available, its result is folded
  * into the same completion as an additional audio signal for the content item. A failed
  * or disabled Imentiv call never fails the overall analysis - Gemini's result alone is
- * still a valid outcome. Likewise a failed Gemini call falls back to the Imentiv audio
- * signal alone; the analysis only fails when neither provider produced a result.
+ * still a valid outcome. Likewise a failed Gemini call falls back to the Imentiv signals
+ * alone; the analysis only fails when no provider produced a result.
+ * </p>
+ * <p>
+ * Gemini is not waited on once the Imentiv audio and text analyses have both finished and
+ * at least one produced a signal; a Gemini result arriving afterwards is discarded.
  * </p>
  * <p>
  * Text analysis runs on the video's transcript from {@link YoutubeTranscriptService},
@@ -146,12 +151,26 @@ public class YoutubeCandidateAnalysisService {
         }
 
         AtomicReference<RuntimeException> geminiFailure = new AtomicReference<>();
+        // Whoever sets this first decides Gemini's part: Gemini finishing (success or failure),
+        // or this method giving up on it once the Imentiv analyses are done.
+        AtomicBoolean geminiSettled = new AtomicBoolean();
         try {
             CompletableFuture<YoutubeVideoEmotionAnalysisResult> geminiFuture =
                     CompletableFuture.supplyAsync(() ->
                                     geminiAnalysisService.analyse(candidateId, claim.watchUrl()))
+                            .thenApply(result -> {
+                                if (!geminiSettled.compareAndSet(false, true)) {
+                                    logLateGemini(candidateId);
+                                    return null;
+                                }
+                                return result;
+                            })
                             .exceptionally(ex -> {
                                 RuntimeException cause = unwrap(ex);
+                                if (!geminiSettled.compareAndSet(false, true)) {
+                                    logLateGemini(candidateId);
+                                    return null;
+                                }
                                 geminiFailure.set(cause);
                                 log.warn("Gemini analysis failed for candidate {} "
                                                 + "(falling back to Imentiv audio if available): {}",
@@ -201,11 +220,20 @@ public class YoutubeCandidateAnalysisService {
                 textFuture = CompletableFuture.completedFuture(null);
             }
 
-            YoutubeVideoEmotionAnalysisResult result = geminiFuture.join();
             ContentEmotionOutput audioOutput = imentivFuture.join();
             ContentEmotionOutput textOutput = textFuture.join();
+            boolean imentivProducedASignal = audioOutput != null || textOutput != null;
 
-            if (result == null && audioOutput == null) {
+            YoutubeVideoEmotionAnalysisResult result;
+            if (imentivProducedASignal && geminiSettled.compareAndSet(false, true)) {
+                log.warn("Gemini was still running for candidate {} after the Imentiv analyses finished; "
+                        + "completing without it.", candidateId);
+                result = null;
+            } else {
+                result = geminiFuture.join();
+            }
+
+            if (result == null && !imentivProducedASignal) {
                 throw geminiFailure.get();
             }
             return persistenceService.complete(candidateId, result, audioOutput, textOutput);
@@ -224,6 +252,11 @@ public class YoutubeCandidateAnalysisService {
             }
             throw cause;
         }
+    }
+
+    private static void logLateGemini(UUID candidateId) {
+        log.info("Gemini finished for candidate {} after the analysis completed without it; "
+                + "its result was discarded.", candidateId);
     }
 
     /** Unwraps a {@link CompletionException} to the original {@link RuntimeException} cause. */

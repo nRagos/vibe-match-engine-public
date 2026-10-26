@@ -28,6 +28,8 @@ gemini:
   model: ${GEMINI_MODEL:gemini-3.7-flash}
   # used once when the primary model returns HTTP 503; blank disables it
   fallback-model: ${GEMINI_FALLBACK_MODEL:}
+  # longest wait for one Gemini response; a stalled call fails instead of hanging the analysis
+  read-timeout-seconds: ${GEMINI_READ_TIMEOUT_SECONDS:300}
   max-frames-per-request: 8
 
 youtube:

@@ -58,6 +58,12 @@ public class YoutubeAnalysisPersistenceService {
     static final String GEMINI_UNAVAILABLE_WITH_TEXT_WARNING =
             "Gemini visual analysis was unavailable; scores are blended from Imentiv audio and text analysis.";
 
+    /** Recorded as the analysis model when only Imentiv text analysis supplied the scores. */
+    static final String IMENTIV_TEXT_FALLBACK_MODEL = "imentiv-text";
+
+    static final String GEMINI_UNAVAILABLE_TEXT_ONLY_WARNING =
+            "Gemini visual and Imentiv audio analysis were unavailable; scores are derived from Imentiv text analysis only.";
+
     /** Stateless per-item aggregation shared with the creator profile, used for stored item scores. */
     private static final CreatorEmotionalProfileBuilder CONTENT_BLENDER = new CreatorEmotionalProfileBuilder();
 
@@ -212,8 +218,7 @@ public class YoutubeAnalysisPersistenceService {
      * </p>
      * <p>
      * The candidate's stored scores are the blend of every supplied signal, matching what
-     * the creator profile receives. When Gemini was unavailable ({@code analysisResult} is
-     * {@code null}) an audio signal is required.
+     * the creator profile receives. At least one signal is required.
      * </p>
      *
      * @param candidateId claimed candidate being completed
@@ -230,9 +235,9 @@ public class YoutubeAnalysisPersistenceService {
             @Nullable YoutubeVideoEmotionAnalysisResult analysisResult,
             @Nullable ContentEmotionOutput audioOutput,
             @Nullable ContentEmotionOutput textOutput) {
-        if (analysisResult == null && audioOutput == null) {
+        if (analysisResult == null && audioOutput == null && textOutput == null) {
             throw new IllegalArgumentException(
-                    "At least one of the Gemini result or the Imentiv audio output is required.");
+                    "At least one of the Gemini result or the Imentiv audio or text output is required.");
         }
         UUID creatorId = candidateRepository.findCreatorIdByCandidateId(candidateId)
                 .orElseThrow(() -> new YoutubeCandidateNotFoundException(
@@ -261,12 +266,14 @@ public class YoutubeAnalysisPersistenceService {
             outputs.add(geminiEmotionAnalysisMapper.toVisualAnalysisOutput(
                     analysisResult, candidate.getPublishedAt()));
         } else {
-            candidate.setAnalysisModel(IMENTIV_FALLBACK_MODEL);
+            candidate.setAnalysisModel(audioOutput != null ? IMENTIV_FALLBACK_MODEL : IMENTIV_TEXT_FALLBACK_MODEL);
             candidate.setPromptVersion(null);
             candidate.setAnalysisConfidence(null);
-            candidate.getAnalysisWarnings().add(textOutput == null
-                    ? GEMINI_UNAVAILABLE_WARNING
-                    : GEMINI_UNAVAILABLE_WITH_TEXT_WARNING);
+            candidate.getAnalysisWarnings().add(audioOutput == null
+                    ? GEMINI_UNAVAILABLE_TEXT_ONLY_WARNING
+                    : textOutput == null
+                            ? GEMINI_UNAVAILABLE_WARNING
+                            : GEMINI_UNAVAILABLE_WITH_TEXT_WARNING);
         }
         if (audioOutput != null) {
             outputs.add(audioOutput);

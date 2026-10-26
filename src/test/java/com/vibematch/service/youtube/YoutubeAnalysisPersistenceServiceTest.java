@@ -196,7 +196,27 @@ class YoutubeAnalysisPersistenceServiceTest {
     }
 
     @Test
-    void rejectsCompletionWithNeitherGeminiNorAudio() {
+    void completesFromImentivTextAloneWhenGeminiAndAudioAreMissing() {
+        Creator creator = Creator.builder().id(UUID.randomUUID()).name("Creator").analysedContentCount(0).build();
+        YoutubeShortCandidate candidate = analysingCandidate(creator);
+        YoutubeAnalysisPersistenceService service = serviceFor(creator, candidate);
+        ContentEmotionOutput text = ContentEmotionOutput.defaultImportance(
+                candidate.getId().toString(), ContentSignalType.CAPTION_TEXT, candidate.getPublishedAt(),
+                Map.of(ProfileEmotions.JOY, 0.3, ProfileEmotions.ANTICIPATION, 0.9));
+
+        service.complete(candidate.getId(), null, null, text);
+
+        assertEquals(YoutubeAnalysisState.ANALYSED, candidate.getAnalysisState());
+        assertEquals(YoutubeAnalysisPersistenceService.IMENTIV_TEXT_FALLBACK_MODEL, candidate.getAnalysisModel());
+        assertEquals(0.3, candidate.getJoy(), 1e-9);
+        assertEquals(0.9, candidate.getAnticipation(), 1e-9);
+        assertEquals(
+                List.of(YoutubeAnalysisPersistenceService.GEMINI_UNAVAILABLE_TEXT_ONLY_WARNING),
+                candidate.getAnalysisWarnings());
+    }
+
+    @Test
+    void rejectsCompletionWithNoSignals() {
         YoutubeAnalysisPersistenceService service = new YoutubeAnalysisPersistenceService(
                 null, null, null, null, Clock.systemUTC());
 

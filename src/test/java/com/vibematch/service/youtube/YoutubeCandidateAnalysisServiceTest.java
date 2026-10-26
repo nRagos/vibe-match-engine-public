@@ -16,17 +16,20 @@ import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 class YoutubeCandidateAnalysisServiceTest {
 
@@ -133,6 +136,58 @@ class YoutubeCandidateAnalysisServiceTest {
         assertNull(persistence.completedText);
     }
 
+    @Test
+    void doesNotWaitForGeminiOnceImentivAnalysesHaveFinished() {
+        UUID candidateId = UUID.randomUUID();
+        String url = "https://www.youtube.com/watch?v=abc";
+        RecordingPersistence persistence = new RecordingPersistence(
+                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
+                response(candidateId));
+        RecordingGemini gemini = new RecordingGemini();
+        gemini.blockUntil = new CountDownLatch(1);
+        ContentEmotionOutput audio = output(candidateId, ContentSignalType.AUDIO_ANALYSIS);
+        ContentEmotionOutput text = output(candidateId, ContentSignalType.CAPTION_TEXT);
+        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
+                persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
+                new FakeImentivAudio(audio, null), new FakeImentivText(text),
+                new FakeTranscript(Optional.of("I love this new camera.")));
+
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> service.analyse(candidateId));
+        } finally {
+            gemini.blockUntil.countDown();
+        }
+
+        assertTrue(persistence.completeCalled);
+        assertNull(persistence.completedResult);
+        assertSame(audio, persistence.completedAudio);
+        assertSame(text, persistence.completedText);
+        assertNull(persistence.markedFailure);
+    }
+
+    @Test
+    void completesFromTextAloneWhenGeminiAndAudioFail() {
+        UUID candidateId = UUID.randomUUID();
+        String url = "https://www.youtube.com/watch?v=abc";
+        RecordingPersistence persistence = new RecordingPersistence(
+                new YoutubeAnalysisClaim(candidateId, url, Instant.now(), false),
+                response(candidateId));
+        RecordingGemini gemini = new RecordingGemini();
+        gemini.failure = new RuntimeException("503 Service Unavailable");
+        ContentEmotionOutput text = output(candidateId, ContentSignalType.CAPTION_TEXT);
+        YoutubeCandidateAnalysisService service = new YoutubeCandidateAnalysisService(
+                persistence, gemini, new YoutubeCreatorAnalysisLockRegistry(),
+                new FakeImentivAudio(null, new RuntimeException("imentiv down")), new FakeImentivText(text),
+                new FakeTranscript(Optional.of("I love this new camera.")));
+
+        service.analyse(candidateId);
+
+        assertTrue(persistence.completeCalled);
+        assertNull(persistence.completedResult);
+        assertNull(persistence.completedAudio);
+        assertSame(text, persistence.completedText);
+    }
+
     private ContentEmotionOutput output(UUID candidateId, ContentSignalType type) {
         return ContentEmotionOutput.defaultImportance(
                 candidateId.toString(), type, Instant.now(), Map.of(ProfileEmotions.JOY, 0.5));
@@ -225,6 +280,8 @@ class YoutubeCandidateAnalysisServiceTest {
     private static class RecordingGemini extends GeminiYoutubeVideoAnalysisService {
         private int calls;
         private RuntimeException failure;
+        /** When set, the call hangs until it is released, like a stalled Gemini request. */
+        private CountDownLatch blockUntil;
 
         RecordingGemini() {
             super(RestClient.builder(), new ObjectMapper(), "key", "model");
@@ -233,6 +290,13 @@ class YoutubeCandidateAnalysisServiceTest {
         @Override
         public YoutubeVideoEmotionAnalysisResult analyse(UUID candidateId, String youtubeWatchUrl) {
             calls++;
+            if (blockUntil != null) {
+                try {
+                    blockUntil.await();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             if (failure != null) {
                 throw failure;
             }

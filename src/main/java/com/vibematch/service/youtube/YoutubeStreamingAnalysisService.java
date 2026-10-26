@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -31,11 +32,16 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>
  * Events emitted, in order: {@code gemini-complete} or {@code gemini-skipped}, and either
  * {@code imentiv-complete} or {@code imentiv-skipped} (order between these depends on which
- * provider finishes first; a skipped Gemini falls back to Imentiv audio alone),
+ * provider finishes first; a skipped Gemini falls back to the Imentiv signals alone),
  * then {@code aggregation-complete}, or {@code analysis-failed} in place of the remaining
  * events if a fatal error occurs. The initial {@code analysis-started} event is sent by the
  * controller before this service is invoked, since it does not depend on any provider call
  * completing.
+ * </p>
+ * <p>
+ * Gemini is not waited on once the Imentiv audio and text analyses have both finished and at
+ * least one produced a signal: it is reported as {@code gemini-skipped} and the analysis
+ * completes from the Imentiv signals. A Gemini result arriving afterwards is discarded.
  * </p>
  *
  * @author Karabo Motsileng
@@ -46,6 +52,9 @@ import java.util.concurrent.atomic.AtomicReference;
 public class YoutubeStreamingAnalysisService {
 
     private static final Logger log = LoggerFactory.getLogger(YoutubeStreamingAnalysisService.class);
+
+    static final String GEMINI_TOO_SLOW_REASON =
+            "Gemini had not finished when the Imentiv analyses completed, so the analysis went ahead without it.";
 
     private final YoutubeAnalysisPersistenceService persistenceService;
     private final GeminiYoutubeVideoAnalysisService geminiAnalysisService;
@@ -114,10 +123,17 @@ public class YoutubeStreamingAnalysisService {
         long startedAt = System.currentTimeMillis();
 
         AtomicReference<RuntimeException> geminiFailure = new AtomicReference<>();
+        // Whoever sets this first decides Gemini's part: Gemini finishing (success or failure),
+        // or the coordinator giving up on it once the Imentiv analyses are done.
+        AtomicBoolean geminiSettled = new AtomicBoolean();
         CompletableFuture<YoutubeVideoEmotionAnalysisResult> geminiFuture =
                 CompletableFuture.supplyAsync(() ->
                                 geminiAnalysisService.analyse(candidateId, claim.watchUrl()))
                         .thenApply(result -> {
+                            if (!geminiSettled.compareAndSet(false, true)) {
+                                logLateGemini(candidateId);
+                                return null;
+                            }
                             sendEvent(emitter, candidateId, "gemini-complete", Map.of(
                                     "scores", plutchikScoresToMap(result.aggregateScores()),
                                     "elapsedMs", System.currentTimeMillis() - startedAt));
@@ -125,6 +141,10 @@ public class YoutubeStreamingAnalysisService {
                         })
                         .exceptionally(ex -> {
                             RuntimeException cause = unwrap(ex);
+                            if (!geminiSettled.compareAndSet(false, true)) {
+                                logLateGemini(candidateId);
+                                return null;
+                            }
                             geminiFailure.set(cause);
                             log.warn("Gemini analysis failed for candidate {} "
                                             + "(falling back to Imentiv audio if available): {}",
@@ -198,10 +218,19 @@ public class YoutubeStreamingAnalysisService {
         ContentEmotionOutput audioOutput;
         ContentEmotionOutput textOutput;
         try {
-            geminiResult = geminiFuture.join();
             audioOutput = imentivFuture.join();
             textOutput = textFuture.join();
-            if (geminiResult == null && audioOutput == null) {
+            boolean imentivProducedASignal = audioOutput != null || textOutput != null;
+            if (imentivProducedASignal && geminiSettled.compareAndSet(false, true)) {
+                log.warn("Gemini was still running for candidate {} after the Imentiv analyses finished; "
+                        + "completing without it.", candidateId);
+                sendEvent(emitter, candidateId, "gemini-skipped", Map.of(
+                        "reason", GEMINI_TOO_SLOW_REASON));
+                geminiResult = null;
+            } else {
+                geminiResult = geminiFuture.join();
+            }
+            if (geminiResult == null && !imentivProducedASignal) {
                 throw geminiFailure.get();
             }
         } catch (RuntimeException failure) {
@@ -233,6 +262,11 @@ public class YoutubeStreamingAnalysisService {
         sendEvent(emitter, candidateId, "aggregation-complete", Map.of(
                 "emotionVector", response.creatorEmotionalProfile(),
                 "signalWeights", signalWeights(geminiResult != null, audioOutput != null, textOutput != null)));
+    }
+
+    private static void logLateGemini(UUID candidateId) {
+        log.info("Gemini finished for candidate {} after the analysis completed without it; "
+                + "its result was discarded.", candidateId);
     }
 
     /** Reports whether an enabled Imentiv audio service is available to call. */
