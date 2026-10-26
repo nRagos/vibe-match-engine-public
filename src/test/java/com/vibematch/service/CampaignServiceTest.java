@@ -74,11 +74,11 @@ class CampaignServiceTest {
                 .contentCategories(new ArrayList<>())
                 .platformRequirements(new ArrayList<>())
                 .build();
-        Creator first = Creator.builder().id(UUID.randomUUID()).name("First").build();
-        Creator second = Creator.builder().id(UUID.randomUUID()).name("Second").build();
+        Creator first = Creator.builder().id(UUID.randomUUID()).name("First").emotionalProfile(currentProfile()).build();
+        Creator second = Creator.builder().id(UUID.randomUUID()).name("Second").emotionalProfile(currentProfile()).build();
         List<UUID> cachedCandidateIds = List.of(first.getId(), second.getId());
 
-        when(campaignRepository.findByIdWithEmotionalProfile(campaignId)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findByIdForUpdate(campaignId)).thenReturn(Optional.of(campaign));
         when(creatorFilterService.getCachedCandidates(campaignId)).thenReturn(cachedCandidateIds);
         when(creatorRepository.findWithEmotionalProfileByIdIn(cachedCandidateIds)).thenReturn(List.of(first, second));
         when(vibeMatchScoreRepository.findQualifyingScoresByCampaignId(campaignId)).thenReturn(List.of());
@@ -112,7 +112,7 @@ class CampaignServiceTest {
                 .platformRequirements(new ArrayList<>())
                 .build();
 
-        when(campaignRepository.findByIdWithEmotionalProfile(campaignId)).thenReturn(Optional.of(campaign));
+        when(campaignRepository.findByIdForUpdate(campaignId)).thenReturn(Optional.of(campaign));
         when(creatorFilterService.getCachedCandidates(campaignId)).thenReturn(null);
 
         IllegalStateException ex = assertThrows(IllegalStateException.class,
@@ -122,6 +122,11 @@ class CampaignServiceTest {
         assertTrue(vibeMatchService.scoredCreators.isEmpty());
         verify(vibeMatchScoreRepository, never()).deleteByCampaignId(campaignId);
         verify(creatorRepository, never()).findWithEmotionalProfileByIdIn(anyList());
+    }
+
+    private EmotionalProfile currentProfile() {
+        return EmotionalProfile.builder().emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
+            .emotions(new EmotionVector(1, 0, 0, 0, 0, 0, 0, 0)).build();
     }
 
     private static class RecordingVibeMatchService extends VibeMatchService {

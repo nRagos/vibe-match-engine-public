@@ -15,6 +15,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.vibematch.model.Creator;
+import com.vibematch.dto.CreatorKeywordText;
 import jakarta.persistence.LockModeType;
 
 /**
@@ -42,6 +43,11 @@ import jakarta.persistence.LockModeType;
  */
 @Repository
 public interface CreatorRepository extends JpaRepository<Creator, UUID>, JpaSpecificationExecutor<Creator> {
+
+    /** Reads only saved labels for a bounded batch, without loading the creator profile graph. */
+    @Query("SELECT new com.vibematch.dto.CreatorKeywordText(c.id, category) "
+            + "FROM Creator c JOIN c.contentCategories category WHERE c.id IN :ids")
+    List<CreatorKeywordText> findKeywordCategories(@Param("ids") List<UUID> ids);
 
     Page<Creator> findByNameContainingIgnoreCase(String name, Pageable pageable);
 

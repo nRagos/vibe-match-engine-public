@@ -95,10 +95,11 @@ function MiniBars({ heights, colours, height = 28 }) {
 
 // ===== 1. build a campaign: two steps in, a cutoff out =====
 
-// same three colours the platform pills wear over in StepOne
+// YouTube only for now - same red StepOne's single platform pill wears.
+// was three platforms until the channel picker got benched down to just YouTube;
+// kept as a list of one instead of hardcoding a single pill, so adding a platform
+// back later is a one-line change here too
 const PLATFORMS = [
-    { name: "Instagram", colour: "#a855f7" },
-    { name: "TikTok", colour: "#2dd4bf" },
     { name: "YouTube", colour: "#ef4444" },
 ];
 
@@ -137,7 +138,7 @@ export function CampaignFlowDiagram({ accent }) {
                     heights={DIAL_HEIGHTS}
                     colours={EMOTION_KEYS.map((k) => EMOTION_COLOURS[k])}
                 />
-                <p style={panelNote}>twelve dials, each set on its own</p>
+                <p style={panelNote}>eight dials, each set on its own</p>
             </Panel>
 
             <Arrow />
@@ -165,9 +166,10 @@ export function CampaignFlowDiagram({ accent }) {
 
 // the three models, wearing the same colours the live analysis panel gives them
 const MODELS = [
-    { name: "visual", colour: "#c2410c" },
-    { name: "audio", colour: "#0f766e" },
-    { name: "text", colour: "#7c3aed" },
+    // same indigo shades the real analysis panel uses, so the diagram matches the page
+    { name: "visual", colour: "#312e81" },
+    { name: "audio", colour: "#6366f1" },
+    { name: "text", colour: "#a5b4fc" },
 ];
 
 const PROFILE_HEIGHTS = [70, 40, 85, 25, 55, 30, 65, 45];
@@ -346,12 +348,12 @@ export function ShortlistRankingDiagram({ accent }) {
 
 // two vibe dots per tile, picked so no two tiles look identical
 const TILE_VIBES = [
-    ["excitement", "joy"],
-    ["serenity", "warmth"],
-    ["edginess", "intensity"],
-    ["playfulness", "joy"],
-    ["inspiration", "empowerment"],
-    ["seriousness", "sadness"],
+    ["anticipation", "joy"],
+    ["trust", "joy"],
+    ["anger", "fear"],
+    ["surprise", "joy"],
+    ["trust", "anticipation"],
+    ["disgust", "sadness"],
 ];
 
 export function CreatorGridDiagram() {

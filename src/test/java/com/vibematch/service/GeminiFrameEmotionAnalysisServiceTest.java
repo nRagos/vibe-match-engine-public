@@ -31,6 +31,37 @@ class GeminiFrameEmotionAnalysisServiceTest {
     private final GeminiFrameEmotionAnalysisService service =
             new GeminiFrameEmotionAnalysisService(new ObjectMapper(), "test-api-key", MODEL, 2);
 
+    @Test void recordsTheFallbackModelForImagesAndFrameBatches() throws Exception {
+        var builder = org.springframework.web.client.RestClient.builder();
+        var server = org.springframework.test.web.client.MockRestServiceServer.bindTo(builder).build();
+        var mapper = new ObjectMapper();
+        var client = new GeminiGenerateContentClient(builder,"fixture-key",
+                List.of("gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite"),
+                java.time.Duration.ofSeconds(60),java.time.Clock.systemUTC());
+        var fallbackService = new GeminiFrameEmotionAnalysisService(mapper,client,2);
+        var image = tempDir.resolve("frame-1.png");
+        Files.write(image,new byte[]{1,2,3});
+        var scores = new PlutchikScores(.8,.2,0,0,0,0,0,.1);
+        var imagePayload = java.util.Map.of("imageId","frame-1.png","scores",scores,"confidence",.8);
+        var batchPayload = java.util.Map.of("frames",List.of(java.util.Map.of("frameId","frame-1.png","frameIndex",0,
+                "timestampMs",0,"scores",scores,"confidence",.8)));
+        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withStatus(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE));
+        for (var payload : List.of(imagePayload,batchPayload)) {
+            String envelope = mapper.writeValueAsString(java.util.Map.of("candidates",List.of(java.util.Map.of(
+                    "content",java.util.Map.of("parts",List.of(java.util.Map.of("text",mapper.writeValueAsString(payload))))))));
+            server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent"))
+                    .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(envelope,org.springframework.http.MediaType.APPLICATION_JSON));
+        }
+        assertEquals("gemini-3.6-flash",fallbackService.analyseImage(UUID.randomUUID(),image).model());
+        var batch = fallbackService.analyseFrameFolder(UUID.randomUUID(),tempDir,1,30.);
+        assertEquals("gemini-3.6-flash",batch.model());
+        assertEquals(1,batch.frames().size());
+        server.verify();
+    }
+
     @Test
     void analyseFrameFolderReturnsEmptyResultWhenNoSupportedFramesExist() {
         UUID contentId = UUID.randomUUID();

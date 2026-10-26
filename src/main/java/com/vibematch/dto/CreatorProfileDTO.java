@@ -19,6 +19,14 @@ import lombok.Setter;
  * {@code getTopVibes()} iterates {@code emotionalProfile} entries, so it is
  * carried as an open keyed map rather than a fixed-shape object.
  * </p>
+ * <p>
+ * Browse responses describe the current profile and its evidence. Campaign responses
+ * additionally carry a saved explanation whose inputs and coverage belong to the
+ * score calculation. Missing historical metadata must remain unavailable rather
+ * than being reconstructed from a newer profile.
+ * </p>
+ *
+ * @author Gabriel Chetty
  */
 @Getter
 @Setter
@@ -26,6 +34,10 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 public class CreatorProfileDTO {
+
+    private EvidenceCoverage evidenceCoverage;
+    private MatchExplanation matchExplanation;
+    private java.time.Instant profileUpdatedAt;
 
     private String id;
     private String name;
@@ -55,4 +67,9 @@ public class CreatorProfileDTO {
     // what the creator's comment sections feel, for exports. null until comments on at
     // least one analysed Short have been read. never part of the match score
     private AudienceProfileDTO audienceProfile;
+    private boolean emotionRefreshRequired;
+    private int contributingVideoCount;
+    private long awaitingRefreshCount;
+    private Map<String, Double> previousEmotionalProfile;
+
 }

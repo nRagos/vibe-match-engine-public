@@ -36,7 +36,7 @@ import jakarta.validation.Valid;
 /**
  * REST controller backing the React campaign-builder UI.
  * <p>
- * Exposes the six endpoints consumed by
+ * Exposes campaign creation, review, filtering, and matching endpoints consumed by
  * {@code react/com/vibematch/src/controllers/campaignController.js}:
  * </p>
  * <ul>
@@ -44,6 +44,8 @@ import jakarta.validation.Valid;
  * <li>{@code POST /api/v1/campaigns/suggest-vibe} — suggest vibe slider weights
  * from a brief</li>
  * <li>{@code GET  /api/v1/campaigns} — list campaigns</li>
+ * <li>{@code PATCH /api/v1/campaigns/{id}/emotional-profile} — review or edit targets
+ * and optionally accept replacement suggestion metadata</li>
  * <li>{@code DELETE /api/v1/campaigns/{id}} — delete a campaign and everything
  * hanging off it</li>
  * <li>{@code GET  /api/v1/campaigns/{id}/creators} — shortlisted creators</li>
@@ -59,6 +61,8 @@ import jakarta.validation.Valid;
  * vibe
  * suggestion is delegated to {@link GeminiCampaignVibeSuggestionService}.
  * </p>
+ *
+ * @author Gabriel Chetty
  */
 @RestController
 @RequestMapping("/api/v1/campaigns")
@@ -89,28 +93,36 @@ public class CampaignController {
     }
 
     /**
-     * Proposes vibe-slider positions from a plain-language campaign brief.
-     * <p>
-     * Advisory only: the builder seeds the sliders with this and the manager edits
-     * freely. Failures are non-fatal by design — the manual sliders always work, so
-     * the UI just tells the manager to set them by hand.
-     * </p>
+     * Saves editable targets using the existing flat eight-emotion request shape.
+     * Suggestion metadata is optional; omitted metadata preserves the saved rationale.
+     *
+     * @param id campaign being edited or reviewed
+     * @param profile independent strengths and any accepted replacement suggestion
+     * @return the saved campaign, with outdated matches removed when strengths change
+     */
+    @org.springframework.web.bind.annotation.PatchMapping("/{id}/emotional-profile")
+    public CampaignResponseDTO reviewProfile(@PathVariable String id,
+            @Valid @RequestBody com.vibematch.dto.CampaignEmotionReviewDTO profile) {
+        return campaignService.reviewEmotionalProfile(parseCampaignId(id), profile);
+    }
+
+    /**
+     * Suggests editable strengths with a summary and reasons for all eight emotions.
+     * This advisory request does not save the campaign or replace its accepted rationale.
      *
      * @param request the brief typed on "Dial in the feeling"
-     * @return suggested weights for all twelve axes plus a one-line mood summary
+     * @return suggested targets, per-emotion reasons, and generation provenance
      */
     @PostMapping("/suggest-vibe")
     public VibeSuggestionDTO suggestVibe(@Valid @RequestBody SuggestVibeRequestDTO request) {
-        try {
-            return vibeSuggestionService.suggest(request.getDescription());
-        } catch (IllegalStateException ex) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), ex);
-        } catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
-        } catch (RuntimeException ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY, "Vibe suggestion failed — set the sliders manually.", ex);
-        }
+        return vibeSuggestionService.suggest(request.getDescription());
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(com.vibematch.service.exception.SuggestionException.class)
+    public org.springframework.http.ProblemDetail suggestionFailure(com.vibematch.service.exception.SuggestionException ex) {
+        var problem = org.springframework.http.ProblemDetail.forStatusAndDetail(ex.status, ex.getMessage());
+        problem.setProperty("code", ex.code);
+        return problem;
     }
 
     /**

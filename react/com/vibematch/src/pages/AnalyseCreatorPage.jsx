@@ -1,3 +1,4 @@
+import { analyseCandidateSequence } from "../utils/analysisSequence";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExitButton } from "../components/screen elements/Exit";
 import RainbowWord from "../components/screen elements/RainbowWord";
@@ -10,7 +11,6 @@ import {
 } from "../controllers/youtubeController";
 import {
     EMOTION_KEYS,
-    plutchikToVibeScores,
 } from "../components/screen elements/emotionHeatmapConfig";
 import MultimodalAnalysisPanel from "../components/MultimodalAnalysisPanel";
 
@@ -42,9 +42,8 @@ export default function AnalyseCreatorPage() {
     // real time multimodal progress for the latest candidate, driven by the SSE stream
     const [multimodalStage, setMultimodalStage] = useState("idle");
     const [geminiScores, setGeminiScores] = useState(null);
-    const [geminiElapsedMs, setGeminiElapsedMs] = useState(null);
     const [geminiSkipped, setGeminiSkipped] = useState(false);
-    const [geminiSkipReason, setGeminiSkipReason] = useState(null);
+    const [geminiElapsedMs, setGeminiElapsedMs] = useState(null);
     const [imentivScores, setImentivScores] = useState(null);
     const [imentivElapsedMs, setImentivElapsedMs] = useState(null);
     const [imentivSkipped, setImentivSkipped] = useState(false);
@@ -58,10 +57,8 @@ export default function AnalyseCreatorPage() {
     // tracks the open stream so a resubmission closes any previous one instead of
     // leaving it running in the background
     const eventSourceRef = useRef(null);
-    // "running", "done" or "failed" for the latest stream. a long analysis can outlive
-    // Azure's ~230s request limit on the batch call even though the stream finishes,
-    // so a single-Short run trusts the stream's own outcome over the batch error.
-    const streamStateRef = useRef("idle");
+    const operationRef = useRef(null);
+    useEffect(() => () => { operationRef.current?.abort(); eventSourceRef.current?.close(); }, []);
 
     const selectedCreator = useMemo(
         () => creators.find((creator) => creator.id === selectedCreatorId) ?? null,
@@ -116,6 +113,7 @@ export default function AnalyseCreatorPage() {
     }
 
     function resetResult() {
+        operationRef.current?.abort();
         setStatus(INITIAL_STATUS);
         setCandidates([]);
         setCandidate(null);
@@ -127,12 +125,10 @@ export default function AnalyseCreatorPage() {
     function resetMultimodalState() {
         eventSourceRef.current?.close();
         eventSourceRef.current = null;
-        streamStateRef.current = "idle";
         setMultimodalStage("idle");
         setGeminiScores(null);
-        setGeminiElapsedMs(null);
         setGeminiSkipped(false);
-        setGeminiSkipReason(null);
+        setGeminiElapsedMs(null);
         setImentivScores(null);
         setImentivElapsedMs(null);
         setImentivSkipped(false);
@@ -147,16 +143,13 @@ export default function AnalyseCreatorPage() {
 
     // opens the real time multimodal stream for one candidate, closing any previous
     // stream first so a resubmission never leaves an old connection running
-    // singleShort: the stream covers the whole run, so its result can stand in for the
-    // batch response when that request is cut off
-    function openMultimodalStream(candidateId, singleShort) {
+    function openMultimodalStream(candidateId, signal) {
+        signal.throwIfAborted();
         eventSourceRef.current?.close();
-        streamStateRef.current = "running";
         setMultimodalStage("processing");
         setGeminiScores(null);
-        setGeminiElapsedMs(null);
         setGeminiSkipped(false);
-        setGeminiSkipReason(null);
+        setGeminiElapsedMs(null);
         setImentivScores(null);
         setImentivElapsedMs(null);
         setImentivSkipped(false);
@@ -168,67 +161,55 @@ export default function AnalyseCreatorPage() {
         setAggregatedScores(null);
         setSignalWeights(null);
 
-        eventSourceRef.current = analyseWithStream(candidateId, {
-            onStarted: () => setMultimodalStage("processing"),
-            onGeminiComplete: (data) => {
-                setGeminiScores(data.scores);
-                setGeminiElapsedMs(data.elapsedMs);
-                setMultimodalStage("gemini-done");
-            },
-            onGeminiSkipped: (data) => {
-                setGeminiSkipped(true);
-                setGeminiSkipReason(data.reason);
-            },
-            onImentivComplete: (data) => {
-                setImentivScores(data.scores);
-                setImentivElapsedMs(data.elapsedMs);
-            },
-            onImentivSkipped: (data) => {
-                setImentivSkipped(true);
-                setImentivSkipReason(data.reason);
-            },
-            onTextComplete: (data) => {
-                setTextScores(data.scores);
-                setTextElapsedMs(data.elapsedMs);
-            },
-            onTextSkipped: (data) => {
-                setTextSkipped(true);
-                setTextSkipReason(data.reason);
-            },
-            onAggregationComplete: (data) => {
-                streamStateRef.current = "done";
-                setAggregatedScores(data.emotionVector);
-                setSignalWeights(data.signalWeights);
-                setMultimodalStage("aggregated");
-                eventSourceRef.current?.close();
-                if (singleShort && data.analysis) {
-                    setAnalysis(data.analysis);
-                    setStatus("COMPLETE");
-                }
-            },
-            onFailed: (data) => {
-                streamStateRef.current = "failed";
-                setError(data.error || data.message || "Analysis stream failed.");
-                setMultimodalStage("idle");
-                if (singleShort) {
-                    setStatus("FAILED");
-                }
-            },
+        return new Promise((resolve, reject) => {
+            const cancel = () => { eventSourceRef.current?.close(); reject(new DOMException("Analysis view closed", "AbortError")); };
+            signal.addEventListener("abort", cancel, { once: true });
+            eventSourceRef.current = analyseWithStream(candidateId, {
+                onStarted: () => setMultimodalStage("processing"),
+                onGeminiComplete: (data) => {
+                    setGeminiScores(data.scores);
+                    setGeminiElapsedMs(data.elapsedMs);
+                    setMultimodalStage("gemini-done");
+                },
+                onGeminiSkipped: () => setGeminiSkipped(true),
+                onImentivComplete: (data) => {
+                    setImentivScores(data.scores);
+                    setImentivElapsedMs(data.elapsedMs);
+                },
+                onImentivSkipped: (data) => {
+                    setImentivSkipped(true);
+                    setImentivSkipReason(data.reason);
+                },
+                onTextComplete: (data) => {
+                    setTextScores(data.scores);
+                    setTextElapsedMs(data.elapsedMs);
+                },
+                onTextSkipped: (data) => {
+                    setTextSkipped(true);
+                    setTextSkipReason(data.reason);
+                },
+                onAggregationComplete: (data) => {
+                    setAnalysis(data);
+                    setAggregatedScores(data.contentScores);
+                    setSignalWeights(data.effectiveWeights);
+                    setMultimodalStage("aggregated");
+                    eventSourceRef.current?.close();
+                    signal.removeEventListener("abort", cancel);
+                    resolve(data);
+                },
+                onFailed: (data) => {
+                    setError(data.error || data.message || "Analysis stream failed.");
+                    setMultimodalStage("idle");
+                    signal.removeEventListener("abort", cancel);
+                    reject(new Error(data.error || data.message || "Analysis failed."));
+                },
+            });
         });
     }
 
-    // derive "all-models-done" from individual model states rather than from any
-    // single SSE event, so Audio and Text can complete in any order
-    useEffect(() => {
-        if (
-            (geminiScores || geminiSkipped) &&
-            (imentivScores || imentivSkipped) &&
-            (textScores || textSkipped) &&
-            !aggregatedScores
-        ) {
-            setMultimodalStage("all-models-done");
-        }
-    }, [geminiScores, geminiSkipped, imentivScores, imentivSkipped, textScores, textSkipped, aggregatedScores]);
+    const resolvedMultimodalStage = multimodalStage !== "idle" && geminiScores &&
+        (imentivScores || imentivSkipped) && (textScores || textSkipped) && !aggregatedScores
+        ? "all-models-done" : multimodalStage;
 
     async function startAnalysis(event) {
         event.preventDefault();
@@ -251,6 +232,9 @@ export default function AnalyseCreatorPage() {
             return;
         }
 
+        operationRef.current?.abort();
+        const operation = new AbortController();
+        operationRef.current = operation;
         let discoveredCandidates = [];
         try {
             setStatus("DISCOVERING");
@@ -260,6 +244,8 @@ export default function AnalyseCreatorPage() {
                 displayName: mode === "new" ? displayName : null,
                 maxVideos: searchDepth,
             });
+
+            if (operation.signal.aborted) return;
 
             // newer sync responses return every likely Short. keep the legacy
             // latest-only field as a compatibility fallback for older backends.
@@ -278,30 +264,18 @@ export default function AnalyseCreatorPage() {
             setCandidate(latestCandidate);
             setStatus("ANALYSING");
 
-            // the SSE stream gives a real time view of the latest Short's own analysis
-            // while the batch call below does the actual chronological work and profile
-            // update; the two are independent requests against the same candidate set.
-            openMultimodalStream(latestCandidate.id, discoveredCandidates.length === 1);
-            // analyse the full chronological set so newer Shorts receive their
-            // intended extra influence when the creator profile is rebuilt.
-            const batchResult = await analyseYoutubeCandidates(
-                discoveredCandidates.map((item) => item.id),
-            );
-            setAnalysis(batchResult.latestAnalysis);
+            const result = await analyseCandidateSequence(discoveredCandidates, analyseYoutubeCandidates, id => openMultimodalStream(id, operation.signal), operation.signal);
+            setAnalysis(result);
             setStatus("COMPLETE");
         } catch (requestError) {
+            if (operation.signal.aborted) return;
             // retain discovered candidates when Gemini fails so retry can skip
             // another YouTube channel scan and avoid spending quota twice.
             if (discoveredCandidates.length > 0) {
                 setCandidate(discoveredCandidates[discoveredCandidates.length - 1]);
             }
-            // for a single Short the stream ran the same analysis: a finished stream has
-            // already shown the result, and a running one will report its own outcome
-            if (discoveredCandidates.length === 1 && streamStateRef.current !== "failed") {
-                return;
-            }
             setStatus("FAILED");
-            setError(apiErrorMessage(requestError, "Creator analysis failed."));
+            setError(apiErrorMessage(requestError, requestError.message || "Creator analysis failed."));
         }
     }
 
@@ -313,26 +287,27 @@ export default function AnalyseCreatorPage() {
         }
         setError("");
         setStatus("ANALYSING");
+        operationRef.current?.abort();
+        const operation = new AbortController();
+        operationRef.current = operation;
         try {
-            const batchResult = await analyseYoutubeCandidates(
-                candidates.map((item) => item.id),
-            );
+            const result = await analyseCandidateSequence(candidates, analyseYoutubeCandidates, id => openMultimodalStream(id, operation.signal), operation.signal);
             setCandidate(candidates[candidates.length - 1]);
-            setAnalysis(batchResult.latestAnalysis);
+            setAnalysis(result);
             setStatus("COMPLETE");
         } catch (requestError) {
+            if (operation.signal.aborted) return;
             setStatus("FAILED");
-            setError(apiErrorMessage(requestError, "Gemini analysis failed again."));
+            setError(apiErrorMessage(requestError, requestError.message || "Analysis failed again."));
         }
     }
 
     return (
-        // --page-accent wears the same green as this page's "Analyse a creator" card
-        <div className="analyse-creator-page emotion-colours" style={{ position: "relative", "--page-accent": "#7fdc60", "--page-accent-ink": "var(--ink-on-accent)" }}>
+        <div className="analyse-creator-page emotion-colours" style={{ position: "relative" }}>
             <header className="analyse-creator-header">
                 {/* the × sits in the heading row so the intro copy gets full width on phones */}
                 <div className="page-header-row">
-                    <h1>Analyse a <RainbowWord word="Creator" /></h1>
+                    <h1>Analyse a <RainbowWord word="Creator" rainbow /></h1>
                     <ExitButton />
                 </div>
                 <p>Find a creator’s recent likely Shorts, analyse them chronologically, and refresh their weighted VibeMatch profile.</p>
@@ -441,7 +416,7 @@ export default function AnalyseCreatorPage() {
                     </label>
                 </div>
 
-                <button className="btn-primary analyse-submit" type="submit" disabled={working}>
+                <button className="btn-primary btn-primary--card2 analyse-submit" type="submit" disabled={working}>
                     {status === "DISCOVERING" && "FINDING RECENT SHORTS..."}
                     {status === "ANALYSING" && `GEMINI IS ANALYSING ${candidates.length} SHORT${candidates.length === 1 ? "" : "S"}...`}
                     {!working && "ANALYSE CREATOR →"}
@@ -473,11 +448,10 @@ export default function AnalyseCreatorPage() {
                     analysis={analysis}
                     status={status}
                     batchSize={candidates.length}
-                    multimodalStage={multimodalStage}
+                    multimodalStage={resolvedMultimodalStage}
                     geminiScores={geminiScores}
-                    geminiElapsedMs={geminiElapsedMs}
                     geminiSkipped={geminiSkipped}
-                    geminiSkipReason={geminiSkipReason}
+                    geminiElapsedMs={geminiElapsedMs}
                     imentivScores={imentivScores}
                     imentivElapsedMs={imentivElapsedMs}
                     imentivSkipped={imentivSkipped}
@@ -502,8 +476,6 @@ function CandidateResult({
     multimodalStage,
     geminiScores,
     geminiElapsedMs,
-    geminiSkipped,
-    geminiSkipReason,
     imentivScores,
     imentivElapsedMs,
     imentivSkipped,
@@ -516,9 +488,9 @@ function CandidateResult({
     signalWeights,
 }) {
     // scores describe the latest Short; creatorEmotionalProfile is the weighted
-    // cross-content aggregate. both are projected onto the same twelve UI axes.
-    const scores = plutchikToVibeScores(analysis?.scores);
-    const profile = plutchikToVibeScores(analysis?.creatorEmotionalProfile);
+    // cross-content aggregate. both are projected onto the same eight emotion axes.
+    const scores = (analysis?.contentScores ?? {});
+    const profile = (analysis?.creatorEmotionalProfile ?? {});
 
     return (
         <section className="analysis-results">
@@ -529,7 +501,9 @@ function CandidateResult({
                 <div>
                     <p className="form-label">LATEST OF {batchSize} SHORT{batchSize === 1 ? "" : "S"}</p>
                     <h2>{candidate.title}</h2>
-                    <a href={candidate.watchUrl} target="_blank" rel="noreferrer">
+                    {/* was a bare <a> with no class - the global `a { text-decoration: none;
+                        color: inherit }` rule made it completely invisible as a link */}
+                    <a href={candidate.watchUrl} target="_blank" rel="noreferrer" className="link-external">
                         Watch on YouTube ↗
                     </a>
                     {status === "ANALYSING" && <p>Gemini is analysing the Video</p>}
@@ -541,8 +515,6 @@ function CandidateResult({
                     stage={multimodalStage}
                     geminiScores={geminiScores}
                     geminiElapsedMs={geminiElapsedMs}
-                    geminiSkipped={geminiSkipped}
-                    geminiSkipReason={geminiSkipReason}
                     imentivScores={imentivScores}
                     imentivElapsedMs={imentivElapsedMs}
                     imentivSkipped={imentivSkipped}

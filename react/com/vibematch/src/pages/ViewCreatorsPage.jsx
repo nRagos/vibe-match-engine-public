@@ -58,8 +58,8 @@ export default function ViewCreatorsPage() {
             .then((result) => {
                 if (cancelled) return;
                 // asked past the end (someone got deleted?) - walk back and refetch
-                if (result.totalPages > 0 && page > result.totalPages - 1) {
-                    setPage(result.totalPages - 1);
+                if (page > Math.max(0, result.totalPages - 1)) {
+                    setPage(Math.max(0, result.totalPages - 1));
                     return;
                 }
                 setCreators(result.creators);
@@ -71,6 +71,7 @@ export default function ViewCreatorsPage() {
             .catch(() => {
                 if (cancelled) return;
                 setError("Could not load creators.");
+                setCreators([]); setTotalPages(0); setTotalElements(0);
                 // mark it loaded anyway, otherwise the spinner never goes away
                 setLoadedKey(requestKey);
             });
@@ -114,14 +115,13 @@ export default function ViewCreatorsPage() {
     const lastOnPage = Math.min(firstOnPage + creators.length - 1, totalElements);
 
     return (
-        // no primary button lives on this page today, but --page-accent is set anyway
-        // for correctness and so anything added later is automatically right - this
-        // is the "Browse creators" card's pink
-        <div style={{ position: "relative", "--page-accent": "#e06ab2", "--page-accent-ink": "var(--ink-on-accent)" }}>
+        <div style={{ position: "relative" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1 className="page-heading">View <RainbowWord word="Creators" /></h1>
-            {error && <p className="error-text">{error}</p>}
+            <h1 className="page-heading">View <RainbowWord word="Creators" rainbow /></h1>
+            {error && <div className="request-error" role="alert"><p className="error-text">{error}</p>
+                <button type="button" className="btn-secondary btn--compact" onClick={() => setReloadToken(value => value + 1)} disabled={fetching}>Try again</button>
+            </div>}
 
             {/* own row, outside the totalElements gate below - a zero-result search
                 must never hide the box that got it there */}
@@ -156,7 +156,7 @@ export default function ViewCreatorsPage() {
 
             {/* dimmed rather than swapped for a spinner - the grid keeps its height so
                 the pager underneath doesn't jump around while a page loads */}
-            <div className="campaign-grid" style={{ opacity: fetching ? 0.5 : 1 }}>
+            <div className="campaign-grid" aria-busy={fetching} inert={fetching} style={{ opacity: fetching ? 0.5 : 1 }}>
                 {creators.map((creator) => (
                     <CreatorCard
                         key={creator.id}
@@ -205,9 +205,10 @@ export default function ViewCreatorsPage() {
                     <button className="btn-secondary" type="button" onClick={() => setConfirmTarget(null)}>
                         Cancel
                     </button>
-                    {/* destructive, so it keeps the error red no matter what accent the page is
-                        wearing - explicit color here means it can't inherit --page-accent-ink */}
-                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "#ffffff" }} onClick={confirmDelete}>
+                    {/* destructive, so it swaps the usual primary colour for error red - text still
+                        borrows --on-primary, since that's already the themed "dark or light" pick
+                        and plain white fails contrast on a couple of themes' error red */}
+                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "var(--on-primary)" }} onClick={confirmDelete}>
                         Delete
                     </button>
                 </div>

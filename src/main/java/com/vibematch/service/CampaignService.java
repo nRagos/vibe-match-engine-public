@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -24,6 +25,8 @@ import org.springframework.util.StringUtils;
 
 import com.vibematch.dto.AudienceProfileDTO;
 import com.vibematch.dto.CampaignResponseDTO;
+import com.vibematch.dto.CampaignSuggestion;
+import com.vibematch.dto.CampaignEmotionReviewDTO;
 import com.vibematch.dto.CreateCampaignDTO;
 import com.vibematch.dto.CreatorPlatformDTO;
 import com.vibematch.dto.CreatorProfileDTO;
@@ -43,31 +46,27 @@ import com.vibematch.repository.BrandRepository;
 import com.vibematch.repository.CampaignRepository;
 import com.vibematch.repository.CreatorRepository;
 import com.vibematch.repository.VibeMatchScoreRepository;
-import com.vibematch.service.support.EmotionTheoryMapper;
+
 
 /**
- * Application service bridging the campaign-builder REST API and the JPA domain model.
+ * Bridges the campaign-builder API and the persisted campaign aggregate.
  * <p>
- * The React campaign builder works with a flat, lightweight payload, while the
- * {@link Campaign} aggregate is considerably richer. This service owns the
- * (necessarily lossy) translation in both directions:
+ * Eight independent UI strengths are converted from 0-100 into unit intensities;
+ * each platform retains its own follower range. Accepted suggestion metadata is
+ * stored separately from the manager's final target strengths.
  * </p>
- * <ul>
- *   <li>Fields the UI does not collect ({@code objective}, {@code proposition},
- *       vibe-match threshold) are filled with documented
- *       placeholder defaults so the entity satisfies its non-null constraints.</li>
- *   <li>The UI's twelve "vibe" axes are mapped onto the eight Plutchik emotions
- *       for matching, while the exact original slider values are preserved for
- *       campaign display.</li>
- *   <li>Builder platform selections are expanded into per-platform requirements that
- *       share the same follower threshold until the UI captures platform-specific
- *       constraints.</li>
- * </ul>
+ * <p>
+ * Saved emotion edits and matching acquire the same campaign row lock. Actual
+ * target changes invalidate scores and cached candidates atomically, while no-op
+ * and rationale-only edits preserve the existing shortlist.
+ * </p>
+ *
+ * @author Gabriel Chetty
  */
 @Service
 public class CampaignService {
 
-    /** Vibe-match threshold applied to new campaigns until the UI captures one. */
+    /** Fallback qualification threshold when the builder omits an explicit value. */
     private static final BigDecimal DEFAULT_VIBE_THRESHOLD = new BigDecimal("0.70");
 
     /** Industry assigned to brands auto-created from a campaign submission. */
@@ -76,7 +75,7 @@ public class CampaignService {
     /** Placeholder for mandatory campaign fields the builder does not yet collect. */
     private static final String UNSPECIFIED = "To be defined";
 
-    /** Upper follower bound reported back to the UI slider (entity stores only the min). */
+    /** Display fallback for older platform requirements without a saved upper bound. */
     private static final long DEFAULT_FOLLOWER_MAX = 1_000_000L;
 
     private final CampaignRepository campaignRepository;
@@ -220,9 +219,10 @@ public class CampaignService {
      */
     @Transactional
     public List<CreatorProfileDTO> runMatching(UUID campaignId) {
-        Campaign campaign = campaignRepository.findByIdWithEmotionalProfile(campaignId)
+        Campaign campaign = campaignRepository.findByIdForUpdate(campaignId)
                 .orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + campaignId));
 
+        if (campaign.isEmotionReviewRequired()) throw new IllegalStateException("Review the eight emotion strengths before matching.");
         if (campaign.getStatus() == CampaignStatus.APPROVED) {
             campaign.markAsMatching();
         } else if (campaign.getStatus() != CampaignStatus.MATCHING && campaign.getStatus() != CampaignStatus.REVIEWING) {
@@ -243,7 +243,8 @@ public class CampaignService {
         vibeMatchScoreRepository.deleteByCampaignId(campaignId);
 
         List<Creator> candidates = creatorRepository.findWithEmotionalProfileByIdIn(candidateIds);
-        candidates.forEach(creator -> vibeMatchService.calculateAndSave(creator, campaign));
+        candidates.stream().filter(creator -> com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()))
+                .forEach(creator -> vibeMatchService.calculateAndSave(creator, campaign));
 
         if (campaign.getStatus() == CampaignStatus.MATCHING) {
             campaign.markAsReviewing();
@@ -258,7 +259,10 @@ public class CampaignService {
      */
     @Transactional(readOnly = true)
     public List<CreatorProfileDTO> listQualifiedCreators(UUID campaignId) {
-        List<VibeMatchScore> scores = vibeMatchScoreRepository.findQualifyingScoresByCampaignId(campaignId);
+        List<VibeMatchScore> scores = vibeMatchScoreRepository.findQualifyingScoresByCampaignId(campaignId).stream()
+                .filter(score -> !score.getCampaign().isEmotionReviewRequired()
+                        && com.vibematch.service.support.EmotionProfiles.isCurrent(score.getCreator().getEmotionalProfile()))
+                .toList();
         // one lookup for the whole shortlist instead of one per creator
         Map<UUID, AudienceProfileDTO> audience = audienceProfileService == null
                 ? Map.of()
@@ -268,6 +272,7 @@ public class CampaignService {
                         .toList());
         return scores.stream()
                 .map(score -> toCreatorProfileDTO(score, audience.get(score.getCreator().getId())))
+
                 .toList();
     }
 
@@ -289,9 +294,8 @@ public class CampaignService {
                 .targetEmotionalProfile(buildEmotionalProfile(request.getEmotionalProfile(), now))
                 .vibeMatchThreshold(resolveThreshold(request.getVibeThreshold()))
                 .region(request.getRegion())
-                // keywords do double duty: kept on the campaign for display, and mirrored
-                // into contentCategories because that is what the CONTENT_CATEGORY filter
-                // dimension actually matches creators against
+                // Mirror terms for older campaign/category consumers; keyword eligibility
+                // also searches saved video metadata through CreatorKeywordFilter.
                 .contentCategories(safeKeywords(request.getKeywords()))
                 .verificationBadgeRequired(false)
                 .platformRequirements(new ArrayList<>())
@@ -299,7 +303,8 @@ public class CampaignService {
                 .startDate(parseDate(request.getLaunchDate()))
                 .build();
 
-        applyOriginalCampaignVibes(campaign, request.getEmotionalProfile());
+        campaign.setEmotionReviewRequired(false);
+        campaign.setCampaignSuggestion(request.getCampaignSuggestion() == null ? CampaignSuggestion.manual() : request.getCampaignSuggestion());
         campaign.setPlatformRequirements(buildPlatformRequirements(request, campaign));
         return campaign;
     }
@@ -337,7 +342,7 @@ public class CampaignService {
                         .minEngagementRate(BigDecimal.ZERO)
                         .required(true)
                         .build())
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     private Platform toPlatform(String value) {
@@ -355,32 +360,15 @@ public class CampaignService {
     }
 
     /**
-     * Builds the campaign's target emotional profile using the campaign-vibe to
-     * Plutchik mapping from the planning model.
+     * Stores the eight independent targets as unit strengths under the current model version.
      */
     private EmotionalProfile buildEmotionalProfile(EmotionalProfileDTO vibe, Instant now) {
         return EmotionalProfile.builder()
                 .emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
-                .emotions(EmotionTheoryMapper.campaignVibesToPlutchik(vibe))
+                .emotions(vibe.toVector())
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
-    }
-
-    private void applyOriginalCampaignVibes(Campaign campaign, EmotionalProfileDTO vibe) {
-        EmotionalProfileDTO safeVibe = vibe == null ? new EmotionalProfileDTO() : vibe;
-        campaign.setTargetExcitement(clampUiPercent(safeVibe.getExcitement()));
-        campaign.setTargetSerenity(clampUiPercent(safeVibe.getSerenity()));
-        campaign.setTargetEmpowerment(clampUiPercent(safeVibe.getEmpowerment()));
-        campaign.setTargetPlayfulness(clampUiPercent(safeVibe.getPlayfulness()));
-        campaign.setTargetWarmth(clampUiPercent(safeVibe.getWarmth()));
-        campaign.setTargetJoy(clampUiPercent(safeVibe.getJoy()));
-        campaign.setTargetAnger(clampUiPercent(safeVibe.getAnger()));
-        campaign.setTargetSadness(clampUiPercent(safeVibe.getSadness()));
-        campaign.setTargetIntensity(clampUiPercent(safeVibe.getIntensity()));
-        campaign.setTargetEdginess(clampUiPercent(safeVibe.getEdginess()));
-        campaign.setTargetInspiration(clampUiPercent(safeVibe.getInspiration()));
-        campaign.setTargetSeriousness(clampUiPercent(safeVibe.getSeriousness()));
     }
 
     // --- entity -> DTO -------------------------------------------------------
@@ -411,6 +399,7 @@ public class CampaignService {
                 .toList();
 
         return CampaignResponseDTO.builder()
+                .campaignSuggestion(campaign.getCampaignSuggestion())
                 .id(campaign.getId() != null ? campaign.getId().toString() : null)
                 .campaignName(campaign.getName())
                 .brand(campaign.getBrand() != null ? campaign.getBrand().getName() : null)
@@ -423,6 +412,7 @@ public class CampaignService {
                 .platformRequirements(platformRanges)
                 .keywords(campaign.getKeywords() == null ? new ArrayList<>() : new ArrayList<>(campaign.getKeywords()))
                 .vibeThreshold(toThresholdPercent(campaign.getVibeMatchThreshold()))
+                .emotionReviewRequired(campaign.isEmotionReviewRequired())
                 .emotionalProfile(toEmotionalProfileDTO(campaign))
                 .build();
     }
@@ -435,53 +425,63 @@ public class CampaignService {
     }
 
     private EmotionalProfileDTO toEmotionalProfileDTO(Campaign campaign) {
-        EmotionalProfileDTO original = toOriginalCampaignVibes(campaign);
-        if (original != null) {
-            return original;
-        }
-
         EmotionalProfile profile = campaign.getTargetEmotionalProfile();
-        if (profile == null || profile.getEmotions() == null) {
-            return new EmotionalProfileDTO();
-        }
-        return EmotionTheoryMapper.plutchikToCampaignVibes(profile.getEmotions());
+        return EmotionalProfileDTO.fromVector(profile == null ? null : profile.getEmotions());
     }
 
-    private EmotionalProfileDTO toOriginalCampaignVibes(Campaign campaign) {
-        if (campaign.getTargetExcitement() == null
-                && campaign.getTargetSerenity() == null
-                && campaign.getTargetEmpowerment() == null
-                && campaign.getTargetPlayfulness() == null
-                && campaign.getTargetWarmth() == null
-                && campaign.getTargetJoy() == null
-                && campaign.getTargetAnger() == null
-                && campaign.getTargetSadness() == null
-                && campaign.getTargetIntensity() == null
-                && campaign.getTargetEdginess() == null
-                && campaign.getTargetInspiration() == null
-                && campaign.getTargetSeriousness() == null) {
-            return null;
+    /**
+     * Saves an editable target and any explicitly accepted replacement rationale atomically.
+     * <p>
+     * Acquire the campaign row lock before traversing its emotion graph, as matching
+     * does, so a concurrent run cannot restore scores based on superseded targets.
+     * A required legacy review also invalidates scores even when values are unchanged.
+     * Rationale-only changes preserve scores, status, and cached candidates.
+     * </p>
+     *
+     * @param id campaign whose saved targets are being reviewed
+     * @param target flat eight-emotion profile, optionally carrying suggestion metadata
+     * @return the updated campaign, with zero matches when targets were invalidated
+     * @throws IllegalStateException if the campaign is not approved or reviewing
+     */
+    @Transactional
+    public CampaignResponseDTO reviewEmotionalProfile(UUID id, EmotionalProfileDTO target) {
+        Campaign campaign = campaignRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + id));
+        if (campaign.getStatus() != CampaignStatus.APPROVED && campaign.getStatus() != CampaignStatus.REVIEWING) {
+            throw new IllegalStateException("Campaign emotions can only be edited while APPROVED or REVIEWING. Current state: " + campaign.getStatus());
         }
-
-        return EmotionalProfileDTO.builder()
-                .excitement(valueOrZero(campaign.getTargetExcitement()))
-                .serenity(valueOrZero(campaign.getTargetSerenity()))
-                .empowerment(valueOrZero(campaign.getTargetEmpowerment()))
-                .playfulness(valueOrZero(campaign.getTargetPlayfulness()))
-                .warmth(valueOrZero(campaign.getTargetWarmth()))
-                .joy(valueOrZero(campaign.getTargetJoy()))
-                .anger(valueOrZero(campaign.getTargetAnger()))
-                .sadness(valueOrZero(campaign.getTargetSadness()))
-                .intensity(valueOrZero(campaign.getTargetIntensity()))
-                .edginess(valueOrZero(campaign.getTargetEdginess()))
-                .inspiration(valueOrZero(campaign.getTargetInspiration()))
-                .seriousness(valueOrZero(campaign.getTargetSeriousness()))
-                .build();
+        var vector = target.toVector();
+        var profile = campaign.getTargetEmotionalProfile();
+        var existing = profile.getEmotions();
+        boolean emotionsChanged = campaign.isEmotionReviewRequired()
+                || !com.vibematch.service.support.EmotionProfiles.isCurrent(profile)
+                || vector.getEmotionWeights().entrySet().stream()
+                    .anyMatch(entry -> Math.abs(existing.getWeight(entry.getKey()) - entry.getValue()) > 1e-12);
+        boolean suggestionChanged = target instanceof CampaignEmotionReviewDTO review && review.getCampaignSuggestion() != null
+                && !Objects.equals(campaign.getCampaignSuggestion(), review.getCampaignSuggestion());
+        if (!emotionsChanged && !suggestionChanged) return toResponse(campaign);
+        if (suggestionChanged && target instanceof CampaignEmotionReviewDTO review)
+            campaign.setCampaignSuggestion(review.getCampaignSuggestion());
+        Instant now = Instant.now();
+        campaign.setUpdatedAt(now);
+        if (emotionsChanged) {
+            vector.getEmotionWeights().forEach(existing::setWeight);
+            profile.setEmotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION);
+            profile.setUpdatedAt(now);
+            campaign.setEmotionReviewRequired(false);
+            campaign.setStatus(CampaignStatus.APPROVED);
+            vibeMatchScoreRepository.deleteByCampaignId(id);
+            creatorFilterService.evictCachedCandidates(id);
+        }
+        return toResponse(campaignRepository.save(campaign), emotionsChanged ? 0L : null);
     }
 
     private CreatorProfileDTO toCreatorProfileDTO(VibeMatchScore score, AudienceProfileDTO audienceProfile) {
         var creator = score.getCreator();
         return CreatorProfileDTO.builder()
+                .matchExplanation(score.getExplanationSnapshot())
+                .profileUpdatedAt(creator.getEmotionalProfile().getUpdatedAt())
+                .evidenceCoverage(score.getExplanationSnapshot() == null ? null : score.getExplanationSnapshot().evidenceCoverage())
                 .id(creator.getId() != null ? creator.getId().toString() : null)
                 .name(creator.getName())
                 .profileImageUrl(creator.getProfileImageUrl())
@@ -489,13 +489,14 @@ public class CampaignService {
                 // the signal behind the score, so the UI can draw its alignment bar
                 .emotionalAlignmentScore(toPercentOrNull(score.getEmotionalAlignmentScore()))
                 .platforms(toCreatorPlatformDTOs(creator.getSocialMediaAccounts()))
+                .contributingVideoCount(creator.getAnalysedContentCount())
                 .emotionalProfile(toCampaignEmotionMap(creator.getEmotionalProfile()))
                 // shortlisted creators always have one (they got scored), but the field
                 // is shared with the creator-browse path where that isn't true - keep
                 // both mappers setting it explicitly so neither one drifts
-                .hasEmotionalProfile(creator.getEmotionalProfile() != null)
-                // carried for exports only; the score above never reads it
+                .hasEmotionalProfile(com.vibematch.service.support.EmotionProfiles.isCurrent(creator.getEmotionalProfile()))
                 .audienceProfile(audienceProfile)
+
                 .build();
     }
 
@@ -525,20 +526,7 @@ public class CampaignService {
             return new LinkedHashMap<>();
         }
 
-        EmotionalProfileDTO vibe = EmotionTheoryMapper.plutchikToCampaignVibes(profile.getEmotions());
-        Map<String, Double> emotions = new LinkedHashMap<>();
-        emotions.put("excitement", vibe.getExcitement());
-        emotions.put("serenity", vibe.getSerenity());
-        emotions.put("empowerment", vibe.getEmpowerment());
-        emotions.put("playfulness", vibe.getPlayfulness());
-        emotions.put("warmth", vibe.getWarmth());
-        emotions.put("joy", vibe.getJoy());
-        emotions.put("anger", vibe.getAnger());
-        emotions.put("sadness", vibe.getSadness());
-        emotions.put("intensity", vibe.getIntensity());
-        emotions.put("edginess", vibe.getEdginess());
-        emotions.put("inspiration", vibe.getInspiration());
-        emotions.put("seriousness", vibe.getSeriousness());
+        Map<String, Double> emotions = EmotionalProfileDTO.fromVector(profile.getEmotions()).values();
 
         return emotions.entrySet().stream()
                 .sorted(Map.Entry.<String, Double>comparingByValue(Comparator.reverseOrder()))
@@ -553,10 +541,9 @@ public class CampaignService {
      * Normalises the builder's keyword list into a non-null, trimmed, lowercase,
      * de-duplicated list.
      * <p>
-     * Lowercasing matters: {@code CreatorFilterSpecifications.hasCategoryOverlap}
-     * matches campaign categories against creator categories with an exact
-     * {@code IN} comparison, so a case difference would silently exclude every
-     * creator.
+     * Stored terms use a stable locale for display and deduplication. Eligibility
+     * normalises both terms and metadata again through {@link CreatorKeywordFilter}
+     * so older mixed-case records remain searchable.
      * </p>
      *
      * @param keywords the raw keywords from the campaign builder, possibly null
@@ -568,7 +555,7 @@ public class CampaignService {
         }
         return keywords.stream()
                 .filter(keyword -> keyword != null && !keyword.isBlank())
-                .map(keyword -> keyword.trim().toLowerCase())
+                .map(keyword -> keyword.trim().toLowerCase(Locale.ROOT))
                 .distinct()
                 .collect(Collectors.toCollection(ArrayList::new));
     }

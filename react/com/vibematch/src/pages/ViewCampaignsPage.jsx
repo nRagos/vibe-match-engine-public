@@ -3,7 +3,8 @@ import { CampaignCard } from "../components/screen elements/Card";
 import Modal from "../components/screen elements/Modal";
 import RainbowWord from "../components/screen elements/RainbowWord";
 import { useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import CampaignEmotionEditor from "../components/CampaignEmotionEditor";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { fetchCampaigns, deleteCampaign } from "../controllers/campaignController";
 import LoadingPage from "./LoadingPage";
@@ -15,6 +16,9 @@ const DEFAULT_PAGE_SIZE = 15;
 export default function ViewCampaignsPage() {
     const navigate = useNavigate();
     const [campaigns, setCampaigns] = useState([]);
+    const [editingCampaign, setEditingCampaign] = useState(null);
+    const [savedCampaign, setSavedCampaign] = useState(null);
+    const listRequest = useRef(0);
     const [page, setPage] = useState(0);
     const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
     const [totalPages, setTotalPages] = useState(0);
@@ -52,13 +56,14 @@ export default function ViewCampaignsPage() {
 
     useEffect(() => {
         let cancelled = false;
+        const request = ++listRequest.current;
 
         fetchCampaigns(page, pageSize, query)
             .then((result) => {
-                if (cancelled) return;
+                if (cancelled || request !== listRequest.current) return;
                 // asked past the end (someone deleted campaigns?) - walk back and refetch
-                if (result.totalPages > 0 && page > result.totalPages - 1) {
-                    setPage(result.totalPages - 1);
+                if (page > Math.max(0, result.totalPages - 1)) {
+                    setPage(Math.max(0, result.totalPages - 1));
                     return;
                 }
                 setCampaigns(result.campaigns);
@@ -68,8 +73,9 @@ export default function ViewCampaignsPage() {
                 setLoadedKey(requestKey);
             })
             .catch(() => {
-                if (cancelled) return;
+                if (cancelled || request !== listRequest.current) return;
                 setError("Could not load campaigns.");
+                setCampaigns([]); setTotalPages(0); setTotalElements(0);
                 // mark it loaded anyway, otherwise the spinner never goes away
                 setLoadedKey(requestKey);
             });
@@ -85,6 +91,14 @@ export default function ViewCampaignsPage() {
 
     function openDeleteConfirm(campaign) {
         setConfirmTarget(campaign);
+    }
+
+    function handleEmotionsSaved(updated, { emotionsChanged }) {
+        listRequest.current++;
+        setCampaigns(previous => previous.map(campaign => campaign.id === updated.id ? updated : campaign));
+        setSavedCampaign({ campaign: updated, emotionsChanged });
+        setError("");
+        setReloadToken(value => value + 1);
     }
 
     async function confirmDelete() {
@@ -113,14 +127,19 @@ export default function ViewCampaignsPage() {
     const lastOnPage = Math.min(firstOnPage + campaigns.length - 1, totalElements);
 
     return (
-        // no primary button lives on this page today, but --page-accent is set anyway
-        // so the destructive Delete button below has an explicit ink to defend against
-        // (see its own comment) and so anything added later is automatically right
-        <div style={{ position: "relative", "--page-accent": "#42dfed", "--page-accent-ink": "var(--ink-on-accent)" }}>
+        <div style={{ position: "relative" }}>
             {/* nudged up a smidge so the x stops headbutting the top-right card */}
             <ExitButton style={{ top: "-0.3rem" }} />
-            <h1 className="page-heading">View <RainbowWord word="Campaigns" /></h1>
-            {error && <p className="error-text">{error}</p>}
+            <h1 className="page-heading">View <RainbowWord word="Campaigns" rainbow /></h1>
+            {error && <div className="request-error" role="alert"><p className="error-text">{error}</p>
+                <button type="button" className="btn-secondary btn--compact" onClick={() => setReloadToken(value => value + 1)} disabled={fetching}>Try again</button>
+            </div>}
+            {savedCampaign && <div className="campaign-emotion-save-notice" role="status">
+                <span>{savedCampaign.emotionsChanged ? "Campaign emotions saved. Run matching to refresh its shortlist." : "Campaign emotion rationale saved. Existing matches have been kept."}</span>
+                <button className="btn-secondary btn--compact" type="button" onClick={() => navigate("/creatorshortlist", {
+                    state: { campaign: savedCampaign.campaign, emotionsUpdated: savedCampaign.emotionsChanged },
+                })}>Open shortlist</button>
+            </div>}
 
             {/* own row, outside the totalElements gate below - a zero-result search
                 must never hide the box that got it there */}
@@ -155,13 +174,14 @@ export default function ViewCampaignsPage() {
 
             {/* dimmed rather than swapped for a spinner - the grid keeps its height so
                 the pager underneath doesn't jump around while a page loads */}
-            <div className="campaign-grid" style={{ opacity: fetching ? 0.5 : 1 }}>
+            <div className="campaign-grid" aria-busy={fetching} inert={fetching} style={{ opacity: fetching ? 0.5 : 1 }}>
                 {campaigns.map((campaign) => (
                     <CampaignCard
                         key={campaign.id}
                         {...campaign}
                         onClick={() => navigate('/creatorshortlist', { state: { campaign } })}
                         onDelete={() => openDeleteConfirm(campaign)}
+                        onEditEmotions={() => setEditingCampaign(campaign)}
                         deleting={deletingId === campaign.id}
                     />
                 ))}
@@ -188,6 +208,8 @@ export default function ViewCampaignsPage() {
                 </div>
             )}
 
+            {editingCampaign && <CampaignEmotionEditor key={editingCampaign.id} campaign={editingCampaign}
+                onSaved={handleEmotionsSaved} onClose={() => setEditingCampaign(null)} />}
             <Modal
                 open={confirmTarget !== null}
                 onClose={() => setConfirmTarget(null)}
@@ -199,9 +221,10 @@ export default function ViewCampaignsPage() {
                     <button className="btn-secondary" type="button" onClick={() => setConfirmTarget(null)}>
                         Cancel
                     </button>
-                    {/* destructive, so it keeps the error red no matter what accent the page is
-                        wearing - explicit color here means it can't inherit --page-accent-ink */}
-                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "#ffffff" }} onClick={confirmDelete}>
+                    {/* destructive, so it swaps the usual primary colour for error red - text still
+                        borrows --on-primary, since that's already the themed "dark or light" pick
+                        and plain white fails contrast on a couple of themes' error red */}
+                    <button className="btn-primary" type="button" style={{ backgroundColor: "var(--error)", color: "var(--on-primary)" }} onClick={confirmDelete}>
                         Delete
                     </button>
                 </div>

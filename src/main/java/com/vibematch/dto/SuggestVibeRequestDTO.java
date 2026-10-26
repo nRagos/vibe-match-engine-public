@@ -13,7 +13,7 @@ import lombok.Setter;
  * <p>
  * Carries the plain-language campaign brief typed on "Dial in the feeling",
  * which
- * Gemini reads to propose starting positions for the twelve vibe sliders.
+ * Gemini reads to propose starting positions for the eight emotion controls.
  * </p>
  */
 @Getter

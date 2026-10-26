@@ -37,7 +37,7 @@ class YoutubeControllerTest {
                         List.of(latestAnalysis),
                         latestAnalysis));
 
-        YoutubeAnalysisResponse response = controller.analyseCandidate(candidateId);
+        YoutubeAnalysisResponse response = controller.analyseCandidate(candidateId, false);
 
         assertSame(latestAnalysis, response);
         verify(batchAnalysisService).analyse(List.of(candidateId));

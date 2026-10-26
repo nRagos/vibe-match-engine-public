@@ -108,7 +108,9 @@ public class YoutubeControllerAdvice {
      */
     @ExceptionHandler({YoutubeApiException.class, EmotionAnalysisException.class})
     ProblemDetail badGateway(RuntimeException ex) {
-        return problem(HttpStatus.BAD_GATEWAY, ex);
+        if (!(ex instanceof EmotionAnalysisException)) return problem(HttpStatus.BAD_GATEWAY, ex);
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                com.vibematch.service.youtube.AnalysisFailureDetails.message(ex));
     }
 
     /**

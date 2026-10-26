@@ -4,7 +4,6 @@ import com.vibematch.dto.AudienceProfileDTO;
 import com.vibematch.dto.EmotionalProfileDTO;
 import com.vibematch.model.EmotionVector;
 import com.vibematch.model.enums.ProfileEmotions;
-import com.vibematch.service.support.EmotionTheoryMapper;
 import com.vibematch.service.youtube.YoutubeAudienceStore;
 import org.springframework.stereotype.Service;
 
@@ -41,20 +40,7 @@ public class CreatorAudienceProfileService {
             // a weighted mean can drift a hair past 1.0 in floating point
             plutchik.setWeight(emotion, Math.max(0.0, Math.min(1.0, weight)));
         }
-        EmotionalProfileDTO vibe = EmotionTheoryMapper.plutchikToCampaignVibes(plutchik);
-        Map<String, Double> vibes = new LinkedHashMap<>();
-        vibes.put("excitement", vibe.getExcitement());
-        vibes.put("serenity", vibe.getSerenity());
-        vibes.put("empowerment", vibe.getEmpowerment());
-        vibes.put("playfulness", vibe.getPlayfulness());
-        vibes.put("warmth", vibe.getWarmth());
-        vibes.put("joy", vibe.getJoy());
-        vibes.put("anger", vibe.getAnger());
-        vibes.put("sadness", vibe.getSadness());
-        vibes.put("intensity", vibe.getIntensity());
-        vibes.put("edginess", vibe.getEdginess());
-        vibes.put("inspiration", vibe.getInspiration());
-        vibes.put("seriousness", vibe.getSeriousness());
+        Map<String, Double> vibes = EmotionalProfileDTO.fromVector(plutchik).values();
 
         Map<String, Double> raw = new LinkedHashMap<>();
         profile.raw().forEach((label, value) -> {

@@ -84,26 +84,6 @@ public class EmotionVector {
     private Map<ProfileEmotions, Double> emotionWeights = new EnumMap<>(ProfileEmotions.class);
 
     /**
-     * Creates an emotion vector from raw emotion scores.
-     * <p>
-     * Each score is converted into a value between 0.0 and 1.0 based on its
-     * percentage of
-     * the total provided score, ensuring that all emotion weights add up to 1.0.
-     * </p>
-     *
-     * @param joy          the raw joy score
-     * @param trust        the raw trust score
-     * @param anticipation the raw anticipation score
-     * @param sadness      the raw sadness score
-     * @param anger        the raw anger score
-     * @return a new EmotionVector with normalised emotion weights
-     * @throws IllegalArgumentException if any provided score is negative
-     */
-    public EmotionVector(double joy, double trust, double anticipation, double sadness, double anger) {
-        this(joy, trust, 0.0, 0.0, sadness, 0.0, anger, anticipation);
-    }
-
-    /**
      * Creates an emotion vector from raw scores for Plutchik's eight primary
      * emotions.
      *
@@ -139,26 +119,22 @@ public class EmotionVector {
 
         double[] scores = { joy, trust, fear, surprise, sadness, disgust, anger, anticipation };
 
-        double total = 0;
         for (double score : scores) {
-            if (score < 0) {
-                throw new IllegalArgumentException("Emotion scores cannot be negative");
+            if (!Double.isFinite(score) || score < 0 || score > 1) {
+                throw new IllegalArgumentException("Emotion scores must be finite values between 0 and 1");
             }
-            total += score;
         }
 
         this.emotionWeights = new EnumMap<>(ProfileEmotions.class);
         for (int i = 0; i < emotions.length; i++) {
-            this.emotionWeights.put(emotions[i], total == 0 ? 0.0 : scores[i] / total);
+            this.emotionWeights.put(emotions[i], scores[i]);
         }
     }
 
     /**
      * Assigns a weight to a specific emotion in the vector.
      * <p>
-     * Weights must be stored between 0.0 and 1.0 so that the vector can be
-     * normalised and
-     * compared consistently during vibe matching.
+     * Independent strengths are stored between 0.0 and 1.0 and compared directly.
      * </p>
      *
      * @param emotion the emotion whose weight should be updated
@@ -167,7 +143,7 @@ public class EmotionVector {
      *                                  greater than 1.0
      */
     public void setWeight(ProfileEmotions emotion, double weight) {
-        if (weight < 0 || weight > 1) {
+        if (!Double.isFinite(weight) || weight < 0 || weight > 1) {
             throw new IllegalArgumentException("Emotion weight must be between 0 and 1");
         }
 

@@ -1,3 +1,4 @@
+import { EMOTION_KEYS } from "../components/screen elements/emotionHeatmapConfig";
 // Outbound DTO — maps NewCampaignPage form state → POST /api/v1/campaigns
 // Matches Java CreateCampaignDTO @RequestBody field names exactly.
 export class CreateCampaignDTO {
@@ -29,19 +30,9 @@ export class CreateCampaignDTO {
         // minimum match score to make the shortlist, as a whole percent
         this.vibeThreshold = formData.vibeThreshold ?? 70;
 
-        this.emotionalProfile = {
-            excitement:  formData.excitement  ?? 0,
-            serenity:    formData.serenity    ?? 0,
-            empowerment: formData.empowerment ?? 0,
-            playfulness: formData.playfulness ?? 0,
-            warmth:      formData.warmth      ?? 0,
-            joy:         formData.joy         ?? 0,
-            anger:       formData.anger       ?? 0,
-            sadness:     formData.sadness     ?? 0,
-            intensity:   formData.intensity   ?? 0,
-            edginess:    formData.edginess    ?? 0,
-            inspiration: formData.inspiration ?? 0,
-            seriousness: formData.seriousness ?? 0,
-        };
+        this.emotionalProfile = Object.fromEntries(EMOTION_KEYS.map(key => [key, formData[key] ?? 0]));
+        this.campaignSuggestion = formData.campaignSuggestion
+            ? { ...formData.campaignSuggestion, currentBrief: formData.suggestionBrief ?? formData.campaignSuggestion.currentBrief ?? formData.campaignSuggestion.brief }
+            : null;
     }
 }

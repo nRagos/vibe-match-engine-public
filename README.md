@@ -67,8 +67,6 @@ Then open `.env` and fill in any API keys your feature needs. The database defau
 DB_URL=jdbc:postgresql://localhost:5432/vibematch
 DB_USER=postgres
 DB_PASS=postgres
-# Hume AI (legacy -- only needed for the file-upload emotion pipeline)
-HUME_API_KEY=your_hume_api_key_here
 GEMINI_API_KEY=your_gemini_api_key_here
 YOUTUBE_API_KEY=your_youtube_data_api_key_here
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
@@ -79,6 +77,32 @@ IMENTIV_API_KEY=your_imentiv_api_key_here
 Keep API keys in `.env`; never hardcode or commit them. Gemini-backed analysis
 requires `GEMINI_API_KEY`, YouTube discovery requires `YOUTUBE_API_KEY`, and
 Imentiv audio and text analysis requires `IMENTIV_API_KEY` (optional).
+
+Gemini requests use the following model order by default:
+
+```env
+GEMINI_MODEL=gemini-3.8-flash
+GEMINI_FALLBACK_MODELS=gemini-3.6-flash,gemini-3.5-flash-lite
+GEMINI_FALLBACK_COOLDOWN_SECONDS=60
+GEMINI_REQUEST_TIMEOUT_SECONDS=60
+```
+
+For HTTP 500, 502, 503, or 504, the backend tries the next available model,
+sequentially, with at most one call per model and three calls total. Models that
+return those errors are skipped for 60 seconds across Gemini-backed requests.
+There are no background retries. Quota errors (429), billing, authentication,
+permissions, invalid requests, unusable briefs, and malformed outputs stop the
+operation. A network timeout also stops the operation because the provider may
+already be processing it. Each provider call has a five-second connection timeout
+and the configured response timeout.
+
+The same fallback client serves campaign suggestions, YouTube analysis, and
+image/frame analysis. Results retain the actual responding model/version; cached
+suggestions retain that metadata too. Fallback does not restart Imentiv or consume
+another local video-refresh allowance. Gemini's own limits still apply to each
+provider call, and availability across the three models is not guaranteed.
+Set `GEMINI_FALLBACK_MODELS=` to disable fallback. Restart the backend after
+changing these settings; the cooldown is held in memory and resets on restart.
 
 ## YouTube Shorts URL Analysis
 
@@ -353,14 +377,19 @@ Open a terminal in the project root and run:
 On Windows:
 
 ```cmd
-mvnw.cmd spring-boot:run
+mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 On macOS/Linux/Git Bash:
 
 ```bash
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
+
+The `local` profile uses the Docker PostgreSQL database even if the root `.env`
+contains a remote `DB_URL`. API keys still come from `.env`. Override
+`LOCAL_DB_URL`, `LOCAL_DB_USER`, or `LOCAL_DB_PASS` if your local database differs
+from `docker-compose.yml`.
 
 The backend runs at:
 
@@ -379,6 +408,12 @@ Expected response:
 ```json
 {"status":"UP"}
 ```
+
+Keep this backend terminal running alongside Vite. If the frontend loads but
+adding a creator reports a connection error, check this health endpoint and the
+backend startup log first. A Flyway validation failure keeps the API offline
+even though the React page still loads. V12 upgrades the original V11 schema
+without resetting the database or disabling migration validation.
 
 ### 6. Run the React Frontend
 
@@ -549,13 +584,13 @@ Once inside, use these commands:
 Use the Maven wrapper:
 
 ```bash
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 On Windows:
 
 ```cmd
-mvnw.cmd spring-boot:run
+mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 ### 7. Verify It Works
@@ -632,3 +667,7 @@ Run the full test suite with:
 ```
 
 Maintain a minimum of 70% test coverage across service classes.
+
+## Eight-emotion release
+
+The application uses eight independent emotion strengths: joy, trust, fear, surprise, sadness, disgust, anger, and anticipation. Gemini and Imentiv readings are blended per available emotion. Generated implementation notes and QA outputs are kept locally and excluded from Git.

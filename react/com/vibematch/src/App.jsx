@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 
@@ -10,10 +10,14 @@ import HomePage from './pages/HomePage';
 import Login from './pages/LoginForm';
 import NewCampaignPage from './pages/NewCampaignPage';
 import AnalyseCreatorPage from './pages/AnalyseCreatorPage';
+import NotFoundPage from './pages/NotFoundPage';
 import ViewCampaignsPage from './pages/ViewCampaignsPage';
 import ViewCreatorsPage from './pages/ViewCreatorsPage';
 
 function App() {
+    const { pathname } = useLocation();
+    useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+
     // Android's back gesture closes the whole app by default. Walk back through
     // the router's history instead, and only exit when there's nowhere left to go.
     useEffect(() => {
@@ -42,7 +46,7 @@ function App() {
                 <Route path="/creatorshortlist" element={<CreatorShortlistPage />} />
                 <Route path="/creatorprofile" element={<CreatorProfilePage />} />
                 <Route path="/analysecreator" element={<AnalyseCreatorPage />} />
-                <Route path="*" element={<h1>404 Not Found</h1>} />
+                <Route path="*" element={<NotFoundPage />} />
             </Routes>
         </AppShell>
     );

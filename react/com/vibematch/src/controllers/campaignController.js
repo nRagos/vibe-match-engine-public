@@ -52,8 +52,12 @@ export async function runMatchingForCampaign(campaignId) {
     return CreatorProfileDTO.fromList(response.data);
 }
 
-// POST /api/v1/campaigns/suggest-vibe — brief in, twelve vibe weights out. a suggestion, not a lock
+// POST /api/v1/campaigns/suggest-vibe — brief in, eight vibe weights out. a suggestion, not a lock
 export async function suggestVibeWeights(description) {
     const response = await axios.post(`${API_BASE}/campaigns/suggest-vibe`, { description });
-    return response.data; // { emotionalProfile: {...twelve axes}, summary }
+    return response.data; // { emotionalProfile: {...eight axes}, summary }
+}
+export async function reviewCampaignEmotions(id, emotionalProfile, campaignSuggestion = null) {
+    const response = await axios.patch(`${API_BASE}/campaigns/${id}/emotional-profile`, { ...emotionalProfile, campaignSuggestion });
+    return CampaignResponseDTO.from(response.data);
 }

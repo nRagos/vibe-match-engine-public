@@ -55,7 +55,7 @@ export default function MatchExplainer() {
                     lineHeight: 1.65,
                     margin: 0,
                 }}>
-                    Before anyone is scored, the pool is narrowed. A creator has to be on at least one platform the campaign requires. Follower range and content category cut it down further.
+                    Before anyone is scored, the pool is narrowed to creators who are actually eligible. Being on YouTube is the one fixed requirement; follower range and keywords, where you have set them, cut it down further.
                 </p>
             </div>
 
@@ -100,7 +100,7 @@ export default function MatchExplainer() {
                         lineHeight: 1.3,
                         letterSpacing: "-0.01em",
                     }}>
-                        RMSD
+                        Measuring the gap
                     </h4>
                     <p style={{
                         fontFamily: "var(--custom-explainer)",
@@ -111,7 +111,7 @@ export default function MatchExplainer() {
                         fontStyle: "italic",
                         letterSpacing: "0.01em",
                     }}>
-                        Root Mean Squared Deviation
+                        the maths behind this is called RMSD
                     </p>
                 </div>
                 <p style={{
@@ -121,7 +121,7 @@ export default function MatchExplainer() {
                     lineHeight: 1.65,
                     margin: 0,
                 }}>
-                    Your target <RainbowWord word="vibe" /> is held up against the creator's measured <RainbowWord word="vibe" />, both across 8 Plutchik emotions. RMSD measures how far apart they sit on each one, then averages it.
+                    Your target <RainbowWord word="vibe" /> is held up against the creator's measured <RainbowWord word="vibe" />, one emotion at a time across all eight. The further apart the two sit on average, the lower the score.
                 </p>
             </div>
         </div>

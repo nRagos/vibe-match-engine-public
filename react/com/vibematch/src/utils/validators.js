@@ -4,11 +4,13 @@
 
 export function validateCampaignName(value) {
     if (!(value ?? "").trim()) return "Campaign name is required.";
+    if (value.length > 255) return "Campaign name must be 255 characters or fewer.";
     return null;
 }
 
 export function validateBrand(value) {
     if (!(value ?? "").trim()) return "Brand is required.";
+    if (value.length > 255) return "Brand must be 255 characters or fewer.";
     return null;
 }
 
@@ -23,8 +25,10 @@ export const MIN_DEADLINE_DAYS = 7;
 // "2026-09-01" -> local midnight. new Date("2026-09-01") parses as UTC, which lands on
 // the previous day for anyone behind UTC and quietly rejects a date that was fine
 function parseLocalDate(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
     const [year, month, day] = value.split("-").map(Number);
-    return new Date(year, month - 1, day);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
 }
 
 // today at midnight + a week - the earliest deadline anyone can pick
@@ -45,8 +49,10 @@ export function earliestDeadlineISO() {
 
 export function validateDeadlineDate(value) {
     if (!value) return "Deadline date is required.";
+    const deadline = parseLocalDate(value);
+    if (!deadline) return "Enter a valid deadline date.";
     const earliest = earliestDeadline();
-    if (parseLocalDate(value) < earliest) {
+    if (deadline < earliest) {
         const readable = earliest.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
         return `Deadline must be at least a week away — ${readable} or later.`;
     }
@@ -136,14 +142,7 @@ export function firstError(fieldErrors) {
 Need at least 4? sliders above zero
 But they cant be within a 20 point range- its the same as having no preference? or is it????? more thought needed */
 export function validateStepTwo(formData, sliderKeys) {
-    const values = sliderKeys.map(key => formData[key]); //gives array of just the values of the sliders
-    const nonZero = values.filter(v => v > 0); //filters out the 0s so we can only see which sliders have been affected
-
-    if (nonZero.length < 4) return "Please set at least 4 vibe axes above zero.";
-
-    const highest = Math.max(...nonZero); //I didnt know Math was a thing holy moly thats nice
-    const lowest = Math.min(...nonZero);
-    if (highest - lowest < 20) return "Your vibe axes are too similar — spread them out more.";
-
-    return null;
+    const values = sliderKeys.map(key => formData[key]);
+    if (values.some(v => typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 100)) return "Set all eight strengths between 0 and 100.";
+    return values.some(v => v > 0) ? null : "Set at least one emotion above zero.";
 }

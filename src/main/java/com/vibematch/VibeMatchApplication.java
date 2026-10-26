@@ -8,7 +8,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Profile;
 
-import com.vibematch.config.HumeApiProperties;
+
 import com.vibematch.config.YoutubeApiProperties;
 import com.vibematch.config.YoutubeCommentPreparationProperties;
 
@@ -25,7 +25,7 @@ import com.vibematch.config.YoutubeCommentPreparationProperties;
  * @since 2026-05-05
  */
 @SpringBootApplication
-@EnableConfigurationProperties({HumeApiProperties.class, YoutubeApiProperties.class, YoutubeCommentPreparationProperties.class})
+@EnableConfigurationProperties({YoutubeApiProperties.class, YoutubeCommentPreparationProperties.class})
 @EnableCaching
 @EnableScheduling
 public class VibeMatchApplication {

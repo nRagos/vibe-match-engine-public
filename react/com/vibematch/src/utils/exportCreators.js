@@ -1,9 +1,11 @@
+import { EMOTION_KEYS } from "../components/screen elements/emotionHeatmapConfig";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { formatPercent, formatScore } from "./formatters";
+import { explanationGaps, plainSummary, verdict } from "./matchExplanation";
 
 // Filesystem wants raw base64, but FileReader hands back a "data:<mime>;base64,..." URL
 function blobToBase64(blob) {
@@ -21,8 +23,11 @@ async function triggerDownload(blob, filename) {
         const a = document.createElement('a');
         a.href = url;
         a.download = filename;
+        document.body.appendChild(a);
         a.click();
-        URL.revokeObjectURL(url);
+        a.remove();
+        const revoke = URL.revokeObjectURL.bind(URL);
+        setTimeout(() => revoke(url), 1000);
         return;
     }
 
@@ -38,7 +43,7 @@ async function triggerDownload(blob, filename) {
 }
 
 function emotionEntries(creator) {
-    return Object.entries(creator.emotionalProfile ?? {});
+    return EMOTION_KEYS.map(key => [key, creator.emotionalProfile?.[key] ?? null]);
 }
 
 // ===== audience insight (from public comments) =====
@@ -72,13 +77,30 @@ function orDash(value) {
     return value == null || value === '' ? '—' : value;
 }
 
+function recordedEmotion(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? formatPercent(value) : 'Not measured';
+}
+
+function csvRow(values) {
+    return values.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',');
+}
+
+function platformSummary(platform) {
+    const term = platform.name?.toLowerCase() === 'youtube' ? 'subscribers' : 'followers';
+    return `${platform.name ?? 'Platform'} ${platform.handle ?? ''} (${platform.followers == null ? `${term} not recorded` : `${platform.followers.toLocaleString()} ${term}`})`;
+}
+
+function hasCampaignScore(creator, campaignName) {
+    return Boolean(campaignName) && typeof creator.vibeMatchScore === 'number' && Number.isFinite(creator.vibeMatchScore);
+}
+
 export function exportAsTxt(creators, campaignName = 'campaign') {
     const lines = creators.map(c => {
-        const platforms = c.platforms
-            .map(p => `  - ${p.name} ${p.handle} — ${p.followers.toLocaleString()} followers`)
+        const platforms = (c.platforms ?? [])
+            .map(p => `  - ${platformSummary(p)}`)
             .join('\n');
         const emotions = emotionEntries(c)
-            .map(([key, value]) => `  ${key.toUpperCase()}: ${formatPercent(value)}`)
+            .map(([key, value]) => `  ${key.toUpperCase()}: ${value == null ? "Not measured" : formatPercent(value)}`)
             .join('\n');
         return [
             `CREATOR: ${c.name}`,
@@ -94,11 +116,11 @@ export function exportAsTxt(creators, campaignName = 'campaign') {
 
     const header = `CREATOR SHORTLIST — ${campaignName.toUpperCase()}\n${'═'.repeat(40)}\n\n`;
     const content = header + lines.join('\n\n');
-    triggerDownload(new Blob([content], { type: 'text/plain' }), `${campaignName}-creators.txt`);
+    return triggerDownload(new Blob([content], { type: 'text/plain' }), `${slugify(campaignName)}-creators.txt`);
 }
 
 export function exportAsCsv(creators, campaignName = 'campaign') {
-    const emotionKeys = [...new Set(creators.flatMap(c => emotionEntries(c).map(([key]) => key)))];
+    const emotionKeys = EMOTION_KEYS;
     const headers = [
         'Name', 'Age', 'Gender', 'Country', 'Vibe Match Score',
         'Platforms',
@@ -106,93 +128,253 @@ export function exportAsCsv(creators, campaignName = 'campaign') {
     ];
 
     const rows = creators.map(c => {
-        const platforms = c.platforms
-            .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
+        const platforms = (c.platforms ?? [])
+            .map(platformSummary)
             .join(' | ');
-        return [
-            `"${c.name}"`,
+        return csvRow([
+            c.name,
             orDash(c.age),
-            `"${orDash(c.gender)}"`,
-            `"${orDash(c.country)}"`,
-            `"${formatScore(c.vibeMatchScore)}"`,
-            `"${platforms}"`,
-            ...emotionKeys.map(k => formatPercent(c.emotionalProfile?.[k] ?? 0)),
-        ].join(',');
+            orDash(c.gender),
+            orDash(c.country),
+            formatScore(c.vibeMatchScore),
+            platforms,
+            ...emotionKeys.map(k => recordedEmotion(c.emotionalProfile?.[k])),
+        ]);
     });
 
-    const csv = [headers.join(','), ...rows].join('\n');
-    triggerDownload(new Blob([csv], { type: 'text/csv' }), `${campaignName}-creators.csv`);
+    const csv = [csvRow(headers), ...rows].join('\r\n');
+    return triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${slugify(campaignName)}-creators.csv`);
 }
 
-// the whole campaign as a pdf - campaign details up top, then a table of everyone
-// who made the shortlist. jspdf writes the file, autotable draws the table
-export function exportAsPdf(creators, campaign = {}) {
-    const campaignName = campaign.campaignName ?? 'campaign';
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
-    const marginX = 40;
-    let y = 48;
+// ===== the decision-ready shortlist pdf =====
+// panel's test was "can I make a decision off this?". so: page one is the answer
+// (who to pick + why), then one page per creator with the receipts.
+// heads up: jspdf's built-in font only knows basic latin, so no ≥ or → in here
 
-    doc.setFontSize(18);
-    doc.text(`${campaignName}`, marginX, y);
+const PDF_HEAD = [11, 28, 48];   // --text-h, same navy as the other exports
+const PDF_MUTED = 100;
+const PDF_MARGIN = 40;
 
-    y += 18;
-    doc.setFontSize(10);
-    doc.setTextColor(90);
-    doc.text(`${campaign.brand ?? '—'}  ·  generated ${new Date().toLocaleString()}`, marginX, y);
+// stuff the backend doesn't send yet (relevance #2, conflicts #4, audience #17).
+// read them if they show up so the report lights up for free later - until
+// then say so out loud instead of quietly leaving them off
+function notAssessed(value, format = (v) => v) {
+    if (value == null || (Array.isArray(value) && value.length === 0)) return 'Not assessed yet';
+    return format(value);
+}
 
-    // campaign details, two per line so it stays readable on one page
-    y += 22;
-    doc.setTextColor(20);
-    const details = [
-        `Deadline: ${orDash(campaign.launchDate)}`,
-        `Platforms: ${(campaign.platforms ?? []).join(', ') || '—'}`,
-        `Threshold: ${campaign.vibeThreshold ?? 70}%  (only creators at or above this are shortlisted)`,
-        `Keywords: ${(campaign.keywords ?? []).join(', ') || '—'}`,
-        `Creators shortlisted: ${creators.length}`,
+// why we'd pick them, in one breath. used on both the summary and the dossier
+function rationale(creator, gaps, threshold) {
+    const lines = [
+        `${verdict(creator.vibeMatchScore, threshold)}: ${formatScore(creator.vibeMatchScore)} vs a ${threshold}% bar.`,
+        plainSummary(gaps),
     ];
-    details.forEach(line => {
-        doc.text(line, marginX, y);
-        y += 14;
-    });
+    const audiences = (creator.platforms ?? []).map(platformSummary);
+    if (audiences.length) lines.push(`Audience by platform: ${audiences.join('; ')}.`);
+    return lines.join(' ');
+}
 
-    // one row per creator. the sub-score gets a dash when the backend didn't send it
-    const body = creators.map(c => [
-        c.name,
-        formatScore(c.vibeMatchScore),
-        c.emotionalAlignmentScore != null ? formatPercent(c.emotionalAlignmentScore) : '—',
-        (c.platforms ?? []).map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`).join('\n') || '—',
-        emotionEntries(c)
-            .sort(([, a], [, b]) => b - a)
-            .slice(0, 3)
-            .map(([key, value]) => `${key.toUpperCase()} ${formatPercent(value)}`)
-            .join(', ') || '—',
-        audienceSummary(c),
-    ]);
+// prints wrapped text and hands back the next free y
+function paragraph(doc, text, y, { size = 10, colour = 20, width } = {}) {
+    doc.setFontSize(size);
+    doc.setTextColor(colour);
+    const lines = doc.splitTextToSize(text, width ?? doc.internal.pageSize.getWidth() - PDF_MARGIN * 2);
+    doc.text(lines, PDF_MARGIN, y);
+    return y + lines.length * size * 1.3;
+}
 
-    autoTable(doc, {
-        startY: y + 6,
-        head: [['Creator', 'Match', 'Emotional', 'Platforms', 'Top emotions', 'Audience (comments)']],
-        body,
-        styles: { fontSize: 8, cellPadding: 4, valign: 'top' },
-        headStyles: { fillColor: [11, 28, 48] },
-        columnStyles: { 3: { cellWidth: 160 }, 4: { cellWidth: 140 }, 5: { cellWidth: 170 } },
-        margin: { left: marginX, right: marginX },
-    });
+function sectionLabel(doc, text, y) {
+    doc.setFontSize(8);
+    doc.setTextColor(PDF_MUTED);
+    doc.text(text.toUpperCase(), PDF_MARGIN, y);
+    return y + 12;
+}
 
-    // only worth the line when someone on the list actually has an audience read
-    if (creators.some(c => c.audienceProfile)) {
-        let noteY = doc.lastAutoTable.finalY + 14;
-        // a table that fills the page would push the note off the bottom edge
-        if (noteY > doc.internal.pageSize.getHeight() - 24) {
-            doc.addPage();
-            noteY = 48;
+function topTargetEmotions(campaign, count = 4) {
+    return EMOTION_KEYS.map(key => [key, campaign.emotionalProfile?.[key]])
+        .filter(([, value]) => typeof value === "number" && Number.isFinite(value) && value > 0)
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, count)
+        .map(([key, value]) => `${key} ${Math.round(value)}`)
+        .join(', ') || '—';
+}
+
+function addSummaryPage(doc, ranked, campaign, threshold) {
+    const campaignName = campaign.campaignName ?? 'Campaign';
+    let y = 50;
+
+    doc.setFontSize(20);
+    doc.setTextColor(...PDF_HEAD);
+    doc.text(`${campaignName}: creator shortlist`, PDF_MARGIN, y);
+    y += 16;
+    y = paragraph(doc, `${campaign.brand ?? '—'}  ·  generated ${new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' })}`, y, { size: 9, colour: PDF_MUTED });
+
+    // the answer first - that's the whole point of a decision report
+    y += 10;
+    y = sectionLabel(doc, 'Recommendation', y);
+    if (ranked.length === 0) {
+        y = paragraph(doc, `No creators cleared the ${threshold}% threshold. Try lowering it, broadening the keywords or widening the follower range.`, y, { size: 12 });
+    } else {
+        const { creator, gaps } = ranked[0];
+        y = paragraph(doc, `Go with ${creator.name}.`, y + 6, { size: 14, colour: PDF_HEAD[0] });
+        y = paragraph(doc, rationale(creator, gaps, threshold), y, { size: 10 });
+        if (ranked.length > 1) {
+            const backups = ranked.slice(1, 3).map(({ creator: c }) => `${c.name} (${formatScore(c.vibeMatchScore)})`).join(' and ');
+            y = paragraph(doc, `Backup${ranked.length > 2 ? 's' : ''}: ${backups}.`, y, { size: 10 });
         }
-        doc.setFontSize(8);
-        doc.setTextColor(90);
-        doc.text(AUDIENCE_NOTE, marginX, noteY);
     }
 
-    return triggerDownload(doc.output('blob'), `${slugify(campaignName)}-creators.pdf`);
+    // what we were matching against, so the numbers below mean something
+    y += 8;
+    y = sectionLabel(doc, 'The brief', y);
+    const brief = [
+        campaign.description ? `About: ${campaign.description}` : null,
+        `Target vibe (strongest asks): ${topTargetEmotions(campaign)}`,
+        `Platforms: ${(campaign.platforms ?? []).join(', ') || '—'}   ·   Keywords: ${(campaign.keywords ?? []).join(', ') || '—'}`,
+        `Deadline: ${orDash(campaign.launchDate)}   ·   Match threshold: ${threshold}% (${ranked.length} creator${ranked.length === 1 ? '' : 's'} cleared it)`,
+    ].filter(Boolean);
+    brief.forEach((line) => { y = paragraph(doc, line, y, { size: 9 }); });
+
+    // everyone, ranked, one line each. details live on their own pages
+    if (ranked.length > 0) {
+        // relevance/risk columns only earn their space once the backend sends them -
+        // a column of "not assessed yet" x20 is just noise
+        const hasRelevance = ranked.some(({ creator: c }) => c.relevanceScore != null);
+        const hasRisks = ranked.some(({ creator: c }) => (c.conflicts ?? []).length > 0);
+
+        y += 8;
+        y = sectionLabel(doc, 'Ranked shortlist', y);
+        autoTable(doc, {
+            startY: y,
+            head: [['#', 'Creator', 'Match', 'Verdict', 'Why', ...(hasRelevance ? ['Relevance'] : []), ...(hasRisks ? ['Risks'] : [])]],
+            body: ranked.map(({ creator: c, gaps }, i) => [
+                i + 1,
+                c.name,
+                formatScore(c.vibeMatchScore),
+                verdict(c.vibeMatchScore, threshold),
+                plainSummary(gaps),
+                ...(hasRelevance ? [notAssessed(c.relevanceScore, formatPercent)] : []),
+                ...(hasRisks ? [notAssessed(c.conflicts, (list) => list.join(', '))] : []),
+            ]),
+            styles: { fontSize: 8, cellPadding: 4, valign: 'top' },
+            headStyles: { fillColor: PDF_HEAD },
+            columnStyles: { 0: { cellWidth: 18 }, 1: { cellWidth: 90 }, 2: { cellWidth: 46 }, 3: { cellWidth: 60 } },
+            margin: { left: PDF_MARGIN, right: PDF_MARGIN },
+        });
+        y = doc.lastAutoTable.finalY + 8;
+
+        if (!hasRelevance || !hasRisks) {
+            paragraph(doc, 'Ranked on emotional fit only. Relevance and competitor conflicts are not assessed. Audience emotion, where recorded, is a separate insight from public comments.', y, { size: 8, colour: PDF_MUTED });
+        }
+    }
+}
+
+function addCreatorPage(doc, { creator, gaps }, rank, threshold) {
+    doc.addPage();
+    let y = 50;
+
+    doc.setFontSize(9);
+    doc.setTextColor(PDF_MUTED);
+    doc.text(`#${rank}  ·  ${verdict(creator.vibeMatchScore, threshold).toUpperCase()}`, PDF_MARGIN, y);
+    y += 20;
+    doc.setFontSize(18);
+    doc.setTextColor(...PDF_HEAD);
+    doc.text(creator.name ?? 'Unnamed creator', PDF_MARGIN, y);
+    doc.text(formatScore(creator.vibeMatchScore), doc.internal.pageSize.getWidth() - PDF_MARGIN, y, { align: 'right' });
+    y += 22;
+
+    y = sectionLabel(doc, 'Why this score', y);
+    y = paragraph(doc, plainSummary(gaps), y, { size: 11 });
+    y += 4;
+
+    // the receipts: what the brand asked for vs what this creator actually gives
+    if (gaps.length > 0) {
+        autoTable(doc, {
+            startY: y,
+            head: [['Emotion', 'Target', 'Measured', 'Gap']],
+            body: gaps.map((g) => [
+                g.key,
+                Math.round(g.target),
+                Math.round(g.measured),
+                `${g.gap > 0 ? '+' : ''}${Math.round(g.gap)}`,
+            ]),
+            styles: { fontSize: 8, cellPadding: 3 },
+            headStyles: { fillColor: PDF_HEAD },
+            margin: { left: PDF_MARGIN, right: PDF_MARGIN },
+            didParseCell: (data) => {
+                // numbers right-aligned, headers included, so they actually sit over their column
+                if (data.column.index > 0) data.cell.styles.halign = 'right';
+                // tint the big misses so the eye lands on what's dragging the score
+                if (data.section === 'body' && Math.abs(gaps[data.row.index].gap) > 10) {
+                    data.cell.styles.fillColor = [253, 226, 226];
+                }
+            },
+        });
+        y = doc.lastAutoTable.finalY + 6;
+        y = paragraph(doc, 'Sorted biggest gap first. Highlighted rows are more than 10 points off target. Negative = less than asked for, positive = more.', y, { size: 7, colour: PDF_MUTED });
+    }
+
+    y += 10;
+    y = sectionLabel(doc, 'Key metrics', y);
+    const platformLines = (creator.platforms ?? []).map(platformSummary);
+    const metrics = [
+        ...platformLines,
+        creator.emotionalAlignmentScore != null ? `Emotional alignment: ${formatPercent(creator.emotionalAlignmentScore)}` : null,
+    ].filter(Boolean);
+    metrics.forEach((line) => { y = paragraph(doc, line, y, { size: 9 }); });
+
+    y += 10;
+    y = sectionLabel(doc, 'Relevance, risks and audience', y);
+    y = paragraph(doc, `Relevance to the campaign: ${notAssessed(creator.relevanceScore, formatPercent)}`, y, { size: 9 });
+    y = paragraph(doc, `Conflicts and risks: ${notAssessed(creator.conflicts, (list) => list.join(', '))}`, y, { size: 9 });
+    if (!creator.audienceProfile) y = paragraph(doc, `Audience response: ${notAssessed(creator.audienceResponse)}`, y, { size: 9 });
+
+    y += 10;
+    if (creator.audienceProfile) {
+        y = sectionLabel(doc, 'Audience emotion from comments', y);
+        y = paragraph(doc, audienceSummary(creator), y, { size: 9 });
+        y = paragraph(doc, AUDIENCE_NOTE, y, { size: 8, colour: PDF_MUTED });
+        y += 10;
+    }
+
+    y = sectionLabel(doc, 'Recommendation', y);
+    paragraph(doc, rationale(creator, gaps, threshold), y, { size: 10 });
+}
+
+// page numbers go on last, once we know how many pages there are
+function addPageNumbers(doc, campaignName) {
+    const pages = doc.getNumberOfPages();
+    const { width, height } = { width: doc.internal.pageSize.getWidth(), height: doc.internal.pageSize.getHeight() };
+    for (let i = 1; i <= pages; i++) {
+        doc.setPage(i);
+        doc.setFontSize(7);
+        doc.setTextColor(PDF_MUTED);
+        doc.text(`VibeMatch  ·  ${campaignName}`, PDF_MARGIN, height - 20);
+        doc.text(`${i} / ${pages}`, width - PDF_MARGIN, height - 20, { align: 'right' });
+    }
+}
+
+/**
+ * Exports the shortlist using each saved score's original comparison inputs.
+ * Shared summary wording keeps the PDF consistent with the score explanation panel.
+ *
+ * @author Gabriel Chetty
+ */
+export function exportAsPdf(creators, campaign = {}) {
+    const campaignName = campaign.campaignName ?? 'campaign';
+    const threshold = campaign.vibeThreshold ?? 70;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+
+    // work out every creator's gaps once, best match first
+    const ranked = [...creators]
+        .sort((a, b) => b.vibeMatchScore - a.vibeMatchScore)
+        .map((creator) => ({ creator, gaps: explanationGaps(creator.matchExplanation) }));
+
+    addSummaryPage(doc, ranked, campaign, threshold);
+    ranked.forEach((entry, i) => addCreatorPage(doc, entry, i + 1, threshold));
+    addPageNumbers(doc, campaignName);
+
+    return triggerDownload(doc.output('blob'), `${slugify(campaignName)}-shortlist.pdf`);
 }
 
 // ===== single-creator dossier exports (used by the creator profile page) =====
@@ -220,25 +402,25 @@ function postHistoryRows(heatmap) {
 
 // every emotion key that shows up anywhere in the history, stable order
 function historyEmotionKeys(rows) {
-    return [...new Set(rows.flatMap(([, emotions]) => Object.keys(emotions)))];
+    return EMOTION_KEYS.filter(key => rows.some(([, emotions]) => key in emotions));
 }
 
 export function exportProfileAsTxt(creator, heatmap = null, campaignName = null) {
     const platforms = (creator.platforms ?? [])
-        .map(p => `  - ${p.name} ${p.handle} — ${p.followers.toLocaleString()} followers`)
+        .map(p => `  - ${platformSummary(p)}`)
         .join('\n');
     const emotions = emotionEntries(creator)
-        .map(([key, value]) => `  ${key.toUpperCase()}: ${formatPercent(value)}`)
+        .map(([key, value]) => `  ${key.toUpperCase()}: ${value == null ? "Not measured" : formatPercent(value)}`)
         .join('\n');
 
     const lines = [
         `CREATOR PROFILE: ${creator.name}`,
         '═'.repeat(40),
         `Age: ${orDash(creator.age)} | Gender: ${orDash(creator.gender)} | Country: ${orDash(creator.country)}`,
-        `Vibe Match Score: ${formatScore(creator.vibeMatchScore)}${campaignName ? ` (with ${campaignName})` : ''}`,
+        ...(hasCampaignScore(creator, campaignName) ? [`Vibe Match Score: ${formatScore(creator.vibeMatchScore)} (with ${campaignName})`] : []),
     ];
 
-    const subScores = subScoreEntries(creator);
+    const subScores = hasCampaignScore(creator, campaignName) ? subScoreEntries(creator) : [];
     if (subScores.length) {
         lines.push('Score Breakdown:');
         subScores.forEach(([label, value]) => lines.push(`  ${label}: ${value}`));
@@ -255,7 +437,7 @@ export function exportProfileAsTxt(creator, heatmap = null, campaignName = null)
         history.forEach(([label, postEmotions]) => {
             lines.push(`  ${label}:`);
             Object.entries(postEmotions).forEach(([key, value]) => {
-                lines.push(`    ${key.toUpperCase()}: ${formatPercent(value)}`);
+                lines.push(`    ${key.toUpperCase()}: ${value == null ? "Not measured" : formatPercent(value)}`);
             });
         });
     }
@@ -273,61 +455,61 @@ export function exportProfileAsTxt(creator, heatmap = null, campaignName = null)
         lines.push(AUDIENCE_NOTE);
     }
 
-    triggerDownload(new Blob([lines.join('\n')], { type: 'text/plain' }), `${slugify(creator.name)}-profile.txt`);
+    return triggerDownload(new Blob([lines.join('\n')], { type: 'text/plain' }), `${slugify(creator.name)}-profile.txt`);
 }
 
 export function exportProfileAsCsv(creator, heatmap = null, campaignName = null) {
     const emotionKeys = emotionEntries(creator).map(([key]) => key);
     const platforms = (creator.platforms ?? [])
-        .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
+        .map(platformSummary)
         .join(' | ');
 
     // block one: the creator summary, same shape as the shortlist export
+    const matched = hasCampaignScore(creator, campaignName);
+    const subScores = matched ? subScoreEntries(creator) : [];
     const summaryHeaders = [
-        'Name', 'Age', 'Gender', 'Country', 'Vibe Match Score', 'Campaign',
-        ...subScoreEntries(creator).map(([label]) => label),
+        'Name', 'Age', 'Gender', 'Country',
+        ...(matched ? ['Vibe Match Score', 'Campaign'] : []),
+        ...subScores.map(([label]) => label),
         'Platforms',
         ...emotionKeys,
     ];
     const summaryRow = [
-        `"${creator.name}"`,
+        creator.name,
         orDash(creator.age),
-        `"${orDash(creator.gender)}"`,
-        `"${orDash(creator.country)}"`,
-        `"${formatScore(creator.vibeMatchScore)}"`,
-        `"${campaignName ?? ''}"`,
-        ...subScoreEntries(creator).map(([, value]) => `"${value}"`),
-        `"${platforms}"`,
-        ...emotionKeys.map(k => formatPercent(creator.emotionalProfile?.[k] ?? 0)),
+        orDash(creator.gender),
+        orDash(creator.country),
+        ...(matched ? [formatScore(creator.vibeMatchScore), campaignName] : []),
+        ...subScores.map(([, value]) => value),
+        platforms,
+        ...emotionKeys.map(k => recordedEmotion(creator.emotionalProfile?.[k])),
     ];
 
-    const blocks = [[summaryHeaders.join(','), summaryRow.join(',')].join('\n')];
+    const blocks = [[csvRow(summaryHeaders), csvRow(summaryRow)].join('\r\n')];
 
     // block two: the per-post emotion matrix, when we have one
     const history = postHistoryRows(heatmap);
     if (history) {
         const historyKeys = historyEmotionKeys(history);
-        const matrixHeader = ['Post', ...historyKeys].join(',');
+        const matrixHeader = csvRow(['Post', ...historyKeys]);
         const matrixRows = history.map(([label, postEmotions]) =>
-            [`"${label}"`, ...historyKeys.map(k => formatPercent(postEmotions[k] ?? 0))].join(',')
+            csvRow([label, ...historyKeys.map(k => recordedEmotion(postEmotions[k]))])
         );
         blocks.push([matrixHeader, ...matrixRows].join('\n'));
     }
 
-    // block three: the audience read from comments, when there is one
     const audience = creator.audienceProfile;
     if (audience) {
         const rows = [
-            ['Audience', 'Emotion', 'Score'].join(','),
-            ...Object.entries(audience.vibes ?? {}).map(([key, value]) => ['"Vibe"', `"${key}"`, formatPercent(value)].join(',')),
-            ...Object.entries(audience.rawEmotions ?? {}).map(([key, value]) => ['"Reaction"', `"${key}"`, formatPercent(value)].join(',')),
-            `"Sample","${audienceSample(audience)}",`,
-            `"Note","${AUDIENCE_NOTE}",`,
+            ['Audience', 'Emotion', 'Score'],
+            ...Object.entries(audience.vibes ?? {}).map(([key, value]) => ['Emotion', key, formatPercent(value)]),
+            ...Object.entries(audience.rawEmotions ?? {}).map(([key, value]) => ['Reaction', key, formatPercent(value)]),
+            ['Sample', audienceSample(audience), ''], ['Note', AUDIENCE_NOTE, ''],
         ];
-        blocks.push(rows.join('\n'));
+        blocks.push(rows.map(csvRow).join('\r\n'));
     }
 
-    triggerDownload(new Blob([blocks.join('\n\n')], { type: 'text/csv' }), `${slugify(creator.name)}-profile.csv`);
+    return triggerDownload(new Blob([blocks.join('\r\n\r\n')], { type: 'text/csv;charset=utf-8' }), `${slugify(creator.name)}-profile.csv`);
 }
 
 export async function exportProfileAsXlsx(creator, heatmap = null, campaignName = null) {
@@ -350,20 +532,18 @@ export async function exportProfileAsXlsx(creator, heatmap = null, campaignName 
     styleHeaderRow(profileSheet.getRow(1));
 
     const platforms = (creator.platforms ?? [])
-        .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
+        .map(platformSummary)
         .join(' | ');
     const profileRows = [
         ['Name', creator.name],
         ['Age', orDash(creator.age)],
         ['Gender', orDash(creator.gender)],
         ['Country', orDash(creator.country)],
-        ['Vibe Match Score', formatScore(creator.vibeMatchScore)],
-        ...(campaignName ? [['Campaign', campaignName]] : []),
-        ...subScoreEntries(creator),
+        ...(hasCampaignScore(creator, campaignName) ? [['Vibe Match Score', formatScore(creator.vibeMatchScore)], ['Campaign', campaignName], ...subScoreEntries(creator)] : []),
         ['Platforms', platforms],
         ...(heatmap?.arcShape ? [['Emotional Arc', heatmap.arcShape]] : []),
         ...(heatmap?.peakEmotion ? [['Peak Emotion', heatmap.peakEmotion]] : []),
-        ...emotionEntries(creator).map(([key, value]) => [key.toUpperCase(), formatPercent(value)]),
+        ...emotionEntries(creator).map(([key, value]) => [key.toUpperCase(), value == null ? "Not measured" : formatPercent(value)]),
     ];
     profileRows.forEach(([field, value]) => profileSheet.addRow({ field, value }));
 
@@ -380,7 +560,7 @@ export async function exportProfileAsXlsx(creator, heatmap = null, campaignName 
         history.forEach(([label, postEmotions]) => {
             historySheet.addRow({
                 post: label,
-                ...historyKeys.reduce((acc, k) => ({ ...acc, [k]: formatPercent(postEmotions[k] ?? 0) }), {}),
+                ...historyKeys.reduce((acc, k) => ({ ...acc, [k]: recordedEmotion(postEmotions[k]) }), {}),
             });
         });
     }
@@ -396,7 +576,7 @@ export async function exportProfileAsXlsx(creator, heatmap = null, campaignName 
         ];
         styleHeaderRow(audienceSheet.getRow(1));
         Object.entries(audience.vibes ?? {}).forEach(([key, value]) => {
-            audienceSheet.addRow({ type: 'Vibe', emotion: key, score: formatPercent(value) });
+            audienceSheet.addRow({ type: 'Emotion', emotion: key, score: formatPercent(value) });
         });
         Object.entries(audience.rawEmotions ?? {}).forEach(([key, value]) => {
             audienceSheet.addRow({ type: 'Reaction', emotion: key, score: formatPercent(value) });
@@ -407,7 +587,7 @@ export async function exportProfileAsXlsx(creator, heatmap = null, campaignName 
     }
 
     const buffer = await workbook.xlsx.writeBuffer();
-    triggerDownload(
+    return triggerDownload(
         new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         `${slugify(creator.name)}-profile.xlsx`,
     );
@@ -417,7 +597,7 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
     const ExcelJS = (await import('exceljs')).default;
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Creators');
-    const emotionKeys = [...new Set(creators.flatMap(c => emotionEntries(c).map(([key]) => key)))];
+    const emotionKeys = EMOTION_KEYS;
 
     sheet.columns = [
         { header: 'Name',             key: 'name',           width: 20 },
@@ -447,16 +627,16 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
             gender: orDash(c.gender),
             country: orDash(c.country),
             vibeMatchScore: formatScore(c.vibeMatchScore),
-            platforms: c.platforms
-                .map(p => `${p.name} ${p.handle} (${p.followers.toLocaleString()})`)
+            platforms: (c.platforms ?? [])
+                .map(platformSummary)
                 .join(' | '),
-            ...emotionKeys.reduce((acc, k) => ({ ...acc, [k]: formatPercent(c.emotionalProfile?.[k] ?? 0) }), {}),
+            ...emotionKeys.reduce((acc, k) => ({ ...acc, [k]: recordedEmotion(c.emotionalProfile?.[k]) }), {}),
         });
     });
 
     const buffer = await workbook.xlsx.writeBuffer();
-    triggerDownload(
+    return triggerDownload(
         new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-        `${campaignName}-creators.xlsx`,
+        `${slugify(campaignName)}-creators.xlsx`,
     );
 }

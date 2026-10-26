@@ -1,20 +1,18 @@
-import { useEffect, useState } from "react";
-import { Palette } from "lucide-react";
-import ThemePickerModal from "../ThemePickerModal";
+import { useRef, useState } from "react";
+import useDialogFocus from "../../utils/useDialogFocus";
+import { ChevronDown, Palette, Compass } from "lucide-react";
+import ThemeOptions from "../ThemeOptions";
+// the separate theme popup is benched - themes live right inside the drawer now
+// import ThemePickerModal from "../ThemePickerModal";
 
-// just themes in here for now and maybe I'll put some other settings in here later
-export default function SettingsPanel({ open, onClose }) {
+// just themes + the guided tour in here for now and maybe I'll put some other
+// settings in here later
+export default function SettingsPanel({ open, onClose, onStartTour }) {
+    // themes start folded away, click the row to open them up (UI review idea)
     const [themesOpen, setThemesOpen] = useState(false);
 
-    // esc closes the drawer
-    useEffect(() => {
-        if (!open || themesOpen) return;
-        const handleKey = (e) => {
-            if (e.key === "Escape") onClose();
-        };
-        window.addEventListener("keydown", handleKey);
-        return () => window.removeEventListener("keydown", handleKey);
-    }, [open, themesOpen, onClose]);
+    const panel = useRef(null);
+    useDialogFocus(panel, open, onClose);
 
     if (!open) return null;
 
@@ -23,10 +21,12 @@ export default function SettingsPanel({ open, onClose }) {
             {/* the dim bit behind the drawer - clicking it backs out */}
             <div className="settings-overlay" onClick={onClose} />
 
-            <aside className="settings-drawer" role="dialog" aria-modal="true" aria-label="Settings">
+            <aside ref={panel} tabIndex={-1} className="settings-drawer" role="dialog" aria-modal="true" aria-label="Settings">
                 <div className="settings-drawer-header">
                     <h2 style={{ margin: 0 }}>Settings</h2>
                     <button
+                        type="button"
+                        data-modal-close
                         onClick={onClose}
                         aria-label="Close"
                         style={{
@@ -43,21 +43,41 @@ export default function SettingsPanel({ open, onClose }) {
                     </button>
                 </div>
 
+                {/* collapsible section - the row is the toggle, the chevron flips when open */}
                 <button
-                    className="btn-secondary"
+                    className="settings-section-toggle"
                     type="button"
-                    onClick={() => setThemesOpen(true)}
-                    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", width: "100%" }}
+                    aria-expanded={themesOpen}
+                    aria-controls="settings-themes"
+                    onClick={() => setThemesOpen(o => !o)}
                 >
-                    <Palette size={16} /> THEMES
+                    <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                        <Palette size={16} /> THEMES
+                    </span>
+                    <ChevronDown size={16} className={themesOpen ? "chevron chevron--open" : "chevron"} />
+                </button>
+
+                {themesOpen && (
+                    <div id="settings-themes">
+                        <ThemeOptions />
+                    </div>
+                )}
+
+                {/* not a fold-out like themes - this one just hands off straight to the tour */}
+                <button
+                    className="settings-section-toggle"
+                    type="button"
+                    onClick={onStartTour}
+                >
+                    <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                        <Compass size={16} /> GUIDED TOUR
+                    </span>
                 </button>
 
                 <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", lineHeight: 1.5 }}>
-                    more settings coming — this is just the shell for now
+                    Choose a theme to personalise your workspace. Your choice is saved on this device.
                 </p>
             </aside>
-
-            <ThemePickerModal open={themesOpen} onClose={() => setThemesOpen(false)} />
         </>
     );
 }

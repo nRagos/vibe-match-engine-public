@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import Container from "../components/screen elements/Container";
 import TextBox from "../components/screen elements/TextBox";
-import PillButton from "../components/screen elements/PillButton";
+// import PillButton from "../components/screen elements/PillButton"; // benched with the channel pills
 import Slider from "../components/screen elements/Slider";
 import RainbowWord from "../components/screen elements/RainbowWord";
 import { useNavigate } from "react-router-dom";
@@ -11,19 +11,20 @@ import {
     validateDescription,
     validateKeywords,
     validateDeadlineDate,
-    validatePlatforms,
     validateStepOne,
     firstError,
     earliestDeadlineISO,
 } from "../utils/validators";
 
-const PLATFORMS = ["Instagram", "TikTok", "YouTube"];//, "Twitch", "Substack", "Pinterest"];
+// youtube only for now - it's the only platform we can actually analyse (shorts).
+// instagram + tiktok benched, add them back here if we ever pull their content
+const PLATFORMS = ["YouTube"];//, "Instagram", "TikTok", "Twitch", "Substack", "Pinterest"];
 
 // each platform gets a signature colour - pill and slider wear the same one
 const PLATFORM_COLOURS = {
     Instagram: "#a855f7",  
     TikTok:    "#2dd4bf",  
-    YouTube:   "#ef4444",
+    YouTube:   "#efbedb",
 };
 // youtube people are subscribers
 const FOLLOWER_TERM = { Instagram: "FOLLOWER", TikTok: "FOLLOWER", YouTube: "SUBSCRIBER" };
@@ -50,7 +51,8 @@ export default function StepOne({ formData, setFormData, onNext }) {
     const [error, setError] = useState(null);
     // one message per field, so each box can complain about itself right where it lives
     const [fieldErrors, setFieldErrors] = useState({});
-    const [touched, setTouched] = useState({});
+    // 'touched' only ever existed so the channel pills could re-check themselves - benched with them
+    // const [touched, setTouched] = useState({});
 
     // updates whichever field the user typed in.
     
@@ -72,42 +74,39 @@ export default function StepOne({ formData, setFormData, onNext }) {
         const { name, value } = e.target;
         const check = FIELD_VALIDATORS[name];
         if (!check) return;
-        setTouched(prev => ({ ...prev, [name]: true }));
         setFieldErrors(prev => ({ ...prev, [name]: check(value) }));
     }
 
-    // toggles a platform in/out of the selected list - selecting one seeds slider range 
-    function togglePlatform(platform) {
-        const already = formData.platforms.includes(platform);
-        const nextPlatforms = already
-            ? formData.platforms.filter(p => p !== platform)
-            : [...formData.platforms, platform];
+    // benched with the channel pills - youtube is locked in now, nothing to toggle
+    // function togglePlatform(platform) {
+    //     const already = formData.platforms.includes(platform);
+    //     const nextPlatforms = already
+    //         ? formData.platforms.filter(p => p !== platform)
+    //         : [...formData.platforms, platform];
 
-        setFormData(prev => {
-            const nextRanges = { ...prev.platformFollowerRanges };
-            if (already) {
-                delete nextRanges[platform];
-            } else {
-                nextRanges[platform] = [0, 1000000]; // fresh slider starts wide open
-            }
-            return {
-                ...prev,
-                platforms: nextPlatforms,
-                platformFollowerRanges: nextRanges,
-            };
-        });
+    //     setFormData(prev => {
+    //         const nextRanges = { ...prev.platformFollowerRanges };
+    //         if (already) {
+    //             delete nextRanges[platform];
+    //         } else {
+    //             nextRanges[platform] = [0, 1000000]; // fresh slider starts wide open
+    //         }
+    //         return {
+    //             ...prev,
+    //             platforms: nextPlatforms,
+    //             platformFollowerRanges: nextRanges,
+    //         };
+    //     });
 
-        // pills have no blur to hook, so re-check by hand once they've been told off
-        if (touched.platforms) {
-            setFieldErrors(prev => ({ ...prev, platforms: validatePlatforms(nextPlatforms) }));
-        }
-    }
+    //     // pills have no blur to hook, so re-check by hand once they've been told off
+    //     if (touched.platforms) {
+    //         setFieldErrors(prev => ({ ...prev, platforms: validatePlatforms(nextPlatforms) }));
+    //     }
+    // }
 
     // safety net on the way out - validate everything, move on or show the first complaint
     function handleNext() {
         const errors = validateStepOne(formData);
-        // they tried to leave, so everything counts as visited now
-        setTouched({ campaignName: true, brand: true, description: true, keywords: true, launchDate: true, platforms: true });
         setFieldErrors(errors);
 
         const summary = firstError(errors);
@@ -125,6 +124,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
             if (document.querySelector('[role="dialog"]')) return;
 
             if (e.key === "Enter") {
+                if (e.repeat) return;
                 // enter in a textarea = new line
                 if (e.target.tagName === "TEXTAREA") return;
                 // already tabbed onto button
@@ -149,7 +149,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
     return (
         <div>
-            <h1 className="page-heading">What are the <RainbowWord word="campaign" /> details?</h1>
+            <h1 className="page-heading">What are the <RainbowWord word="campaign" rainbow /> details?</h1>
             <Container>
 
                 {/* campaign name + brand side by side */}
@@ -163,42 +163,17 @@ export default function StepOne({ formData, setFormData, onNext }) {
 
                 {/* comma-separated keywords - "lifestyle, vlog, lifestyle vlog" splits into 3 */}
                 <TextBox label="Keywords" name="keywords" value={formData.keywords} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.keywords} placeholder="lifestyle, vlog, lifestyle vlog, ootd" />
+                <p className="explainability-meta">Optional: separate words or phrases with commas. Creators qualify by matching any term in their saved categories, video titles, descriptions, or tags. Capitalisation is ignored.</p>
 
-                {/* date, region in a row — budget removed from the campaign builder */}
-                <div className="form-row">
+                {/* deadline on its own, centred. the channel pills that used to sit next to it
+                    are gone - youtube is the only platform we analyse, so it's pre-selected in
+                    NewCampaignPage and its subscriber slider just shows up below.
+                    (budget + region were benched long ago, they'd have lived in this row too) */}
+                <div style={{ width: "100%", maxWidth: "340px", margin: "0 auto" }}>
                     {/* min stops the picker offering anything sooner - validateDeadlineDate still
                         checks it, since a typed date can walk straight past the attribute */}
                     <TextBox label="Deadline Date" name="launchDate" value={formData.launchDate} onChange={handleChange} onBlur={handleBlur} error={fieldErrors.launchDate} type="date" min={earliestDeadlineISO()} />
-                    {/* <TextBox label="Budget (R)" name="budget" value={formData.budget} onChange={handleChange} placeholder="T.B.A" type="number" /> */}
-                    {/* region benched for now - still sent to the backend as an empty string */}
-                    {/* <TextBox label="Region" name="region" value={formData.region} onChange={handleChange} placeholder="Global" /> */}
-                    {/* platform pill toggles - active pill wears its platform's signature colour */}
-                <div>
-                    <label className="form-label">Channels</label>
-                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.4rem" }}>
-                        {PLATFORMS.map(p => {
-                            const selected = formData.platforms.includes(p);
-                            return (
-                                <PillButton
-                                    key={p}
-                                    active={selected}
-                                    style={selected
-                                        ? { backgroundColor: PLATFORM_COLOURS[p], borderColor: PLATFORM_COLOURS[p], color: "var(--ink-on-accent)" }
-                                        : undefined}
-                                    onClick={() => togglePlatform(p)}
-                                >
-                                    {p.toUpperCase()}
-                                </PillButton>
-                            );
-                        })}
-                    </div>
-                    {/* pill error stuff */}
-                    {fieldErrors.platforms && <p className="field-error">{fieldErrors.platforms}</p>}
-
                 </div>
-                </div>
-
-
 
                 {/* one follower slider per selected channel and the slider should widen if >1mill I hope*/}
                 {PLATFORMS.filter(p => formData.platforms.includes(p)).map(p => {
@@ -227,7 +202,7 @@ export default function StepOne({ formData, setFormData, onNext }) {
                 {/* cancel goes back, next moves to step 2 */}
                 <div className="form-actions">
                     <button className="btn-secondary" onClick={() => navigate("/")}>← CANCEL</button>
-                    <button className="btn-primary" onClick={handleNext}>NEXT: DIAL IN THE <RainbowWord word="VIBE" /> →</button>
+                    <button className="btn-primary btn-primary--card1" onClick={handleNext}>NEXT: DIAL IN THE <RainbowWord word="VIBE" /> →</button>
                 </div>
 
             </Container>

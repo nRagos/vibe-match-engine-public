@@ -2,6 +2,8 @@
 export class CampaignResponseDTO {
     constructor(apiData) {
         this.id            = apiData.id;
+        this.campaignSuggestion = apiData.campaignSuggestion ?? null;
+        this.emotionReviewRequired = apiData.emotionReviewRequired ?? true;
         this.campaignName  = apiData.campaignName;
         this.brand         = apiData.brand;
         this.description   = apiData.description;
@@ -18,7 +20,7 @@ export class CampaignResponseDTO {
             (apiData.platformRequirements ?? []).map(r => [r.platform, [r.followerMin ?? 0, r.followerMax ?? 1_000_000]])
         );
 
-        // the campaign's keywords - double as its content-category filter
+        // Terms checked against saved creator categories and video metadata.
         this.keywords = apiData.keywords ?? [];
         // minimum match score a creator needs to make the shortlist, as a whole percent
         this.vibeThreshold = apiData.vibeThreshold ?? 70;
