@@ -195,9 +195,7 @@ public class ImentivTextEmotionService {
 
                 switch (response.status()) {
                     case "completed" -> {
-                        if (response.textEmotions() == null
-                                || response.textEmotions().sentenceEmotions() == null
-                                || response.textEmotions().sentenceEmotions().isEmpty()) {
+                        if (response.sentenceEmotions().isEmpty()) {
                             throw new EmotionAnalysisException(
                                     "Imentiv reported text analysis " + textId
                                             + " as completed but returned no sentence emotions.");
@@ -218,8 +216,7 @@ public class ImentivTextEmotionService {
     }
 
     private ContentEmotionOutput mapToOutput(UUID contentId, ImentivTextResponse response, Instant postedAt) {
-        ImentivTextEmotionScores averaged = averageAcrossSentences(
-                response.textEmotions().sentenceEmotions());
+        ImentivTextEmotionScores averaged = averageAcrossSentences(response.sentenceEmotions());
 
         log.info("Imentiv text averaged emotions (28): admiration={}, amusement={}, anger={}, "
                         + "annoyance={}, approval={}, caring={}, confusion={}, curiosity={}, desire={}, "

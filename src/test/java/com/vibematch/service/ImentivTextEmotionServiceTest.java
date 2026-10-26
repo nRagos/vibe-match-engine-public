@@ -1,15 +1,23 @@
 package com.vibematch.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vibematch.dto.ContentEmotionOutput;
+import com.vibematch.model.enums.ContentSignalType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.time.Instant;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class ImentivTextEmotionServiceTest {
 
@@ -102,6 +110,44 @@ class ImentivTextEmotionServiceTest {
             assertThrows(
                     IllegalArgumentException.class,
                     () -> service.analyseText(CONTENT_ID, null, NOW));
+        }
+    }
+
+    // ---------------------------------------------------------------
+    //  Response parsing
+    // ---------------------------------------------------------------
+    @Nested
+    @DisplayName("Response parsing")
+    class ResponseParsingTests {
+
+        @Test
+        @DisplayName("analyseText reads per-sentence emotions from the segments array")
+        void analyseText_readsSegments() {
+            RestClient.Builder builder = RestClient.builder();
+            MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+            ImentivTextEmotionService service = new ImentivTextEmotionService(
+                    builder, objectMapper, "fake-key-for-test", "http://imentiv.test", 1L, 30L);
+
+            server.expect(requestTo("http://imentiv.test/v2/texts"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andRespond(withSuccess("{\"id\":\"t1\",\"status\":\"queue\"}", MediaType.APPLICATION_JSON));
+            // Shape returned by the live API: segments[] with sentence + emotions, plus
+            // labels (boredom, sarcasm) outside the 28 we model.
+            server.expect(requestTo("http://imentiv.test/v1/texts/t1"))
+                    .andRespond(withSuccess("""
+                            {"id":"t1","status":"completed","word_count":12,
+                             "emotions":{"joy":0.5,"pride":0.3},
+                             "segments":[
+                               {"sentence":"We finally did it!","emotions":{"joy":0.8,"boredom":0.0}},
+                               {"sentence":"I'm so proud.","emotions":{"joy":0.2,"pride":0.6,"sarcasm":0.0}}
+                             ]}
+                            """, MediaType.APPLICATION_JSON));
+
+            ContentEmotionOutput output = service.analyseText(CONTENT_ID, SAMPLE_TEXT, NOW);
+
+            assertEquals(ContentSignalType.CAPTION_TEXT, output.signalType());
+            assertFalse(output.emotionScores().isEmpty());
+            server.verify();
         }
     }
 
