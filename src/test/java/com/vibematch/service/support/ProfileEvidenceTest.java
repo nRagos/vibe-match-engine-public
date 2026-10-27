@@ -58,6 +58,15 @@ class ProfileEvidenceTest {
         assertEquals(originalTime,ProfileEvidence.coverage(contributors).lastAnalysedAt());
         assertEquals(1,ProfileEvidence.coverage(contributors).sourceVideoCounts().get("gemini"));
         clip.setPreviousAnalysedAt(null);
-        assertTrue(ProfileEvidence.contributingVideos(List.of(clip)).isEmpty(),"Unknown historical times cannot be invented");
+        // Without a retained complete reading, the partial reading counts with its own time.
+        assertSame(clip.getSourceSnapshot(),ProfileEvidence.snapshotForProfile(clip));
+        assertEquals(clip.getAnalysedAt(),ProfileEvidence.analysisTimeForProfile(clip));
+    }
+    @Test void aPartialReadingIsUsableButNotComplete() {
+        var partial = new EmotionAnalysisSnapshot(EmotionBlend.VERSION,Map.of(),Map.of("joy",.7),Map.of());
+        assertTrue(ProfileEvidence.isUsable(partial));
+        assertFalse(ProfileEvidence.isComplete(partial));
+        assertFalse(ProfileEvidence.isUsable(new EmotionAnalysisSnapshot(EmotionBlend.VERSION,Map.of(),Map.of(),Map.of())));
+        assertFalse(ProfileEvidence.isUsable(new EmotionAnalysisSnapshot("OLD",Map.of(),Map.of("joy",.7),Map.of())));
     }
 }

@@ -45,10 +45,11 @@ class GeminiFrameEmotionAnalysisServiceTest {
         var imagePayload = java.util.Map.of("imageId","frame-1.png","scores",scores,"confidence",.8);
         var batchPayload = java.util.Map.of("frames",List.of(java.util.Map.of("frameId","frame-1.png","frameIndex",0,
                 "timestampMs",0,"scores",scores,"confidence",.8)));
-        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
-                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withStatus(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE));
+        // every request tries the primary first; its backup is used once per 503
         for (var payload : List.of(imagePayload,batchPayload)) {
+            server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                    .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withStatus(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE));
             String envelope = mapper.writeValueAsString(java.util.Map.of("candidates",List.of(java.util.Map.of(
                     "content",java.util.Map.of("parts",List.of(java.util.Map.of("text",mapper.writeValueAsString(payload))))))));
             server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(

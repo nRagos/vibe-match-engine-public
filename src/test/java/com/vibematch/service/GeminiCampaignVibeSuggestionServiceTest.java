@@ -121,42 +121,35 @@ class GeminiCampaignVibeSuggestionServiceTest {
         assertEquals("INVALID_PROVIDER_RESPONSE",assertThrows(SuggestionException.class,()->fallbackService.suggest("A different brief")).code);
         server.verify();
     }
-    @Test void reportsCooldownWithoutMoreProviderRequests() {
-        var client = new GeminiGenerateContentClient(builder,"fixture-key",List.of("gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite"),java.time.Duration.ofSeconds(60),java.time.Clock.systemUTC());
+    @Test void reportsUnavailableWhenThePrimaryAndItsBackupBothReturn503() {
+        var client = new GeminiGenerateContentClient(builder,"fixture-key",List.of("gemini-3.8-flash","gemini-3.6-flash"),java.time.Duration.ofSeconds(60),java.time.Clock.systemUTC());
         var fallbackService = new GeminiCampaignVibeSuggestionService(mapper,client);
-        for (int i=0;i<3;i++) server.expect(method(HttpMethod.POST)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-        assertEquals("PROVIDER_UNAVAILABLE",assertThrows(SuggestionException.class,()->fallbackService.suggest("A joyful beach campaign")).code);
-        var failure = assertThrows(SuggestionException.class,()->fallbackService.suggest("A different brief"));
+        for (int i=0;i<2;i++) server.expect(method(HttpMethod.POST)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        var failure = assertThrows(SuggestionException.class,()->fallbackService.suggest("A joyful beach campaign"));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE,failure.status);
         assertEquals("PROVIDER_UNAVAILABLE",failure.code);
-        assertTrue(failure.getMessage().contains("cooling down"));
         server.verify();
     }
 
-    @Test void exhaustedResponseBodyTimeoutsRemainAProviderTimeout() {
-        var models = List.of("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite");
-        var client = new GeminiGenerateContentClient(builder, "fixture-key", models,
+    @Test void aResponseBodyTimeoutIsAProviderTimeoutWithoutTryingTheBackup() {
+        var client = new GeminiGenerateContentClient(builder, "fixture-key", List.of("gemini-3.8-flash", "gemini-3.6-flash"),
                 java.time.Duration.ofSeconds(60), java.time.Clock.systemUTC());
         var fallbackService = new GeminiCampaignVibeSuggestionService(mapper, client);
-        for (String model : models) {
-            server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"))
-                    .andRespond(request -> new MockClientHttpResponse(new byte[0], HttpStatus.OK) {
-                        @Override public InputStream getBody() {
-                            return new InputStream() {
-                                @Override public int read() throws SocketTimeoutException {
-                                    throw new SocketTimeoutException("fixture body timeout");
-                                }
-                            };
-                        }
-                    });
-        }
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                .andRespond(request -> new MockClientHttpResponse(new byte[0], HttpStatus.OK) {
+                    @Override public InputStream getBody() {
+                        return new InputStream() {
+                            @Override public int read() throws SocketTimeoutException {
+                                throw new SocketTimeoutException("fixture body timeout");
+                            }
+                        };
+                    }
+                });
         var failure = assertThrows(SuggestionException.class,
                 () -> fallbackService.suggest("A joyful beach campaign"));
         assertEquals(HttpStatus.GATEWAY_TIMEOUT, failure.status);
         assertEquals("PROVIDER_TIMEOUT", failure.code);
         assertTrue(failure.getMessage().contains("strengths have been kept"));
-        assertEquals("PROVIDER_UNAVAILABLE", assertThrows(SuggestionException.class,
-                () -> fallbackService.suggest("A different brief")).code);
         server.verify();
     }
     @Test void missingCredentialsAreExplicit() {

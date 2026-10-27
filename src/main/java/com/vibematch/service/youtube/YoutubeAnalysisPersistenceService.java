@@ -148,7 +148,7 @@ public class YoutubeAnalysisPersistenceService {
                     "Facial emotion readings are available for the video, but verified facial timestamps are unavailable. The timeline contains only available timed voice readings.");
         }
         if (!ProfileEvidence.isComplete(snapshot)) candidate.getAnalysisWarnings().add(
-                "This reading is partial and cannot replace a complete eight-emotion profile. Previous complete profile evidence is retained with its original time.");
+                "This reading is partial: it updates the profile only for the emotions it measured, and the other emotions keep their earlier values.");
         candidate.setAnalysedAt(clock.instant()); candidate.setFailureDetails(null); candidate.setAnalysisState(YoutubeAnalysisState.ANALYSED);
         candidateRepository.saveAndFlush(candidate);
         List<YoutubeShortCandidate> history = new ArrayList<>(candidateRepository.findAnalysedForProfileRebuild(creatorId, YoutubeAnalysisState.ANALYSED));
@@ -156,7 +156,7 @@ public class YoutubeAnalysisPersistenceService {
         history = new ArrayList<>(ProfileEvidence.contributingVideos(history));
         var readings = history.stream().map(c -> ContentEmotionOutput.defaultImportance(c.getId().toString(), ContentSignalType.VISUAL_ANALYSIS,
                 c.getPublishedAt(), EmotionProfiles.typed(ProfileEvidence.snapshotForProfile(c).contentScores()))).toList();
-        boolean rebuilt = !readings.isEmpty() && (ProfileEvidence.isComplete(snapshot) || !EmotionProfiles.isCurrent(creator.getEmotionalProfile()));
+        boolean rebuilt = !readings.isEmpty() && (ProfileEvidence.isUsable(snapshot) || !EmotionProfiles.isCurrent(creator.getEmotionalProfile()));
         if (rebuilt) handler.rebuildCreatorProfile(creator, readings);
         if (rebuilt && creator.getEmotionalProfile() != null) creator.getEmotionalProfile().setEvidenceCoverage(ProfileEvidence.coverage(history));
         creatorRepository.save(creator);

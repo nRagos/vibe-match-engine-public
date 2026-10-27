@@ -40,16 +40,39 @@ public final class ProfileEvidence {
                 EmotionProfiles.isUnit(snapshot.contentScores().get(emotion.name().toLowerCase(Locale.ROOT))));
     }
 
-    /** A partial refresh does not replace an older complete measurement with guessed axes. */
+    /**
+     * A reading that measured at least one emotion. Partial readings still count for the
+     * emotions they measured; the profile rebuild leaves the other emotions to earlier items.
+     */
+    public static boolean isUsable(EmotionAnalysisSnapshot snapshot) {
+        if (snapshot == null || !EmotionBlend.VERSION.equals(snapshot.mappingVersion()) || snapshot.contentScores() == null)
+            return false;
+        boolean measured = false;
+        for (var emotion : com.vibematch.model.enums.ProfileEmotions.values()) {
+            Double value = snapshot.contentScores().get(emotion.name().toLowerCase(Locale.ROOT));
+            if (value == null) continue;
+            if (!EmotionProfiles.isUnit(value)) return false;
+            measured = true;
+        }
+        return measured;
+    }
+
+    /**
+     * The reading a video contributes to its creator's profile. A partial refresh does not
+     * replace an older complete measurement; otherwise any usable reading counts.
+     */
     public static EmotionAnalysisSnapshot snapshotForProfile(YoutubeShortCandidate video) {
-        if ((video.getAnalysisState() == YoutubeAnalysisState.ANALYSED
+        boolean currentEligible = (video.getAnalysisState() == YoutubeAnalysisState.ANALYSED
                 || (video.getAnalysisState() == YoutubeAnalysisState.FAILED || video.getAnalysisState() == YoutubeAnalysisState.ANALYSING)
                 && video.getAnalysedAt() != null)
-                && EmotionBlend.VERSION.equals(video.getMappingVersion()) && isComplete(video.getSourceSnapshot()))
+                && EmotionBlend.VERSION.equals(video.getMappingVersion());
+        if (currentEligible && isComplete(video.getSourceSnapshot()))
             return video.getSourceSnapshot();
         if (video.getAnalysisState() != YoutubeAnalysisState.PENDING
                 && video.getPreviousAnalysedAt() != null && isComplete(video.getPreviousAnalysis()))
             return video.getPreviousAnalysis();
+        if (currentEligible && isUsable(video.getSourceSnapshot()))
+            return video.getSourceSnapshot();
         return null;
     }
 

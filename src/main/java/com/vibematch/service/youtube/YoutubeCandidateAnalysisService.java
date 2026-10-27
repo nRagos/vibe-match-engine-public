@@ -2,7 +2,6 @@ package com.vibematch.service.youtube;
 import com.vibematch.dto.*;
 import com.vibematch.dto.gemini.*;
 import com.vibematch.dto.youtube.*;
-import com.vibematch.dto.imentiv.*;
 import com.vibematch.service.*;
 import com.vibematch.service.support.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +11,7 @@ import jakarta.annotation.PreDestroy;
 import java.util.*;
 import java.time.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
 /**
@@ -22,10 +22,11 @@ import java.util.function.BiConsumer;
  * does not change the stored blend, timeline, or creator-profile rebuilding rules.
  * </p>
  * <p>
- * Imentiv starts after Gemini settles, choosing its audio/text path on success
- * or one multimodal video job on failure. Configured transcripts or Gemini's summary
- * supply text on the successful Gemini path. Saved source input kinds distinguish both
- * paths, and incomplete fallback readings remain excluded from profile evidence.
+ * Gemini, Imentiv audio and Imentiv text run concurrently, and each covers for the others.
+ * Text analysis reads the Short's transcript from the transcript service. Once both Imentiv
+ * analyses have finished and at least one produced a reading, Gemini is not waited on: the
+ * analysis completes from the readings available and a late Gemini result is discarded.
+ * An analysis fails only when no source produced a reading.
  * </p>
  *
  * @author Gabriel Chetty
@@ -33,6 +34,8 @@ import java.util.function.BiConsumer;
 @Service
 public class YoutubeCandidateAnalysisService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(YoutubeCandidateAnalysisService.class);
+    static final String GEMINI_TOO_SLOW_REASON =
+            "Gemini had not finished when the Imentiv analyses completed, so the analysis went ahead without it.";
     private final YoutubeAnalysisPersistenceService persistence;
     private final GeminiYoutubeVideoAnalysisService gemini;
     private final YoutubeCreatorAnalysisLockRegistry locks;
@@ -40,23 +43,16 @@ public class YoutubeCandidateAnalysisService {
     private final ImentivTextEmotionService text;
     private final YoutubeTranscriptService transcript;
     private final YoutubeCommentPreparationService comments;
-    private final ImentivVideoEmotionService imentivVideo;
     private static final Duration ATTEMPT_TIMEOUT = Duration.ofSeconds(540);
-    private final ExecutorService executor = new ThreadPoolExecutor(3, 3, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(12),
+    // Three provider calls per analysis; an abandoned Gemini call can hold its thread until its timeout.
+    private final ExecutorService executor = new ThreadPoolExecutor(6, 6, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(12),
             task -> { var thread = new Thread(task, "emotion-provider"); thread.setDaemon(true); return thread; }, new ThreadPoolExecutor.AbortPolicy());
     @Autowired
     public YoutubeCandidateAnalysisService(YoutubeAnalysisPersistenceService persistence, GeminiYoutubeVideoAnalysisService gemini,
             YoutubeCreatorAnalysisLockRegistry locks, @Nullable ImentivAudioEmotionService audio, @Nullable ImentivTextEmotionService text,
-            @Nullable YoutubeTranscriptService transcript, @Nullable YoutubeCommentPreparationService comments,
-            @Nullable ImentivVideoEmotionService imentivVideo) {
+            @Nullable YoutubeTranscriptService transcript, @Nullable YoutubeCommentPreparationService comments) {
         this.persistence = persistence; this.gemini = gemini; this.locks = locks; this.audio = audio; this.text = text;
         this.transcript = transcript; this.comments = comments;
-        this.imentivVideo = imentivVideo;
-    }
-    public YoutubeCandidateAnalysisService(YoutubeAnalysisPersistenceService persistence, GeminiYoutubeVideoAnalysisService gemini,
-            YoutubeCreatorAnalysisLockRegistry locks, ImentivAudioEmotionService audio, ImentivTextEmotionService text,
-            YoutubeTranscriptService transcript, YoutubeCommentPreparationService comments) {
-        this(persistence, gemini, locks, audio, text, transcript, comments, null);
     }
     public YoutubeCandidateAnalysisService(YoutubeAnalysisPersistenceService persistence, GeminiYoutubeVideoAnalysisService gemini,
             YoutubeCreatorAnalysisLockRegistry locks, ImentivAudioEmotionService audio, ImentivTextEmotionService text) {
@@ -81,83 +77,56 @@ public class YoutubeCandidateAnalysisService {
                 replay(stored, progress); return stored;
             }
             Instant deadline = Instant.now().plus(ATTEMPT_TIMEOUT);
+            Future<VideoOutcome> video = null;
             try {
                 if (Thread.currentThread().isInterrupted()) throw new CancellationException("Analysis was cancelled.");
-                YoutubeVideoEmotionAnalysisResult videoResult = null;
-                RuntimeException geminiFailure = null;
+                // Whoever sets this first decides Gemini's part: Gemini finishing, or the
+                // analysis going ahead without it once the Imentiv analyses are done.
+                AtomicBoolean geminiSettled = new AtomicBoolean();
+                video = executor.submit(() -> runGemini(id, claim, geminiSettled, progress));
+                Future<ProviderEmotionResult> voice = executor.submit(() -> {
+                    requireTime(deadline);
+                    var result = audio == null || !audio.isEnabled() ? ProviderEmotionResult.unavailable("DISABLED")
+                        : audio.analyseDetailed(id, claim.watchUrl(), claim.publishedAt(), persistence.existingAudioJobId(id),
+                                job -> persistence.recordAudioJobId(id, claim.attemptId(), job),
+                                () -> Thread.currentThread().isInterrupted() || !Instant.now().isBefore(deadline));
+                    sourceEvent(progress, "imentiv", result);
+                    return result;
+                });
+                Future<ProviderEmotionResult> language = executor.submit(() -> {
+                    requireTime(deadline);
+                    var result = transcriptText(id, claim, deadline);
+                    sourceEvent(progress, "text", result);
+                    return result;
+                });
+                ProviderEmotionResult audioResult;
+                ProviderEmotionResult textResult;
                 try {
-                    // Gabriel: wait for the bounded Gemini chain before buying either Imentiv path.
-                    videoResult = await(executor.submit(() -> gemini.analyse(id, claim.watchUrl(), claim.durationSeconds())),
-                            earlier(deadline, Instant.now().plusSeconds(195)));
-                    // A returned payload must still be usable before choosing the cheaper companion path.
-                    Map<String, Double> geminiScores;
-                    try {
-                        if (videoResult == null || videoResult.aggregateScores() == null)
-                            throw new IllegalArgumentException("Missing Gemini scores");
-                        geminiScores = EmotionBlend.named(videoResult.aggregateScores());
-                    } catch (IllegalArgumentException invalidReading) {
-                        videoResult = null;
-                        throw new com.vibematch.service.exception.EmotionAnalysisException("Gemini returned unusable emotion scores.", invalidReading);
-                    }
-                    emit(progress, "gemini-complete", Map.of("scores", geminiScores));
-                } catch (RuntimeException failure) {
-                    if (!canUseFallback(failure)) throw failure;
-                    geminiFailure = failure;
-                    emit(progress, "gemini-skipped", Map.of("reason", AnalysisFailureDetails.message(failure)));
+                    audioResult = optional(voice, deadline, progress, "imentiv");
+                    textResult = optional(language, deadline, progress, "text");
+                } finally {
+                    if (!voice.isDone()) voice.cancel(true);
+                    if (!language.isDone()) language.cancel(true);
                 }
-                YoutubeAnalysisResponse result;
-                if (videoResult == null && imentivVideo != null && imentivVideo.isEnabled()) {
-                    emit(progress, "imentiv-fallback-started", Map.of("reason", "Gemini unavailable — using Imentiv analysis"));
-                    var fallback = await(executor.submit(() -> imentivVideo.analyse(id, claim.watchUrl(), claim.publishedAt(),
-                            deadline, persistence.existingVideoJob(id),
-                            job -> persistence.recordVideoJob(id, claim.attemptId(), job),
-                            (source, reading) -> sourceEvent(progress, source, reading))), deadline);
-                    result = persistence.completeDetailed(id, null, fallback.visual(), fallback.audio(), fallback.text(),
-                            fallback.frames(), claim.attemptId(), "IMENTIV_TRANSCRIPT");
+                boolean hasImentiv = audioResult.output() != null || textResult.output() != null;
+                YoutubeVideoEmotionAnalysisResult videoResult;
+                if (hasImentiv && geminiSettled.compareAndSet(false, true)) {
+                    video.cancel(true);
+                    log.warn("Gemini was still running for candidate {} after the Imentiv analyses finished; completing without it.", id);
+                    emit(progress, "gemini-skipped", Map.of("reason", GEMINI_TOO_SLOW_REASON));
+                    videoResult = null;
                 } else {
-                    var geminiReading = videoResult;
-                    Future<ProviderEmotionResult> voice = executor.submit(() -> {
-                        requireTime(deadline);
-                        return audio == null || !audio.isEnabled() ? ProviderEmotionResult.unavailable("DISABLED")
-                            : audio.analyseDetailed(id, claim.watchUrl(), claim.publishedAt(), persistence.existingAudioJobId(id),
-                                    job -> persistence.recordAudioJobId(id, claim.attemptId(), job),
-                                    () -> Thread.currentThread().isInterrupted() || !Instant.now().isBefore(deadline));
-                    });
-                    boolean transcriptEnabled = transcript != null && transcript.isEnabled();
-                    Future<ProviderEmotionResult> language = executor.submit(() -> {
-                        requireTime(deadline);
-                        if (text == null || !text.isEnabled()) return ProviderEmotionResult.unavailable("DISABLED");
-                        if (transcriptEnabled) {
-                            var words = transcript.fetchTranscript(id, claim.watchUrl());
-                            requireTime(deadline);
-                            return words.isEmpty() ? ProviderEmotionResult.unavailable("NO_SPEECH")
-                                    : text.analyseDetailed(id, words.get(), claim.publishedAt());
-                        }
-                        return geminiReading == null || geminiReading.contentSummary() == null || geminiReading.contentSummary().isBlank()
-                                ? ProviderEmotionResult.unavailable("NO_SUMMARY")
-                                : text.analyseDetailed(id, geminiReading.contentSummary(), claim.publishedAt());
-                    });
-                    ProviderEmotionResult audioResult;
-                    ProviderEmotionResult textResult;
-                    try {
-                        audioResult = optional(voice, deadline);
-                        sourceEvent(progress, "imentiv", audioResult);
-                        textResult = optional(language, deadline);
-                        sourceEvent(progress, "text", textResult);
-                    } finally {
-                        if (!voice.isDone()) voice.cancel(true);
-                        if (!language.isDone()) language.cancel(true);
-                    }
-                    if (videoResult == null && audioResult.output() == null && textResult.output() == null)
-                        throw geminiFailure == null ? new com.vibematch.service.exception.EmotionAnalysisException("No analysis source produced a reading.") : geminiFailure;
-                    result = transcriptEnabled
-                            ? persistence.completeDetailed(id, videoResult, audioResult, textResult, claim.attemptId(), "TRANSCRIPT")
-                            : persistence.completeDetailed(id, videoResult, audioResult, textResult, claim.attemptId());
+                    var outcome = await(video, deadline);
+                    videoResult = outcome.result();
+                    if (videoResult == null && !hasImentiv) throw outcome.failure() == null
+                            ? new com.vibematch.service.exception.EmotionAnalysisException("No analysis source produced a reading.") : outcome.failure();
                 }
+                var result = persistence.completeDetailed(id, videoResult, audioResult, textResult, claim.attemptId(), "TRANSCRIPT");
                 startComments(id);
                 emit(progress, "aggregation-complete", result);
                 return result;
             } catch (RuntimeException failure) {
+                if (video != null && !video.isDone()) video.cancel(true);
                 try { persistence.markFailed(id, claim.attemptId(), failure); }
                 catch (RuntimeException saveFailure) { log.warn("Could not record failure for candidate {}: {}", id, saveFailure.getClass().getSimpleName()); }
                 emit(progress, "analysis-failed", Map.of("error", AnalysisFailureDetails.message(failure)));
@@ -165,7 +134,47 @@ public class YoutubeCandidateAnalysisService {
             }
         });
     }
-    private static Instant earlier(Instant first, Instant second) { return first.isBefore(second) ? first : second; }
+
+    /** Gemini's visual reading. A failure is reported as skipped so the Imentiv signals can cover it. */
+    private VideoOutcome runGemini(UUID id, YoutubeAnalysisClaim claim, AtomicBoolean settled,
+            BiConsumer<String, Object> progress) {
+        YoutubeVideoEmotionAnalysisResult result = null;
+        Map<String, Double> scores = null;
+        RuntimeException failure = null;
+        try {
+            result = gemini.analyse(id, claim.watchUrl(), claim.durationSeconds());
+            if (result == null || result.aggregateScores() == null)
+                throw new com.vibematch.service.exception.EmotionAnalysisException("Gemini returned unusable emotion scores.");
+            try { scores = EmotionBlend.named(result.aggregateScores()); }
+            catch (IllegalArgumentException invalidReading) {
+                throw new com.vibematch.service.exception.EmotionAnalysisException("Gemini returned unusable emotion scores.", invalidReading);
+            }
+        } catch (RuntimeException geminiFailure) {
+            failure = geminiFailure;
+        }
+        if (!settled.compareAndSet(false, true)) {
+            log.info("Gemini finished for candidate {} after the analysis completed without it; its result was discarded.", id);
+            return new VideoOutcome(null, null);
+        }
+        if (failure != null) {
+            emit(progress, "gemini-skipped", Map.of("reason", AnalysisFailureDetails.message(failure)));
+            return new VideoOutcome(null, failure);
+        }
+        emit(progress, "gemini-complete", Map.of("scores", scores));
+        return new VideoOutcome(result, null);
+    }
+
+    /** Text analysis reads the transcript only; without a transcript service there is no text signal. */
+    private ProviderEmotionResult transcriptText(UUID id, YoutubeAnalysisClaim claim, Instant deadline) {
+        if (text == null || !text.isEnabled()) return ProviderEmotionResult.unavailable("DISABLED");
+        if (transcript == null || !transcript.isEnabled()) return ProviderEmotionResult.unavailable("NO_TRANSCRIPT_SERVICE");
+        var words = transcript.fetchTranscript(id, claim.watchUrl());
+        requireTime(deadline);
+        return words.isEmpty() ? ProviderEmotionResult.unavailable("NO_SPEECH")
+                : text.analyseDetailed(id, words.get(), claim.publishedAt());
+    }
+
+    private record VideoOutcome(YoutubeVideoEmotionAnalysisResult result, RuntimeException failure) {}
     private static void requireTime(Instant deadline) {
         if (Thread.currentThread().isInterrupted()) throw new CancellationException("Analysis was cancelled.");
         if (!Instant.now().isBefore(deadline))
@@ -187,11 +196,15 @@ public class YoutubeCandidateAnalysisService {
             throw cause instanceof RuntimeException runtime ? runtime : new CompletionException(cause);
         }
     }
-    private static ProviderEmotionResult optional(Future<ProviderEmotionResult> task, Instant deadline) {
+    /** An Imentiv signal that fails or times out is skipped; the other sources carry the analysis. */
+    private static ProviderEmotionResult optional(Future<ProviderEmotionResult> task, Instant deadline,
+            BiConsumer<String, Object> progress, String event) {
         try { return await(task, deadline); }
         catch (RuntimeException failure) {
             if (!canUseFallback(failure)) throw failure;
-            return ProviderEmotionResult.unavailable(Instant.now().isBefore(deadline) ? "FAILED" : "TIMED_OUT");
+            var skipped = ProviderEmotionResult.unavailable(Instant.now().isBefore(deadline) ? "FAILED" : "TIMED_OUT");
+            sourceEvent(progress, event, skipped);
+            return skipped;
         }
     }
     private static boolean canUseFallback(RuntimeException failure) {

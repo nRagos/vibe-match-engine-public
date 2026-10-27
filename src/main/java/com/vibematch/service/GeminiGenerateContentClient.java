@@ -1,7 +1,5 @@
 package com.vibematch.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,46 +11,41 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import javax.net.ssl.SSLException;
-import java.io.IOException;
-import java.io.InterruptedIOException;
-import java.net.SocketTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * One bounded, sequential model chain shared by Gemini-backed operations.
+ * Gemini generate-content client shared by Gemini-backed operations.
+ * <p>
+ * One primary model, plus at most one backup model that is tried once, only when the
+ * primary returns HTTP 503. No other failure moves to another model and nothing is retried.
+ * Only the first configured fallback is used; any further names are ignored.
+ * </p>
  *
  * @author Gabriel Chetty
  */
 @Component
 public class GeminiGenerateContentClient {
     private static final Logger log = LoggerFactory.getLogger(GeminiGenerateContentClient.class);
-    private static final ObjectMapper ERROR_JSON = new ObjectMapper();
     private final RestClient client;
     private final String apiKey;
     private final List<String> models;
-    private final Duration cooldown;
-    private final Clock clock;
-    // Keep expired deadlines: an in-flight success must not erase another request's cooldown.
-    private final Map<String, Instant> unavailableUntil = new ConcurrentHashMap<>();
 
+    /**
+     * @param cooldownSeconds accepted for configuration compatibility; the single-backup rule
+     *        has no cooldown
+     */
     @Autowired
     public GeminiGenerateContentClient(RestClient.Builder builder,
             @Value("${gemini.api-key:}") String apiKey,
             @Value("${gemini.model:gemini-3.7-flash}") String primaryModel,
-            @Value("${gemini.fallback-models:gemini-3.6-flash,gemini-3.5-flash-lite}") String fallbackModels,
+            @Value("${gemini.fallback-models:}") String fallbackModels,
             @Value("${gemini.fallback-cooldown-seconds:60}") int cooldownSeconds,
-            @Value("${gemini.request-timeout-seconds:60}") int timeoutSeconds) {
+            @Value("${gemini.request-timeout-seconds:300}") int timeoutSeconds) {
         this(withTimeout(builder, timeoutSeconds), apiKey, configuredModels(primaryModel, fallbackModels),
                 Duration.ofSeconds(cooldownSeconds), Clock.systemUTC());
     }
@@ -63,11 +56,10 @@ public class GeminiGenerateContentClient {
         if (distinctModels.isEmpty() || distinctModels.size() > 3 || distinctModels.stream().anyMatch(
                 name -> name == null || !name.matches("[A-Za-z0-9._-]+")))
             throw new IllegalArgumentException("Configure between one and three valid Gemini model names.");
-        this.models = List.copyOf(distinctModels);
-        if (cooldown.isNegative()) throw new IllegalArgumentException("Gemini cooldown cannot be negative.");
+        this.models = List.copyOf(distinctModels.stream().limit(2).toList());
+        if (distinctModels.size() > 2)
+            log.warn("Only the first Gemini fallback model is used; ignoring {}", distinctModels.stream().skip(2).toList());
         this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.cooldown = cooldown;
-        this.clock = clock;
         this.client = builder.baseUrl("https://generativelanguage.googleapis.com").build();
     }
 
@@ -86,118 +78,40 @@ public class GeminiGenerateContentClient {
     public String primaryModel() { return models.getFirst(); }
     public String cacheIdentity() { return String.join(",", models); }
 
+    /**
+     * Calls the primary model. Only when it is overloaded (HTTP 503) and a backup model is
+     * configured is that backup called, once. Every other failure, including timeouts and
+     * quota errors, is returned to the caller unchanged; nothing is retried.
+     */
     public GeneratedContent generate(Map<String, Object> request) {
         if (!isConfigured()) throw new IllegalStateException("Gemini is not configured.");
-        RestClientException lastFailure = null;
-        int attempts = 0;
-        for (String model : models) {
-            Instant retryAt = unavailableUntil.get(model);
-            if (retryAt != null && clock.instant().isBefore(retryAt)) continue;
-            if (attempts > 0) pauseBeforeFallback(attempts);
-            if (Thread.currentThread().isInterrupted())
-                throw new ResourceAccessException("Gemini request was cancelled.");
-            attempts++;
-            try {
-                String body = client.post().uri("/v1beta/models/{model}:generateContent", model)
-                        .header("x-goog-api-key", apiKey).body(request).retrieve().body(String.class);
-                if (!model.equals(primaryModel())) log.info("Gemini request used fallback model {}", model);
-                return new GeneratedContent(body, model);
-            } catch (RestClientResponseException failure) {
-                int status = failure.getStatusCode().value();
-                Duration wait = status == 429 ? modelQuotaCooldown(failure, model) : cooldown;
-                // Only a recorded per-model quota can use another model's allowance.
-                // Unclassified 429s, spending limits, authentication and bad requests stop here.
-                if (status == 429 ? wait == null : status != 500 && status != 502 && status != 503 && status != 504)
-                    throw failure;
-                coolDown(model, wait);
-                log.warn("Gemini model {} returned HTTP {}; cooldown={}s", model, status, wait.toSeconds());
-                lastFailure = failure;
-            } catch (RestClientException failure) {
-                // Response-body timeouts can be wrapped after the HTTP request succeeds.
-                // Continue the bounded model chain, but respect cancellation and TLS failures.
-                if (!isTransientTransportFailure(failure)) throw failure;
-                coolDown(model, cooldown);
-                log.warn("Gemini model {} had a transport failure; cooldown={}s", model, cooldown.toSeconds());
-                // Spring can wrap body-reading failures in a generic RestClientException.
-                // Preserve the transport category for callers after the chain is exhausted.
-                lastFailure = failure instanceof ResourceAccessException ? failure
-                        : new ResourceAccessException("Gemini connection failed or timed out.", new IOException(failure));
-            }
-        }
-        if (lastFailure != null) throw lastFailure;
-        throw new ModelsCoolingDownException();
-    }
-
-    private void coolDown(String model, Duration wait) {
-        Instant retryAt = clock.instant().plus(wait);
-        unavailableUntil.merge(model, retryAt, (current, next) -> current.isAfter(next) ? current : next);
-    }
-
-    /** Keep an exhausted model out of subsequent requests until its provider retry time. */
-    private Duration modelQuotaCooldown(RestClientResponseException failure, String model) {
+        String primary = primaryModel();
         try {
-            JsonNode error = ERROR_JSON.readTree(failure.getResponseBodyAsString()).path("error");
-            if (!"RESOURCE_EXHAUSTED".equals(error.path("status").asText())) return null;
-            boolean modelQuota = false;
-            Duration wait = cooldown.compareTo(Duration.ofSeconds(60)) > 0 ? cooldown : Duration.ofSeconds(60);
-            for (JsonNode detail : error.path("details")) {
-                if ("type.googleapis.com/google.rpc.QuotaFailure".equals(detail.path("@type").asText())) {
-                    JsonNode violations = detail.path("violations");
-                    if (!violations.isArray() || violations.isEmpty()) return null;
-                    for (JsonNode violation : violations) {
-                        if (!model.equals(violation.path("quotaDimensions").path("model").asText())
-                                || !violation.path("quotaMetric").asText().matches(
-                                "generativelanguage\\.googleapis\\.com/generate_content_(?:(?:free|paid)_tier_)?(?:requests|input_token_count|output_token_count)"))
-                            return null;
-                        modelQuota = true;
-                    }
-                } else if ("type.googleapis.com/google.rpc.RetryInfo".equals(detail.path("@type").asText())) {
-                    String delay = detail.path("retryDelay").asText();
-                    if (delay.matches("\\d+(?:\\.\\d{1,9})?s"))
-                        wait = longer(wait, Duration.parse("PT" + delay.replace('s', 'S')));
-                }
-            }
-            if (!modelQuota) return null;
-            String retryAfter = failure.getResponseHeaders() == null ? null
-                    : failure.getResponseHeaders().getFirst("Retry-After");
-            if (retryAfter != null) {
-                try {
-                    Duration delay = retryAfter.matches("\\d+") ? Duration.ofSeconds(Long.parseLong(retryAfter))
-                            : Duration.between(clock.instant(), ZonedDateTime.parse(retryAfter, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant());
-                    wait = longer(wait, delay);
-                } catch (IllegalArgumentException | java.time.DateTimeException ignored) {
-                    // A malformed optional header must not erase a valid model-specific quota.
-                }
-            }
-            // Validate the resulting deadline before deciding that this response is recoverable.
-            clock.instant().plus(wait);
-            return wait;
-        } catch (IOException | RuntimeException invalidMetadata) {
-            return null;
+            return call(primary, request);
+        } catch (RestClientResponseException failure) {
+            if (failure.getStatusCode().value() != 503 || models.size() < 2) throw failure;
+            String backup = models.get(1);
+            log.warn("Gemini model {} is unavailable (HTTP 503); trying backup model {} once", primary, backup);
+            return call(backup, request);
         }
     }
 
-    private static Duration longer(Duration first, Duration second) {
-        return first.compareTo(second) >= 0 ? first : second;
-    }
-
-    private static boolean isTransientTransportFailure(RestClientException failure) {
-        if (Thread.currentThread().isInterrupted()) return false;
-        boolean ioFailure = false;
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SSLException || cause instanceof InterruptedException
-                    || (cause instanceof InterruptedIOException && !(cause instanceof SocketTimeoutException)))
-                return false;
-            if (cause instanceof IOException) ioFailure = true;
-        }
-        return ioFailure;
-    }
-
-    private static void pauseBeforeFallback(int attempts) {
-        try { Thread.sleep(250L * attempts + ThreadLocalRandom.current().nextLong(100)); }
-        catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new ResourceAccessException("Gemini request was cancelled.");
+    private GeneratedContent call(String model, Map<String, Object> request) {
+        if (Thread.currentThread().isInterrupted()) throw new ResourceAccessException("Gemini request was cancelled.");
+        try {
+            String body = client.post().uri("/v1beta/models/{model}:generateContent", model)
+                    .header("x-goog-api-key", apiKey).body(request).retrieve().body(String.class);
+            return new GeneratedContent(body, model);
+        } catch (RestClientResponseException | ResourceAccessException failure) {
+            throw failure;
+        } catch (RestClientException failure) {
+            // Spring wraps a response-body read timeout in a generic RestClientException;
+            // keep it in the transport category so callers report it as a timeout.
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                if (cause instanceof java.io.IOException io)
+                    throw new ResourceAccessException("Gemini connection failed or timed out.", io);
+            }
+            throw failure;
         }
     }
 

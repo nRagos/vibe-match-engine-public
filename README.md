@@ -81,7 +81,7 @@ YOUTUBE_API_KEY=your_youtube_data_api_key_here
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
 # Imentiv AI (optional -- audio and text analysis disabled when blank)
 IMENTIV_API_KEY=your_imentiv_api_key_here
-# Transcript service for text analysis (blank uses Gemini's summary instead)
+# Transcript service for text analysis (blank disables text analysis)
 TRANSCRIPT_SERVICE_URL=http://localhost:8000
 TRANSCRIPT_READ_TIMEOUT_SECONDS=120
 # Audience insight from comments (export only, never scored)
@@ -93,37 +93,25 @@ YOUTUBE_ANALYSIS_REFRESH_DAILY_LIMIT=5
 Keep API keys in `.env`; never hardcode or commit them. Gemini-backed analysis
 requires `GEMINI_API_KEY`, YouTube discovery requires `YOUTUBE_API_KEY`, and
 Imentiv audio and text analysis requires `IMENTIV_API_KEY` (optional). Text
-analysis reads the Short's transcript when `TRANSCRIPT_SERVICE_URL` points at a
-running transcript service, and Gemini's content summary otherwise.
+analysis reads the Short's transcript, so it also needs `TRANSCRIPT_SERVICE_URL`
+pointing at a running transcript service; without one there is no text signal.
 
-The example environment file configures this model order:
+Gemini settings:
 
 ```env
 GEMINI_MODEL=gemini-3.7-flash
-GEMINI_FALLBACK_MODELS=gemini-3.6-flash,gemini-3.5-flash-lite
-GEMINI_FALLBACK_COOLDOWN_SECONDS=60
-GEMINI_REQUEST_TIMEOUT_SECONDS=60
+# Optional -- one backup model, tried once only when the primary returns HTTP 503
+GEMINI_FALLBACK_MODELS=
+# Optional -- longest wait for one Gemini response (default 300)
+GEMINI_REQUEST_TIMEOUT_SECONDS=300
 ```
 
-For HTTP 500, 502, 503, or 504 and transport timeouts, the backend tries the next
-available model, sequentially, with at most one call per model and three calls
-total. Failed models are skipped for the configured cooldown across requests.
-A 429 can also use a backup when Google's structured quota details identify
-only request/token limits for the attempted model. That model remains skipped
-for at least 60 seconds, or longer when `RetryInfo` or `Retry-After` requests it.
-Unclassified or account-wide quotas, spending limits, billing, authentication,
-permissions, invalid requests, cancellation, TLS failures, unusable briefs, and
-malformed outputs stop the operation. There are no background retries. Each
-provider call has a five-second connection timeout and the configured response
-timeout. A timed-out call may still have been processed by the provider.
-
-The same fallback client serves campaign suggestions, YouTube analysis, and
-image/frame analysis. Results retain the actual responding model/version; cached
-suggestions retain that metadata too. Fallback does not restart Imentiv or consume
-another local video-refresh allowance. Gemini's own limits still apply to each
-provider call, and availability across the three models is not guaranteed.
-Set `GEMINI_FALLBACK_MODELS=` to disable fallback. Restart the backend after
-changing these settings; the cooldown is held in memory and resets on restart.
+Gemini calls the primary model. Only when it returns HTTP 503 (overloaded) and a
+backup model is set is that backup called, once. Every other failure, including
+timeouts, quota errors and other server errors, is reported as is, and nothing is
+retried. If more than one fallback model is listed, only the first is used. The
+same client serves campaign suggestions, YouTube analysis and image/frame
+analysis, and results record the model that actually responded.
 
 ### 4. Start the Database
 
@@ -222,9 +210,8 @@ The Android app loads this same site instead of a copy bundled into the APK (`se
 
 The transcript service downloads a Short's audio with yt-dlp and transcribes it
 with Whisper, so Imentiv's text model can analyse what is said. Run it locally
-only if you want transcript-based text analysis on your machine. Without it,
-text analysis uses Gemini's content summary. See `fastapi-service/README.md` for
-details.
+only if you want text analysis on your machine. Without it, analysis continues
+with the other signals. See `fastapi-service/README.md` for details.
 
 ```bash
 cd fastapi-service
@@ -281,41 +268,33 @@ Creator videos are discovered through YouTube Data API v3 and analysed from thei
 public YouTube watch URLs. The backend does not download, proxy, or store YouTube
 video files; only the transcript service fetches a Short's audio to transcribe it.
 
-Each candidate Short waits for the configured Gemini model chain before choosing
-one of two analysis paths:
+Each candidate Short is analysed by three signals that run at the same time:
 
-- **Gemini succeeds:** Gemini supplies the video reading, then Imentiv audio
-  reads vocal expression and Imentiv text reads the Short's transcript when `TRANSCRIPT_SERVICE_URL` is
-  set, and Gemini's content summary otherwise (needs `IMENTIV_API_KEY`). Videos
-  without speech skip the transcript path.
-- **Gemini is unavailable or returns unusable scores:** one Imentiv video job
-  requests facial, voice and spoken-transcript text analysis for the whole video
-  at one frame per second. Linked audio and text results are read from that job;
-  no separate audio or text jobs are purchased for this path.
+- **Gemini** reads the visual track from the public watch URL.
+- **Imentiv audio** reads vocal expression (needs `IMENTIV_API_KEY`).
+- **Imentiv text** reads the Short's transcript from the transcript service
+  (needs `IMENTIV_API_KEY` and `TRANSCRIPT_SERVICE_URL`). Videos without speech
+  skip this signal.
 
-The signals are blended per emotion with base weights of visual 0.60, Imentiv
+The signals are blended per emotion with base weights of Gemini 0.60, Imentiv
 audio 0.40 and Imentiv text 0.20, renormalised over the sources that actually
-measured that emotion. Gemini and Imentiv facial analysis exclusively share the
-visual slot. The Short's stored scores are this blend. Facial and voice mappings
-cover six emotion axes; trust and anticipation come from measured text or Gemini
-scores. Neutral and contempt do not become invented emotion strengths.
+measured that emotion. The Short's stored scores are this blend. Voice mappings
+cover six emotion axes; trust and anticipation come from text or Gemini.
 
-Gemini uses its bounded model chain as described above. Full Imentiv fallback
-also applies when all Gemini models are cooling down or Gemini is unconfigured.
-Invalid input and cancellation do not start paid fallback. Attempts have a
-540-second deadline, including at most 300 seconds of Imentiv polling. The saved
-video job is reused after interruption; an uncertain submission blocks automatic
-resubmission to avoid duplicate charges. Authentication, credit and rejected-media
-errors stop that attempt. Setting `IMENTIV_VIDEO_FALLBACK_ENABLED=false` disables
-the video path and retains the existing companion-source behaviour.
+The signals cover for one another. If Gemini fails, or is still running once
+both Imentiv analyses have finished, the analysis completes from the Imentiv
+readings and any late Gemini result is discarded. If Imentiv fails, Gemini
+completes the analysis alone. An analysis fails only when no signal produced a
+reading. Attempts have a 540-second deadline, including at most 300 seconds of
+Imentiv polling, and a saved Imentiv job is reused after an interruption.
 
-Missing readings remain null. Partial analyses are displayed, but only complete
-eight-emotion readings contribute to a matching profile. An incomplete refresh
-preserves the last complete profile and its original evidence time. Accepted
-results, timeline, profile evidence and matching invalidation are committed
-together. Facial observations describe the content, without identifying the
-creator or inferring personality. No raw media, face images or transcript text
-are added to storage.
+Missing readings remain null. A partial reading, such as audio without trust or
+anticipation, updates the creator profile only for the emotions it measured; the
+other emotions keep their earlier values. A partial refresh of a Short that
+already has a complete reading keeps the complete one for the profile.
+
+The Imentiv video job (`IMENTIV_VIDEO_FALLBACK_ENABLED`) is not part of this flow
+and is off by default, because Imentiv audio and text already cover for Gemini.
 
 Configure the API keys in `.env`:
 
@@ -325,18 +304,9 @@ GEMINI_API_KEY=your_gemini_api_key
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
 # Optional -- audio and text analysis disabled when blank
 IMENTIV_API_KEY=your_imentiv_api_key_here
-IMENTIV_VIDEO_FALLBACK_ENABLED=true
-IMENTIV_VIDEO_PROCESSING_FPS=1
-# Optional -- text analysis uses Gemini's summary when blank
+# Optional -- text analysis disabled when blank
 TRANSCRIPT_SERVICE_URL=http://localhost:8000
 ```
-
-The opt-in `LiveImentivVideoFallbackTest` uses only the disposable local database
-`emotion_fallback_live` on port 55432. Enable it with
-`VIBEMATCH_LIVE_FULL_FALLBACK=true` and run that test alone. It injects three
-offline Gemini failures, permits at most one new Imentiv video submission and
-reuses its persisted job on subsequent checks. It never calls separate audio or
-text submission services. Keep the database between checks to retain that fence.
 
 Open `http://localhost:5173/analysecreator` to choose an existing creator or
 enter a new creator, find every likely Short among their latest 10 uploads, and

@@ -34,13 +34,17 @@ class YoutubeAnalysisPersistenceServiceTest {
     private YoutubeVideoEmotionAnalysisResult gemini(YoutubeShortCandidate candidate) {
         return new YoutubeVideoEmotionAnalysisResult(candidate.getId(),"test-model","test-prompt",new PlutchikScores(.8,.8,0,0,0,0,0,0),"joy",1,List.of(),List.of(),"Summary");
     }
-    @Test void partialFallbackKeepsItsReadingsButDoesNotCreateASyntheticEightEmotionProfile() {
+    @Test void partialReadingUpdatesTheProfileOnlyForTheEmotionsItMeasured() {
         var current=candidate("partial","2026-10-02T00:00:00Z");
         var voice=new ProviderEmotionResult(new ContentEmotionOutput("voice",ContentSignalType.AUDIO_ANALYSIS,current.getPublishedAt(),Map.of(ProfileEmotions.JOY,.7),1),"voice-job",List.of(),List.of());
         var result=service.completeDetailed(current.getId(),null,voice,null,current.getAttemptId(),"TRANSCRIPT");
         assertEquals(.7,result.contentScores().get("joy"),1e-12);
-        assertNull(result.contentScores().get("trust"));assertNull(creator.getEmotionalProfile());
-        verify(handler,never()).rebuildCreatorProfile(any(),any());
+        assertNull(result.contentScores().get("trust"));
+        @SuppressWarnings("unchecked") ArgumentCaptor<List<ContentEmotionOutput>> readings=ArgumentCaptor.forClass(List.class);
+        verify(handler).rebuildCreatorProfile(eq(creator),readings.capture());
+        var measured=readings.getValue().getFirst().emotionScores();
+        assertEquals(Set.of(ProfileEmotions.JOY),measured.keySet());
+        assertEquals(.7,measured.get(ProfileEmotions.JOY),1e-9);
     }
     @Test void partialRefreshPreservesTheCompleteProfileAndItsOriginalEvidenceTime() {
         var current=candidate("retained","2026-10-02T00:00:00Z");
@@ -60,10 +64,13 @@ class YoutubeAnalysisPersistenceServiceTest {
         var partial=new ProviderEmotionResult(new ContentEmotionOutput("voice",ContentSignalType.AUDIO_ANALYSIS,current.getPublishedAt(),Map.of(ProfileEmotions.JOY,.2),1),"voice",List.of(),List.of());
         service.completeDetailed(current.getId(),null,partial,null,claim.attemptId());
         assertSame(original,current.getPreviousAnalysis());assertEquals(previousTime,current.getPreviousAnalysedAt());
-        assertSame(coverage,creator.getEmotionalProfile().getEvidenceCoverage());
-        assertEquals(previousTime,coverage.lastAnalysedAt());
+        // The profile is rebuilt from the retained complete reading, not the partial refresh.
+        @SuppressWarnings("unchecked") ArgumentCaptor<List<ContentEmotionOutput>> readings=ArgumentCaptor.forClass(List.class);
+        verify(handler).rebuildCreatorProfile(eq(creator),readings.capture());
+        assertEquals(.8,readings.getValue().getFirst().emotionScores().get(ProfileEmotions.JOY),1e-12);
+        assertEquals(coverage,creator.getEmotionalProfile().getEvidenceCoverage());
+        assertEquals(previousTime,creator.getEmotionalProfile().getEvidenceCoverage().lastAnalysedAt());
         assertEquals(.2,current.getSourceSnapshot().contentScores().get("joy"),1e-12);
-        verifyNoInteractions(handler,scores);
     }
     @Test void videoJobUpdatesAreFencedAndResumeMetadataSurvivesAProviderFailure() {
         var current=candidate("job","2026-10-02T00:00:00Z");

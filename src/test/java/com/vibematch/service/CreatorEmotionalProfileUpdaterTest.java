@@ -214,6 +214,28 @@ class CreatorEmotionalProfileUpdaterTest {
     }
 
     @Test
+    void rebuildBlendsEachEmotionOnlyAcrossTheItemsThatMeasuredIt() {
+        CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
+                new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))
+        );
+        Creator creator = Creator.builder().name("Creator").build();
+        List<ContentEmotionOutput> chronologicalHistory = List.of(
+                ContentEmotionOutput.defaultImportance("complete", ContentSignalType.VISUAL_ANALYSIS,
+                        NOW.minusSeconds(120), Map.of(ProfileEmotions.JOY, 0.4, ProfileEmotions.TRUST, 0.6)),
+                // an audio-only reading: no trust measurement
+                ContentEmotionOutput.defaultImportance("audio-only", ContentSignalType.AUDIO_ANALYSIS,
+                        NOW.minusSeconds(60), Map.of(ProfileEmotions.JOY, 0.8)));
+
+        EmotionalProfile rebuilt = updater.rebuildCreatorEmotionalProfile(creator, chronologicalHistory);
+
+        // joy: the newer item carries 2/3 of the weight; trust keeps the only value measured
+        assertEquals(0.4 / 3 + 0.8 * 2 / 3, rebuilt.getEmotions().getWeight(ProfileEmotions.JOY), 1e-9);
+        assertEquals(0.6, rebuilt.getEmotions().getWeight(ProfileEmotions.TRUST), 1e-9);
+        assertEquals(0.0, rebuilt.getEmotions().getWeight(ProfileEmotions.FEAR), 1e-9);
+        assertEquals(2, creator.getAnalysedContentCount());
+    }
+
+    @Test
     void rebuildReplacesAnExistingMultiSegmentArcInPlaceWithoutAccumulating() {
         CreatorEmotionalProfileUpdater updater = new CreatorEmotionalProfileUpdater(
                 new CreatorEmotionalProfileBuilder(Clock.fixed(NOW, ZoneOffset.UTC))

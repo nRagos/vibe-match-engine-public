@@ -26,9 +26,11 @@ server:
 gemini:
   api-key: ${GEMINI_API_KEY:}
   model: ${GEMINI_MODEL:gemini-3.7-flash}
-  fallback-models: ${GEMINI_FALLBACK_MODELS:${GEMINI_FALLBACK_MODEL:gemini-3.6-flash,gemini-3.5-flash-lite}}
+  # one backup model, tried once only when the primary returns HTTP 503; blank disables it
+  fallback-models: ${GEMINI_FALLBACK_MODELS:${GEMINI_FALLBACK_MODEL:}}
   fallback-cooldown-seconds: ${GEMINI_FALLBACK_COOLDOWN_SECONDS:60}
-  request-timeout-seconds: ${GEMINI_REQUEST_TIMEOUT_SECONDS:${GEMINI_READ_TIMEOUT_SECONDS:60}}
+  # longest wait for one Gemini response; a stalled call fails instead of hanging the analysis
+  request-timeout-seconds: ${GEMINI_REQUEST_TIMEOUT_SECONDS:${GEMINI_READ_TIMEOUT_SECONDS:300}}
   fallback-model: ${GEMINI_FALLBACK_MODEL:}
   read-timeout-seconds: ${GEMINI_READ_TIMEOUT_SECONDS:300}
 
@@ -49,7 +51,7 @@ youtube:
 
 
 transcript:
-  # FastAPI transcript service root; blank uses Gemini-summary text analysis instead
+  # FastAPI transcript service root; blank disables text analysis
   base-url: ${TRANSCRIPT_SERVICE_URL:}
   read-timeout-seconds: ${TRANSCRIPT_READ_TIMEOUT_SECONDS:120}
 
@@ -59,7 +61,8 @@ imentiv:
   poll-interval-ms: 3000
   poll-timeout-seconds: 300
   video-fallback:
-    enabled: ${IMENTIV_VIDEO_FALLBACK_ENABLED:true}
+    # not part of the analysis flow: Imentiv audio and text already cover for Gemini
+    enabled: ${IMENTIV_VIDEO_FALLBACK_ENABLED:false}
     processing-fps: ${IMENTIV_VIDEO_PROCESSING_FPS:1}
   # audience emotion from comments: an export-only insight, never part of scoring
   audience:

@@ -134,21 +134,28 @@ public class CreatorEmotionalProfileUpdater {
             throw new IllegalArgumentException("chronologicalContentOutputs must not be empty");
         }
 
-        EmotionVector rebuiltVector = null;
+        // Each emotion is blended only across the items that measured it, with the same
+        // recency weighting per item. A partial reading (e.g. audio without trust or
+        // anticipation) moves the emotions it measured and leaves the rest to earlier items.
+        EnumMap<ProfileEmotions, Double> blendedScores = new EnumMap<>(ProfileEmotions.class);
+        EnumMap<ProfileEmotions, Integer> measuredCounts = new EnumMap<>(ProfileEmotions.class);
         EmotionalProfile latestContentProfile = null;
-        int previousContentCount = 0;
 
         for (ContentEmotionOutput output : chronologicalContentOutputs) {
-            EmotionalProfile contentProfile = builder.buildCreatorEmotionalProfile(List.of(output));
-            rebuiltVector = rebuiltVector == null
-                    ? contentProfile.getEmotions()
-                    : blendWithNewContent(
-                            rebuiltVector,
-                            contentProfile.getEmotions(),
-                            previousContentCount);
-            latestContentProfile = contentProfile;
-            previousContentCount++;
+            latestContentProfile = builder.buildCreatorEmotionalProfile(List.of(output));
+            for (ProfileEmotions emotion : ProfileEmotions.values()) {
+                Double value = output.emotionScores().get(emotion);
+                if (value == null) continue;
+                int previous = measuredCounts.getOrDefault(emotion, 0);
+                double influence = calculateNewContentInfluence(previous);
+                blendedScores.put(emotion, previous == 0 ? value
+                        : blendedScores.get(emotion) * (1.0 - influence) + value * influence);
+                measuredCounts.put(emotion, previous + 1);
+            }
         }
+        // An emotion no item has measured has no evidence yet and reads as zero.
+        for (ProfileEmotions emotion : ProfileEmotions.values()) blendedScores.putIfAbsent(emotion, 0.0);
+        EmotionVector rebuiltVector = EmotionScoreNormalizer.toIntensityEmotionVector(blendedScores);
 
         // the vector above is deliberately built one item at a time so each arriving item gets
         // its recency weighting - but the arc needs a segment per analysed item, not just the
