@@ -30,6 +30,24 @@ function readBlob(blob, array = false) {
 }
 
 describe("non-AI download generation", () => {
+    it.each(["text", "csv", "xlsx", "pdf"])("exports saved fallback provenance in %s without substituting newer evidence", async kind => {
+        const coverage = { contributingVideoCount: 2, lastAnalysedAt: "2026-10-27T08:00:00Z",
+            sourceVideoCounts: { imentivVisual: 2, imentivAudio: 2, imentivText: 2 }, sourceInputKinds: { imentivText: ["IMENTIV_TRANSCRIPT"] } };
+        const saved = { ...creator, matchExplanation: { evidenceCoverage: coverage }, evidenceCoverage: { ...coverage, contributingVideoCount: 99 } };
+        if (kind === "pdf") await exportAsPdf([saved], { campaignName: "QA", vibeThreshold: 70 });
+        else await (kind === "text" ? exportProfileAsTxt : kind === "csv" ? exportProfileAsCsv : exportProfileAsXlsx)(saved, null, "QA");
+        if (kind === "xlsx") {
+            const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(Buffer.from(await readBlob(blobs[0], true)));
+            const sheet = workbook.getWorksheet("Profile");
+            const rows = sheet.getSheetValues().flat().filter(value => typeof value === "string").join(" ");
+            expect(rows).toContain("Visual - Imentiv"); expect(rows).toContain("spoken transcript produced by Imentiv");
+            expect(rows).toContain("2 of 2 videos"); expect(rows).not.toContain("99");
+        } else {
+            const output = await readBlob(blobs[0]);
+            expect(output).toContain("Visual - Imentiv"); expect(output).toContain("2 of 2 videos");
+            expect(output).not.toContain("99 of 99");
+        }
+    });
     const audience = { vibes: { joy: 80, trust: 60 }, rawEmotions: { amusement: 45 }, commentCount: 120, shortsAnalysed: 3 };
     it.each(["text", "csv", "xlsx"])("preserves the audience insight separately in a %s dossier", async kind => {
         const fn = kind === "text" ? exportProfileAsTxt : kind === "csv" ? exportProfileAsCsv : exportProfileAsXlsx;

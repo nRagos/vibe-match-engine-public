@@ -58,6 +58,9 @@ imentiv:
   base-url: https://api.imentiv.ai
   poll-interval-ms: 3000
   poll-timeout-seconds: 300
+  video-fallback:
+    enabled: ${IMENTIV_VIDEO_FALLBACK_ENABLED:true}
+    processing-fps: ${IMENTIV_VIDEO_PROCESSING_FPS:1}
   # audience emotion from comments: an export-only insight, never part of scoring
   audience:
     enabled: ${IMENTIV_AUDIENCE_ENABLED:true}

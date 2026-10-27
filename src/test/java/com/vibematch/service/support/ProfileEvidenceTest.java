@@ -26,7 +26,7 @@ class ProfileEvidenceTest {
     @Test void countsDistinctCurrentContributorsAndMeasuredZeroButExcludesUnavailableSources() {
         var first=video("first","2026-10-01T00:00:00Z");
         var second=video("second","2026-10-25T12:30:00Z");
-        var failed=video("failed","2026-10-26T00:00:00Z"); failed.setAnalysisState(YoutubeAnalysisState.FAILED);
+        var failed=video("failed","2026-10-26T00:00:00Z"); failed.setAnalysisState(YoutubeAnalysisState.FAILED); failed.setSourceSnapshot(null);
         var pending=video("pending","2026-10-27T00:00:00Z"); pending.setAnalysisState(YoutubeAnalysisState.PENDING);
         var old=video("old","2026-10-28T00:00:00Z"); old.setMappingVersion("OLD");
         var missing=video("missing","2026-10-29T00:00:00Z"); missing.setSourceSnapshot(null);
@@ -45,5 +45,19 @@ class ProfileEvidenceTest {
         var updater=new CreatorEmotionalProfileUpdater(new CreatorEmotionalProfileBuilder());
         updater.updateCreatorEmotionalProfile(creator,List.of(ContentEmotionOutput.defaultImportance("generic",ContentSignalType.VISUAL_ANALYSIS,null,Map.of(ProfileEmotions.JOY,.7))));
         assertNull(creator.getEmotionalProfile().getEvidenceCoverage());
+    }
+    @Test void retainedCompleteEvidenceUsesItsOriginalScoresAndTimeAfterAPartialRefresh() {
+        var clip = video("retained", "2026-10-01T00:00:00Z");
+        var original = clip.getSourceSnapshot(); var originalTime = clip.getAnalysedAt();
+        clip.setPreviousAnalysis(original); clip.setPreviousAnalysedAt(originalTime);
+        clip.setSourceSnapshot(new EmotionAnalysisSnapshot(EmotionBlend.VERSION,Map.of(),Map.of("joy",.9),Map.of()));
+        clip.setAnalysedAt(Instant.parse("2026-10-27T00:00:00Z"));
+        assertSame(original,ProfileEvidence.snapshotForProfile(clip));
+        var contributors = ProfileEvidence.contributingVideos(List.of(clip,clip));
+        assertEquals(1,contributors.size());
+        assertEquals(originalTime,ProfileEvidence.coverage(contributors).lastAnalysedAt());
+        assertEquals(1,ProfileEvidence.coverage(contributors).sourceVideoCounts().get("gemini"));
+        clip.setPreviousAnalysedAt(null);
+        assertTrue(ProfileEvidence.contributingVideos(List.of(clip)).isEmpty(),"Unknown historical times cannot be invented");
     }
 }

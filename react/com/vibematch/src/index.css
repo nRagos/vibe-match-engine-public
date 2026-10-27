@@ -1745,6 +1745,20 @@ a {
     transition: transform 0.2s ease;
 }
 
+.content-thumb-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+    padding: 1rem;
+    color: var(--text);
+    font-size: .8rem;
+    text-align: center;
+}
+
 .content-tile:hover .content-thumb img {
     transform: scale(1.04);
 }
@@ -2640,6 +2654,11 @@ a {
     align-items: center;
 }
 
+/* Gabriel: a missing thumbnail leaves the title the full card width. */
+.candidate-card-text-only {
+    grid-template-columns: minmax(0, 1fr);
+}
+
 .candidate-thumbnail {
     width: 100%;
     aspect-ratio: 16 / 9;
@@ -2976,6 +2995,8 @@ textarea.form-input {
 .provider-reading { display: flex; gap: .5rem; align-items: center; margin: .25rem 0; }
 .provider-reading .progress-track { flex: 1; }
 .provider-reading small { width: 40px; text-align: right; }
+/* Gabriel: provider names keep the per-source view readable without relying on colour. */
+.provider-reading-label { flex: 0 0 3rem; font-size: .75rem; color: var(--text-h); }
 .controlled-youtube-player { height: clamp(220px, 34dvh, 340px); min-width: 200px; overflow: hidden; border-radius: var(--radius); background: #090d12; }
 .controlled-youtube-player iframe { width: 100%; height: 100%; border: 0; }
 

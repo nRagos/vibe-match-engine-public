@@ -3,6 +3,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vibematch.dto.*;
 import com.vibematch.dto.gemini.*;
 import com.vibematch.dto.youtube.*;
+import com.vibematch.dto.imentiv.*;
 import com.vibematch.model.*;
 import com.vibematch.model.enums.*;
 import com.vibematch.repository.*;
@@ -81,7 +82,10 @@ public class YoutubeAnalysisPersistenceService {
                     .setParameter("day", LocalDate.now(clock)).setParameter("limit", refreshDailyLimit).getResultList();
             if (refreshDailyLimit <= 0 || accepted.isEmpty()) throw new YoutubeQuotaExceededException("Today's analysis refresh allowance is exhausted. Try tomorrow.");
         }
-        if (candidate.getSourceSnapshot() != null) candidate.setPreviousAnalysis(candidate.getSourceSnapshot());
+        if (ProfileEvidence.isComplete(candidate.getSourceSnapshot())) {
+            candidate.setPreviousAnalysis(candidate.getSourceSnapshot());
+            candidate.setPreviousAnalysedAt(candidate.getAnalysedAt());
+        }
         candidate.setAttemptId(UUID.randomUUID()); candidate.setAnalysisState(YoutubeAnalysisState.ANALYSING);
         candidate.setAnalysisStartedAt(clock.instant()); candidate.setFailureDetails(null);
         candidateRepository.saveAndFlush(candidate);
@@ -104,43 +108,60 @@ public class YoutubeAnalysisPersistenceService {
     @Transactional
     public YoutubeAnalysisResponse completeDetailed(UUID id, YoutubeVideoEmotionAnalysisResult gemini,
             ProviderEmotionResult audio, ProviderEmotionResult text, UUID attemptId, String textInputKind) {
-        if (gemini == null && (audio == null || audio.output() == null) && (text == null || text.output() == null))
+        return completeDetailed(id, gemini, null, audio, text, List.of(), attemptId, textInputKind);
+    }
+    @Transactional
+    public YoutubeAnalysisResponse completeDetailed(UUID id, YoutubeVideoEmotionAnalysisResult gemini,
+            ProviderEmotionResult visual, ProviderEmotionResult audio, ProviderEmotionResult text,
+            List<ImentivVisualFrame> frames, UUID attemptId, String textInputKind) {
+        if (gemini == null && (visual == null || visual.output() == null)
+                && (audio == null || audio.output() == null) && (text == null || text.output() == null))
             throw new IllegalArgumentException("At least one provider must supply an emotion reading.");
         UUID creatorId = getCreatorId(id);
         Creator creator = creatorRepository.findByIdForUpdate(creatorId).orElseThrow(() -> new IllegalArgumentException("Creator not found"));
         YoutubeShortCandidate candidate = refreshForUpdate(detailed(id));
         if (candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSING || (attemptId != null && !attemptId.equals(candidate.getAttemptId())))
             throw new YoutubeConflictException("This analysis attempt has expired.");
-        var snapshot = EmotionBlend.snapshot(gemini, audio, text, textInputKind);
+        var snapshot = EmotionBlend.snapshot(gemini, visual, audio, text, textInputKind);
         try {
             if (mapper.writeValueAsBytes(snapshot).length > 24576) snapshot = snapshot.withoutNativeObservations();
         } catch (Exception ex) { throw new IllegalArgumentException("Could not serialize analysis snapshot", ex); }
         candidate.setSourceSnapshot(snapshot); candidate.setMappingVersion(EmotionBlend.VERSION);
-        var timeline = EmotionBlend.timeline(candidate.getDurationSeconds(), gemini == null ? List.of() : gemini.timeline(), audio == null ? List.of() : audio.audioSegments());
+        var timeline = EmotionBlend.timeline(candidate.getDurationSeconds(), gemini == null ? List.of() : gemini.timeline(),
+                audio == null ? List.of() : audio.audioSegments(), frames);
         try { if (mapper.writeValueAsBytes(timeline).length <= 54000) candidate.setTimelineSnapshot(timeline);
               else candidate.setTimelineSnapshot(VideoTimeline.missing(candidate.getDurationSeconds())); }
         catch (Exception ignored) { candidate.setTimelineSnapshot(VideoTimeline.missing(candidate.getDurationSeconds())); }
         var scores = snapshot.contentScores();
         candidate.setJoy(scores.get("joy")); candidate.setTrust(scores.get("trust")); candidate.setFear(scores.get("fear")); candidate.setSurprise(scores.get("surprise"));
         candidate.setSadness(scores.get("sadness")); candidate.setDisgust(scores.get("disgust")); candidate.setAnger(scores.get("anger")); candidate.setAnticipation(scores.get("anticipation"));
-        candidate.setAnalysisModel(gemini == null ? "imentiv-fallback" : gemini.model());
-        candidate.setPromptVersion(gemini == null ? EmotionBlend.VERSION : gemini.promptVersion());
+        candidate.setAnalysisModel(gemini == null ? visual == null ? "imentiv-fallback" : "imentiv-video-fallback" : gemini.model());
+        candidate.setPromptVersion(gemini == null ? visual == null ? EmotionBlend.VERSION : "imentiv-video-fallback-v1" : gemini.promptVersion());
         candidate.setAnalysisConfidence(gemini == null ? null : gemini.confidence());
         candidate.getAnalysisEvidence().clear(); if (gemini != null) candidate.getAnalysisEvidence().addAll(gemini.evidence());
         candidate.getAnalysisWarnings().clear(); if (gemini != null) candidate.getAnalysisWarnings().addAll(gemini.warnings());
         if (gemini == null) candidate.getAnalysisWarnings().add("Video analysis was unavailable; saved readings use the available Imentiv sources. Missing emotions remain unmeasured.");
+        if (visual != null) {
+            candidate.getAnalysisWarnings().remove("Video analysis was unavailable; saved readings use the available Imentiv sources. Missing emotions remain unmeasured.");
+            candidate.getAnalysisWarnings().add("Gemini was unavailable. Imentiv visual readings describe detected facial expressions; voice and text describe vocal delivery and spoken words.");
+            if (visual.output() != null && (frames == null || frames.isEmpty())) candidate.getAnalysisWarnings().add(
+                    "Facial emotion readings are available for the video, but verified facial timestamps are unavailable. The timeline contains only available timed voice readings.");
+        }
+        if (!ProfileEvidence.isComplete(snapshot)) candidate.getAnalysisWarnings().add(
+                "This reading is partial and cannot replace a complete eight-emotion profile. Previous complete profile evidence is retained with its original time.");
         candidate.setAnalysedAt(clock.instant()); candidate.setFailureDetails(null); candidate.setAnalysisState(YoutubeAnalysisState.ANALYSED);
         candidateRepository.saveAndFlush(candidate);
         List<YoutubeShortCandidate> history = new ArrayList<>(candidateRepository.findAnalysedForProfileRebuild(creatorId, YoutubeAnalysisState.ANALYSED));
         history.removeIf(c -> c.getId().equals(id)); history.add(candidate);
         history = new ArrayList<>(ProfileEvidence.contributingVideos(history));
         var readings = history.stream().map(c -> ContentEmotionOutput.defaultImportance(c.getId().toString(), ContentSignalType.VISUAL_ANALYSIS,
-                c.getPublishedAt(), EmotionProfiles.typed(c.getSourceSnapshot().contentScores()))).toList();
-        if (!readings.isEmpty()) handler.rebuildCreatorProfile(creator, readings);
-        if (!readings.isEmpty() && creator.getEmotionalProfile() != null) creator.getEmotionalProfile().setEvidenceCoverage(ProfileEvidence.coverage(history));
+                c.getPublishedAt(), EmotionProfiles.typed(ProfileEvidence.snapshotForProfile(c).contentScores()))).toList();
+        boolean rebuilt = !readings.isEmpty() && (ProfileEvidence.isComplete(snapshot) || !EmotionProfiles.isCurrent(creator.getEmotionalProfile()));
+        if (rebuilt) handler.rebuildCreatorProfile(creator, readings);
+        if (rebuilt && creator.getEmotionalProfile() != null) creator.getEmotionalProfile().setEvidenceCoverage(ProfileEvidence.coverage(history));
         creatorRepository.save(creator);
-        if (scoreRepository != null) scoreRepository.deleteByCreatorId(creatorId);
-        if (filterService != null) filterService.evictAllCachedCandidates();
+        if (rebuilt && scoreRepository != null) scoreRepository.deleteByCreatorId(creatorId);
+        if (rebuilt && filterService != null) filterService.evictAllCachedCandidates();
         return response(candidate);
     }
     @Transactional
@@ -194,6 +215,23 @@ public class YoutubeAnalysisPersistenceService {
         if (snapshot == null || snapshot.sources() == null) return null;
         var source = snapshot.sources().get("imentivAudio");
         return source != null && "READY".equals(source.status()) ? source.providerId() : null;
+    }
+    @Transactional(readOnly=true)
+    public ImentivVideoJob existingVideoJob(UUID id) {
+        var candidate = detailed(id);
+        if (candidate.getImentivVideoJobMetadata() != null) return candidate.getImentivVideoJobMetadata();
+        return candidate.getImentivVideoJobId() == null ? null
+                : new ImentivVideoJob(candidate.getImentivVideoJobId(), null, null, "SUBMITTED", null, null);
+    }
+    @Transactional
+    public void recordVideoJob(UUID id, UUID attempt, ImentivVideoJob job) {
+        if (job == null || job.videoId() != null && (job.videoId().isBlank() || job.videoId().length() > 128))
+            throw new IllegalArgumentException("Invalid video job identifier");
+        var candidate = refreshForUpdate(candidateRepository.findById(id).orElseThrow());
+        if (candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSING || !Objects.equals(attempt, candidate.getAttemptId()))
+            throw new YoutubeConflictException("This analysis attempt has expired; its provider job cannot overwrite a newer attempt.");
+        candidate.setImentivVideoJobId(job.videoId()); candidate.setImentivVideoJobMetadata(job);
+        candidateRepository.saveAndFlush(candidate);
     }
     @Transactional(readOnly=true)
     public VideoTimeline timeline(UUID id) {

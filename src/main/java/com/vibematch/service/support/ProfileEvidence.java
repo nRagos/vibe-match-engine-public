@@ -1,6 +1,7 @@
 package com.vibematch.service.support;
 
 import com.vibematch.dto.EvidenceCoverage;
+import com.vibematch.dto.youtube.EmotionAnalysisSnapshot;
 import com.vibematch.model.YoutubeShortCandidate;
 import com.vibematch.model.enums.YoutubeAnalysisState;
 import java.time.Instant;
@@ -23,11 +24,7 @@ public final class ProfileEvidence {
     public static List<YoutubeShortCandidate> contributingVideos(Collection<YoutubeShortCandidate> candidates) {
         Map<UUID, YoutubeShortCandidate> unique = new LinkedHashMap<>();
         for (var candidate : candidates) {
-            if (candidate.getId() != null && candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSED
-                    && candidate.getSourceSnapshot() != null && EmotionBlend.VERSION.equals(candidate.getMappingVersion())) {
-                // A fallback may save useful partial readings without measuring all eight axes.
-                if (!Arrays.stream(com.vibematch.model.enums.ProfileEmotions.values()).allMatch(emotion ->
-                        EmotionProfiles.isUnit(candidate.getSourceSnapshot().contentScores().get(emotion.name().toLowerCase(Locale.ROOT))))) continue;
+            if (candidate.getId() != null && snapshotForProfile(candidate) != null) {
                 unique.put(candidate.getId(), candidate);
             }
         }
@@ -36,15 +33,42 @@ public final class ProfileEvidence {
                 Comparator.nullsLast(Comparator.naturalOrder()))).toList();
     }
 
+    public static boolean isComplete(EmotionAnalysisSnapshot snapshot) {
+        return snapshot != null && EmotionBlend.VERSION.equals(snapshot.mappingVersion())
+                && snapshot.contentScores() != null
+                && Arrays.stream(com.vibematch.model.enums.ProfileEmotions.values()).allMatch(emotion ->
+                EmotionProfiles.isUnit(snapshot.contentScores().get(emotion.name().toLowerCase(Locale.ROOT))));
+    }
+
+    /** A partial refresh does not replace an older complete measurement with guessed axes. */
+    public static EmotionAnalysisSnapshot snapshotForProfile(YoutubeShortCandidate video) {
+        if ((video.getAnalysisState() == YoutubeAnalysisState.ANALYSED
+                || (video.getAnalysisState() == YoutubeAnalysisState.FAILED || video.getAnalysisState() == YoutubeAnalysisState.ANALYSING)
+                && video.getAnalysedAt() != null)
+                && EmotionBlend.VERSION.equals(video.getMappingVersion()) && isComplete(video.getSourceSnapshot()))
+            return video.getSourceSnapshot();
+        if (video.getAnalysisState() != YoutubeAnalysisState.PENDING
+                && video.getPreviousAnalysedAt() != null && isComplete(video.getPreviousAnalysis()))
+            return video.getPreviousAnalysis();
+        return null;
+    }
+
+    public static Instant analysisTimeForProfile(YoutubeShortCandidate video) {
+        return snapshotForProfile(video) == video.getSourceSnapshot() ? video.getAnalysedAt() : video.getPreviousAnalysedAt();
+    }
+
     /** Counts the already-filtered history returned by {@link #contributingVideos}. */
     public static EvidenceCoverage coverage(List<YoutubeShortCandidate> contributors) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         Map<String, List<String>> inputKinds = new LinkedHashMap<>();
-        for (String source : List.of("gemini", "imentivAudio", "imentivText")) {
+        List<String> sourceKeys = new ArrayList<>(List.of("gemini", "imentivAudio", "imentivText"));
+        if (contributors.stream().map(ProfileEvidence::snapshotForProfile).filter(Objects::nonNull)
+                .anyMatch(snapshot -> snapshot.sources().containsKey("imentivVisual"))) sourceKeys.add("imentivVisual");
+        for (String source : sourceKeys) {
             int count = 0;
             Set<String> kinds = new TreeSet<>();
             for (var video : contributors) {
-                var snapshot = video.getSourceSnapshot();
+                var snapshot = snapshotForProfile(video);
                 var reading = snapshot.sources().get(source);
                 if (reading != null && "READY".equals(reading.status()) && snapshot.effectiveWeights().values().stream()
                         .anyMatch(weights -> weights.getOrDefault(source, 0.0) > 0)) {
@@ -55,7 +79,7 @@ public final class ProfileEvidence {
             counts.put(source, count);
             inputKinds.put(source, List.copyOf(kinds));
         }
-        Instant latest = contributors.stream().map(YoutubeShortCandidate::getAnalysedAt).filter(Objects::nonNull)
+        Instant latest = contributors.stream().map(ProfileEvidence::analysisTimeForProfile).filter(Objects::nonNull)
                 .max(Comparator.naturalOrder()).orElse(null);
         return new EvidenceCoverage(contributors.size(), latest, counts, EmotionBlend.VERSION, inputKinds);
     }

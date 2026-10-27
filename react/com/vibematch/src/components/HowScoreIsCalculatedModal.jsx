@@ -394,14 +394,14 @@ export default function HowScoreIsCalculatedModal({ open, onClose }) {
                     margin: 0,
                   }}
                 >
-                  Two complementary models produce the readings. Gemini analyses each
-                  video as a whole, while Imentiv AI uses audio analysis to measure
-                  vocal emotion from speech prosody, the pitch, tone, and rhythm of
-                  how something is said. Imentiv also analyses the content summary
-                  that Gemini generates. For each emotion, the available readings are
-                  blended at base weights of 0.60, 0.40, and 0.20 respectively, then
-                  combined into a single emotional profile. Recent content carries
-                  more weight.
+                  Gemini interprets each video as a whole. If Gemini is unavailable,
+                  Imentiv measures facial expressions instead. Imentiv also measures
+                  vocal expression and analyses either the spoken transcript or a
+                  Gemini-generated summary. The visual reading has base weight 0.60,
+                  voice 0.40, and text 0.20. For each emotion, these weights are divided
+                  by the total of the sources that measured it. Missing readings do
+                  not become zeroes. The available readings form one emotional
+                  profile, with more recent content carrying more weight.
                 </p>
               </div>
             </div>

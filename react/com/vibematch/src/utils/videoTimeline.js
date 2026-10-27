@@ -35,8 +35,8 @@ export function timelineReading(intervals, time) {
     const intensity = progress < .5 ? bin.leftStrength + (bin.reading.intensity - bin.leftStrength) * progress * 2
         : bin.reading.intensity + (bin.rightStrength - bin.reading.intensity) * (progress - .5) * 2;
     const measured = scores => EMOTION_KEYS.some(key => typeof scores?.[key] === "number" && Number.isFinite(scores[key]));
-    return { ...bin.reading, intensity, audioCoverage: bin.audioCoverage,
-        hasVideoReading: measured(bin.geminiScores), hasAudioReading: measured(bin.audioScores) };
+    return { ...bin.reading, intensity, audioCoverage: bin.audioCoverage, visualCoverage: bin.visualCoverage,
+        hasVideoReading: measured(bin.visualScores ?? bin.geminiScores), hasAudioReading: measured(bin.audioScores) };
 }
 /** Dragging the waveform left moves forward. A click selects its visible timestamp. */
 export function dragTime(startTime, deltaPixels, width, duration) {

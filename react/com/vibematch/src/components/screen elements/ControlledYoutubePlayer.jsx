@@ -27,7 +27,22 @@ function loadYoutubeApi() {
 export default function ControlledYoutubePlayer({ videoId, title, onReady, onClock, onPlayback, onError }) {
     const host = useRef(null);
     useEffect(() => {
-        let cancelled = false, player, timer;
+        let cancelled = false, player, timer, pauseIntentTimer, pauseAfterSeek = false;
+        const clearPauseIntent = () => { pauseAfterSeek = false; clearTimeout(pauseIntentTimer); };
+        const controls = {
+            getCurrentTime: () => player.getCurrentTime(), getPlayerState: () => player.getPlayerState(),
+            seekTo: (seconds, ahead) => { clearPauseIntent(); player.seekTo(seconds, ahead); },
+            seekToPaused: seconds => {
+                clearPauseIntent();
+                // Gabriel: let a cued seek load its frame before pausing; an immediate pause can cancel it.
+                if (player.getPlayerState() !== 2) {
+                    pauseAfterSeek = true; pauseIntentTimer = setTimeout(clearPauseIntent, 5000);
+                }
+                player.seekTo(seconds, true);
+            },
+            pauseVideo: () => player.pauseVideo(),
+            playVideo: () => { clearPauseIntent(); player.playVideo(); },
+        };
         const read = () => {
             if (cancelled || !player?.getCurrentTime) return;
             const playing = player.getPlayerState() === 1;
@@ -47,14 +62,21 @@ export default function ControlledYoutubePlayer({ videoId, title, onReady, onClo
                 host: "https://www.youtube-nocookie.com", videoId, width: "100%", height: "100%",
                 playerVars: { origin: window.location.origin, playsinline: 1, rel: 0 },
                 events: {
-                    onReady: () => { if (cancelled) return; player.getIframe().title = title; onReady(player); schedule(); },
-                    onStateChange: schedule,
+                    onReady: () => { if (cancelled) return; player.getIframe().title = title; onReady(controls); schedule(); },
+                    onStateChange: event => {
+                        if (cancelled) return;
+                        if (pauseAfterSeek && [1, 2].includes(event.data)) {
+                            clearPauseIntent();
+                            if (event.data === 1) player.pauseVideo();
+                        }
+                        schedule();
+                    },
                     onError: () => onError("This video cannot be played here. Use Watch on YouTube."),
                 },
             });
         }).catch(error => { if (!cancelled) onError(error.message); });
         return () => {
-            cancelled = true; clearInterval(timer); document.removeEventListener("visibilitychange", schedule);
+            cancelled = true; clearInterval(timer); clearPauseIntent(); document.removeEventListener("visibilitychange", schedule);
             onReady(null); player?.destroy();
         };
     }, [videoId, title, onReady, onClock, onPlayback, onError]);

@@ -107,6 +107,7 @@ export default function CreatorProfilePage() {
     }
 
     const exportCampaign = scoreContext && !scoreStale && !scorePending ? campaign?.campaignName : null;
+    const scoreEvidenceVisible = Boolean(exportCampaign && scoreContext?.matchExplanation?.evidenceCoverage);
     const exportCreator = { ...creator, vibeMatchScore: exportCampaign ? scoreContext.vibeMatchScore : undefined,
         emotionalAlignmentScore: exportCampaign ? scoreContext.emotionalAlignmentScore : null };
 
@@ -198,8 +199,13 @@ export default function CreatorProfilePage() {
                 <button className="pill" type="button" disabled={readPending} onClick={retryReads}>Try again</button>
             </div>}
             <section aria-label="Current profile evidence coverage">
-                <EvidenceCoverage coverage={creator.evidenceCoverage} />
-                <details className="explainability-details"><summary>Current profile evidence sources</summary><EvidenceCoverageDetails coverage={creator.evidenceCoverage} /></details>
+                {/* Gabriel: keep current evidence separate without repeating the saved score's summary. */}
+                {!scoreEvidenceVisible && <EvidenceCoverage coverage={creator.evidenceCoverage} />}
+                <details className="explainability-details">
+                    <summary>Current profile evidence sources</summary>
+                    {scoreEvidenceVisible && <EvidenceCoverage coverage={creator.evidenceCoverage} />}
+                    <EvidenceCoverageDetails coverage={creator.evidenceCoverage} />
+                </details>
             </section>
             <p className="form-label" role="status">
                 {creator.emotionRefreshRequired ? "Refresh a video below to build the current eight-emotion profile."

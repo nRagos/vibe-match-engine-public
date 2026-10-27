@@ -32,7 +32,7 @@ class PostgresEmotionMigrationTest {
         try(var files=java.nio.file.Files.list(source)) {
             for(var file:files.toList()) {
                 String name=file.getFileName().toString();
-                if(name.equals("V11__create_audience_emotion_profiles.sql")) continue;
+                if(name.equals("V11__create_audience_emotion_profiles.sql") || name.startsWith("V15__")) continue;
                 String oldName=name.equals("V14__canonical_eight_emotion_analysis.sql")
                         ? "V11__canonical_eight_emotion_analysis.sql" : name;
                 java.nio.file.Files.copy(file,oldMigrations.resolve(oldName));
@@ -55,6 +55,26 @@ class PostgresEmotionMigrationTest {
     }
 
     private interface DatabaseCheck { void run(String url) throws Exception; }
+    @Test void videoFallbackMigrationAddsNullableTrackingWithoutChangingSavedResults() throws Exception {
+        withDatabase(url -> {
+            Flyway.configure().dataSource(url,"postgres","local-test-only").target("14").load().migrate();
+            try(var connection=DriverManager.getConnection(url,"postgres","local-test-only"); var sql=connection.createStatement()) {
+                sql.execute("INSERT INTO creators(id,name,uploaded_content_count) VALUES ('00000000-0000-0000-0000-000000000001','Preserved',1)");
+                sql.execute("INSERT INTO social_media_accounts(id,creator_id,platform_type,platform,username,follower_count,engagement_rate,verified,api_managed) VALUES ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','YOUTUBE','YOUTUBE','@preserved',100,0,false,false)");
+                sql.execute("INSERT INTO youtube_short_candidates(id,version,youtube_video_id,youtube_account_id,title,published_at,duration_seconds,watch_url,confidence,classification_reason,fetched_at,analysis_state,analysed_at,source_snapshot) VALUES ('00000000-0000-0000-0000-000000000003',0,'preserved','00000000-0000-0000-0000-000000000002','Preserved',now(),19,'https://youtu.be/preserved','HIGH','Fixture',now(),'ANALYSED','2026-10-01T00:00:00Z','{\"contentScores\":{\"joy\":0.75}}'::jsonb)");
+            }
+            var migrated=Flyway.configure().dataSource(url,"postgres","local-test-only").load();migrated.migrate();migrated.validate();
+            try(var connection=DriverManager.getConnection(url,"postgres","local-test-only"); var sql=connection.createStatement();
+                var rows=sql.executeQuery("SELECT count(*) FROM information_schema.columns WHERE table_name='youtube_short_candidates' AND column_name IN ('imentiv_video_job_id','imentiv_video_job_metadata','previous_analysed_at') AND is_nullable='YES'")) {
+                assertTrue(rows.next());assertEquals(3,rows.getInt(1));
+            }
+            try(var connection=DriverManager.getConnection(url,"postgres","local-test-only"); var sql=connection.createStatement();
+                var rows=sql.executeQuery("SELECT source_snapshot->'contentScores'->>'joy',analysed_at,imentiv_video_job_id FROM youtube_short_candidates WHERE youtube_video_id='preserved'")) {
+                assertTrue(rows.next());assertEquals("0.75",rows.getString(1));
+                assertEquals(java.time.Instant.parse("2026-10-01T00:00:00Z"),rows.getTimestamp(2).toInstant());assertNull(rows.getString(3));
+            }
+        });
+    }
     private void withDatabase(DatabaseCheck check) throws Exception {
         String base=System.getProperty("test.postgres.url");
         String name="merged_history_"+java.util.UUID.randomUUID().toString().replace("-","");

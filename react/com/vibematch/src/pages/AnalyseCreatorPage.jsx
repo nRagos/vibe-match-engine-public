@@ -43,6 +43,10 @@ export default function AnalyseCreatorPage() {
     const [multimodalStage, setMultimodalStage] = useState("idle");
     const [geminiScores, setGeminiScores] = useState(null);
     const [geminiSkipped, setGeminiSkipped] = useState(false);
+    const [imentivVisualScores, setImentivVisualScores] = useState(null);
+    const [imentivVisualSkipped, setImentivVisualSkipped] = useState(false);
+    const [fallbackStarted, setFallbackStarted] = useState(false);
+    const [sourceStatuses, setSourceStatuses] = useState({});
     const [geminiElapsedMs, setGeminiElapsedMs] = useState(null);
     const [imentivScores, setImentivScores] = useState(null);
     const [imentivElapsedMs, setImentivElapsedMs] = useState(null);
@@ -128,6 +132,10 @@ export default function AnalyseCreatorPage() {
         setMultimodalStage("idle");
         setGeminiScores(null);
         setGeminiSkipped(false);
+        setImentivVisualScores(null);
+        setImentivVisualSkipped(false);
+        setFallbackStarted(false);
+        setSourceStatuses({});
         setGeminiElapsedMs(null);
         setImentivScores(null);
         setImentivElapsedMs(null);
@@ -149,6 +157,10 @@ export default function AnalyseCreatorPage() {
         setMultimodalStage("processing");
         setGeminiScores(null);
         setGeminiSkipped(false);
+        setImentivVisualScores(null);
+        setImentivVisualSkipped(false);
+        setFallbackStarted(false);
+        setSourceStatuses({});
         setGeminiElapsedMs(null);
         setImentivScores(null);
         setImentivElapsedMs(null);
@@ -164,7 +176,7 @@ export default function AnalyseCreatorPage() {
         return new Promise((resolve, reject) => {
             const cancel = () => { eventSourceRef.current?.close(); reject(new DOMException("Analysis view closed", "AbortError")); };
             signal.addEventListener("abort", cancel, { once: true });
-            eventSourceRef.current = analyseWithStream(candidateId, {
+            const callbacks = {
                 onStarted: () => setMultimodalStage("processing"),
                 onGeminiComplete: (data) => {
                     setGeminiScores(data.scores);
@@ -172,6 +184,16 @@ export default function AnalyseCreatorPage() {
                     setMultimodalStage("gemini-done");
                 },
                 onGeminiSkipped: () => setGeminiSkipped(true),
+                onImentivFallbackStarted: () => {
+                    setFallbackStarted(true);
+                    setGeminiSkipped(true);
+                    setMultimodalStage("imentiv-fallback");
+                },
+                onImentivVisualComplete: (data) => setImentivVisualScores(data.scores),
+                onImentivVisualSkipped: (data) => {
+                    setImentivVisualSkipped(true);
+                    setSourceStatuses(previous => ({ ...previous, imentivVisual: data.reason }));
+                },
                 onImentivComplete: (data) => {
                     setImentivScores(data.scores);
                     setImentivElapsedMs(data.elapsedMs);
@@ -189,6 +211,21 @@ export default function AnalyseCreatorPage() {
                     setTextSkipReason(data.reason);
                 },
                 onAggregationComplete: (data) => {
+                    // Cached replay and the final snapshot are authoritative if progress was missed.
+                    if (data.providerScores) {
+                        const statuses = data.sourceStatuses ?? {};
+                        const recorded = key => statuses[key] === "READY" ? data.providerScores[key] : null;
+                        setGeminiScores(recorded("gemini"));
+                        setGeminiSkipped(statuses.gemini !== "READY");
+                        setImentivVisualScores(recorded("imentivVisual"));
+                        setImentivVisualSkipped(Boolean(statuses.imentivVisual) && statuses.imentivVisual !== "READY");
+                        setFallbackStarted(Boolean(statuses.imentivVisual) && !["SKIPPED", "DISABLED"].includes(statuses.imentivVisual));
+                        setImentivScores(recorded("imentivAudio"));
+                        setImentivSkipped(statuses.imentivAudio !== "READY");
+                        setTextScores(recorded("imentivText"));
+                        setTextSkipped(statuses.imentivText !== "READY");
+                    }
+                    setSourceStatuses(data.sourceStatuses ?? {});
                     setAnalysis(data);
                     setAggregatedScores(data.contentScores);
                     setSignalWeights(data.effectiveWeights);
@@ -203,11 +240,15 @@ export default function AnalyseCreatorPage() {
                     signal.removeEventListener("abort", cancel);
                     reject(new Error(data.error || data.message || "Analysis failed."));
                 },
-            });
+            };
+            // Closing a view can race a queued browser event; ignore callbacks from that operation.
+            eventSourceRef.current = analyseWithStream(candidateId, Object.fromEntries(
+                Object.entries(callbacks).map(([name, callback]) => [name, data => { if (!signal.aborted) callback(data); }]),
+            ));
         });
     }
 
-    const resolvedMultimodalStage = multimodalStage !== "idle" && geminiScores &&
+    const resolvedMultimodalStage = multimodalStage !== "idle" && (geminiScores || imentivVisualScores || (fallbackStarted && imentivVisualSkipped)) &&
         (imentivScores || imentivSkipped) && (textScores || textSkipped) && !aggregatedScores
         ? "all-models-done" : multimodalStage;
 
@@ -418,7 +459,7 @@ export default function AnalyseCreatorPage() {
 
                 <button className="btn-primary btn-primary--card2 analyse-submit" type="submit" disabled={working}>
                     {status === "DISCOVERING" && "FINDING RECENT SHORTS..."}
-                    {status === "ANALYSING" && `GEMINI IS ANALYSING ${candidates.length} SHORT${candidates.length === 1 ? "" : "S"}...`}
+                    {status === "ANALYSING" && `ANALYSING ${candidates.length} SHORT${candidates.length === 1 ? "" : "S"}...`}
                     {!working && "ANALYSE CREATOR →"}
                 </button>
             </form>
@@ -451,6 +492,10 @@ export default function AnalyseCreatorPage() {
                     multimodalStage={resolvedMultimodalStage}
                     geminiScores={geminiScores}
                     geminiSkipped={geminiSkipped}
+                    imentivVisualScores={imentivVisualScores}
+                    imentivVisualSkipped={imentivVisualSkipped}
+                    fallbackStarted={fallbackStarted}
+                    sourceStatuses={sourceStatuses}
                     geminiElapsedMs={geminiElapsedMs}
                     imentivScores={imentivScores}
                     imentivElapsedMs={imentivElapsedMs}
@@ -475,6 +520,11 @@ function CandidateResult({
     batchSize,
     multimodalStage,
     geminiScores,
+    geminiSkipped,
+    imentivVisualScores,
+    imentivVisualSkipped,
+    fallbackStarted,
+    sourceStatuses,
     geminiElapsedMs,
     imentivScores,
     imentivElapsedMs,
@@ -491,10 +541,12 @@ function CandidateResult({
     // cross-content aggregate. both are projected onto the same eight emotion axes.
     const scores = (analysis?.contentScores ?? {});
     const profile = (analysis?.creatorEmotionalProfile ?? {});
+    const completeContent = EMOTION_KEYS.every(key => typeof scores[key] === "number" && Number.isFinite(scores[key]));
+    const completeProfile = EMOTION_KEYS.every(key => typeof profile[key] === "number" && Number.isFinite(profile[key]));
 
     return (
         <section className="analysis-results">
-            <article className="candidate-card">
+            <article className={`candidate-card${candidate.thumbnailUrl ? "" : " candidate-card-text-only"}`}>
                 {candidate.thumbnailUrl && (
                     <img src={candidate.thumbnailUrl} alt="" className="candidate-thumbnail" />
                 )}
@@ -506,7 +558,8 @@ function CandidateResult({
                     <a href={candidate.watchUrl} target="_blank" rel="noreferrer" className="link-external">
                         Watch on YouTube ↗
                     </a>
-                    {status === "ANALYSING" && <p>Gemini is analysing the Video</p>}
+                    {status === "ANALYSING" && <p>{fallbackStarted ? "Analysing facial expressions, voice and spoken text."
+                        : geminiScores ? "Analysing vocal expression and text." : "Gemini is analysing the video."}</p>}
                 </div>
             </article>
 
@@ -514,6 +567,11 @@ function CandidateResult({
                 <MultimodalAnalysisPanel
                     stage={multimodalStage}
                     geminiScores={geminiScores}
+                    geminiSkipped={geminiSkipped}
+                    imentivVisualScores={imentivVisualScores}
+                    imentivVisualSkipped={imentivVisualSkipped}
+                    fallbackStarted={fallbackStarted}
+                    sourceStatuses={sourceStatuses}
                     geminiElapsedMs={geminiElapsedMs}
                     imentivScores={imentivScores}
                     imentivElapsedMs={imentivElapsedMs}
@@ -562,11 +620,13 @@ function CandidateResult({
                     </article>
 
                     <article className="analysis-panel">
-                        <p className="form-label">UPDATED CREATOR PROFILE</p>
+                        <p className="form-label">{completeContent ? "UPDATED CREATOR PROFILE" : "SAVED CREATOR PROFILE"}</p>
                         <h2>{analysis.analysedContentCount} analysed content item{analysis.analysedContentCount === 1 ? "" : "s"}</h2>
                         <EmotionGrid values={profile} />
                         <p className="analysis-footnote">
-                            Campaign matching will use this profile the next time Match is run.
+                            {completeContent ? "Campaign matching will use this profile the next time Match is run."
+                                : completeProfile ? "This video's readings are incomplete. Matching continues to use the last complete creator profile."
+                                    : "This video's readings are incomplete. A complete eight-emotion profile is needed before matching."}
                         </p>
                     </article>
                 </>
@@ -578,10 +638,9 @@ function CandidateResult({
 function EmotionGrid({ values }) {
     return (
         <div className="emotion-score-grid">
-            {/* use the shared order instead of response property order so missing
-                emotions still render as stable zero-value rows */}
+            {/* Keep missing measurements visible without turning them into measured zeroes. */}
             {EMOTION_KEYS.map((emotion) => {
-                const value = values[emotion] ?? 0;
+                const value = typeof values[emotion] === "number" && Number.isFinite(values[emotion]) ? values[emotion] : null;
                 return (
                     <div
                         className="emotion-score"
@@ -589,9 +648,9 @@ function EmotionGrid({ values }) {
                         style={{ "--slider-colour": `var(--${emotion}, var(--secondary))` }}
                     >
                         <span>{emotion}</span>
-                        <strong>{Math.round(value * 100)}%</strong>
+                        <strong>{value == null ? "Not measured" : `${Math.round(value * 100)}%`}</strong>
                         <div className="progress-track">
-                            <div className="progress-fill" style={{ width: `${value * 100}%` }} />
+                            <div className="progress-fill" style={{ width: `${value == null ? 0 : value * 100}%` }} />
                         </div>
                     </div>
                 );

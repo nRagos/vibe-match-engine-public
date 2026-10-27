@@ -42,6 +42,51 @@ class YoutubeAnalysisPersistenceServiceTest {
         assertNull(result.contentScores().get("trust"));assertNull(creator.getEmotionalProfile());
         verify(handler,never()).rebuildCreatorProfile(any(),any());
     }
+    @Test void partialRefreshPreservesTheCompleteProfileAndItsOriginalEvidenceTime() {
+        var current=candidate("retained","2026-10-02T00:00:00Z");
+        var previousTime=Instant.parse("2026-10-03T00:00:00Z");
+        var original=com.vibematch.service.support.EmotionBlend.snapshot(gemini(current),null,null);
+        current.setAnalysisState(YoutubeAnalysisState.ANALYSED);current.setSourceSnapshot(original);
+        current.setMappingVersion(EmotionBlend.VERSION);current.setAnalysedAt(previousTime);
+        when(candidates.findById(current.getId())).thenReturn(Optional.of(current));
+        creator.setEmotionalProfile(EmotionalProfile.builder().emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
+                .emotions(new EmotionVector(.8,.8,0,0,0,0,0,0)).build());
+        var coverage=com.vibematch.service.support.ProfileEvidence.coverage(List.of(current));
+        creator.getEmotionalProfile().setEvidenceCoverage(coverage);
+        var scores=mock(VibeMatchScoreRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"scoreRepository",scores);
+        var claim=service.claim(current.getId(),true);
+        when(candidates.findAnalysedForProfileRebuild(creator.getId(),YoutubeAnalysisState.ANALYSED)).thenReturn(List.of(current));
+        var partial=new ProviderEmotionResult(new ContentEmotionOutput("voice",ContentSignalType.AUDIO_ANALYSIS,current.getPublishedAt(),Map.of(ProfileEmotions.JOY,.2),1),"voice",List.of(),List.of());
+        service.completeDetailed(current.getId(),null,partial,null,claim.attemptId());
+        assertSame(original,current.getPreviousAnalysis());assertEquals(previousTime,current.getPreviousAnalysedAt());
+        assertSame(coverage,creator.getEmotionalProfile().getEvidenceCoverage());
+        assertEquals(previousTime,coverage.lastAnalysedAt());
+        assertEquals(.2,current.getSourceSnapshot().contentScores().get("joy"),1e-12);
+        verifyNoInteractions(handler,scores);
+    }
+    @Test void videoJobUpdatesAreFencedAndResumeMetadataSurvivesAProviderFailure() {
+        var current=candidate("job","2026-10-02T00:00:00Z");
+        when(candidates.findById(current.getId())).thenReturn(Optional.of(current));
+        var job=new com.vibematch.dto.imentiv.ImentivVideoJob("video-job","audio-job","text-job","PROCESSING",Instant.now(),Instant.now());
+        assertThrows(YoutubeConflictException.class,()->service.recordVideoJob(current.getId(),UUID.randomUUID(),job));
+        assertNull(current.getImentivVideoJobId());
+        service.recordVideoJob(current.getId(),current.getAttemptId(),job);
+        service.markFailed(current.getId(),current.getAttemptId(),new RuntimeException());
+        assertEquals("video-job",current.getImentivVideoJobId());assertSame(job,service.existingVideoJob(current.getId()));
+        assertThrows(YoutubeConflictException.class,()->service.recordVideoJob(current.getId(),current.getAttemptId(),job));
+    }
+
+    @Test void untimedFacialReadingsDoNotClaimVisualTimelineCoverage() {
+        var current=candidate("untimed-faces","2026-10-02T00:00:00Z");
+        var visual=new ProviderEmotionResult(new ContentEmotionOutput("visual",ContentSignalType.VISUAL_ANALYSIS,
+                current.getPublishedAt(),Map.of(ProfileEmotions.JOY,.7),1),"video-job",List.of(),List.of());
+        var result=service.completeDetailed(current.getId(),null,visual,null,null,List.of(),current.getAttemptId(),"IMENTIV_TRANSCRIPT");
+        assertEquals("READY",result.sourceStatuses().get("imentivVisual"));
+        assertNull(current.getTimelineSnapshot().visualProvider());
+        assertTrue(current.getTimelineSnapshot().intervals().stream().allMatch(interval->interval.visualCoverage()==0));
+        assertTrue(result.warnings().stream().anyMatch(warning->warning.contains("verified facial timestamps are unavailable")));
+    }
     @Test void persistsAllSourcesReplaysBlendsOnceAndReturnsIdenticalCachedViews() {
         creator.setEmotionalProfile(EmotionalProfile.builder().emotionalModel(CreatorEmotionalProfileBuilder.EMOTIONAL_MODEL_VERSION)
                 .emotions(new EmotionVector(.5,.5,0,0,0,0,0,0)).build());

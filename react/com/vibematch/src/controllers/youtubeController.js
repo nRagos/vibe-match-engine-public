@@ -60,7 +60,7 @@ export async function analyseYoutubeCandidates(candidateIds) {
 }
 
 // GET /api/v1/youtube/short-candidates/{id}/analyse-stream: real time progress for the
-// same concurrent Gemini/Imentiv analysis the endpoints above trigger synchronously.
+// same Gemini-first analysis and Imentiv fallback used by the synchronous endpoints.
 // Returns the open EventSource so the caller can close it once it is no longer needed.
 export function analyseWithStream(candidateId, callbacks, refresh = false) {
     const url = `${API_BASE}/youtube/short-candidates/${candidateId}/analyse-stream${refresh ? "?refresh=true" : ""}`;
@@ -76,6 +76,18 @@ export function analyseWithStream(candidateId, callbacks, refresh = false) {
 
     eventSource.addEventListener("gemini-skipped", (e) => {
         callbacks.onGeminiSkipped?.(JSON.parse(e.data));
+    });
+
+    eventSource.addEventListener("imentiv-fallback-started", (e) => {
+        callbacks.onImentivFallbackStarted?.(JSON.parse(e.data));
+    });
+
+    eventSource.addEventListener("imentiv-visual-complete", (e) => {
+        callbacks.onImentivVisualComplete?.(JSON.parse(e.data));
+    });
+
+    eventSource.addEventListener("imentiv-visual-skipped", (e) => {
+        callbacks.onImentivVisualSkipped?.(JSON.parse(e.data));
     });
 
     eventSource.addEventListener("imentiv-complete", (e) => {

@@ -84,7 +84,8 @@ public class YoutubeCreatorProfileRebuildService {
         var contributors = com.vibematch.service.support.ProfileEvidence.contributingVideos(analysedCandidates);
         List<ContentEmotionOutput> chronologicalOutputs = contributors.stream()
                 .map(c -> ContentEmotionOutput.defaultImportance(c.getId().toString(), ContentSignalType.VISUAL_ANALYSIS, c.getPublishedAt(),
-                        com.vibematch.service.support.EmotionProfiles.typed(c.getSourceSnapshot().contentScores())))
+                        com.vibematch.service.support.EmotionProfiles.typed(
+                                com.vibematch.service.support.ProfileEvidence.snapshotForProfile(c).contentScores())))
                 .toList();
         if (chronologicalOutputs.isEmpty()) throw new YoutubeConflictException("Refresh this creator's analysis before rebuilding.");
         profileUpdater.rebuildCreatorEmotionalProfile(creator, chronologicalOutputs);

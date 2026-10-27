@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Play } from "lucide-react";
 import Modal from "./Modal";
 import ShortVideoViewer from "./ShortVideoViewer";
 import { EMOTION_KEYS, EMOTION_COLOURS } from "./emotionHeatmapConfig";
@@ -33,7 +34,19 @@ function EmotionStrip({ video }) {
     </div>;
 }
 
-// grid of thumbnails, click one to play it theoretically
+/** Gabriel: missing or failed previews keep a usable video entry instead of a broken image. */
+function ContentThumbnail({ video }) {
+    const [failedUrl, setFailedUrl] = useState(null);
+    const showImage = video.thumbnailUrl && video.thumbnailUrl !== failedUrl;
+    return <div className="content-thumb">
+        {showImage ? <img src={video.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer"
+            onError={() => setFailedUrl(video.thumbnailUrl)} />
+            : <span className="content-thumb-placeholder" aria-hidden="true"><Play size={32} /><span>Preview unavailable</span></span>}
+        <span className="content-duration">{formatDuration(video.durationSeconds)}</span>
+    </div>;
+}
+
+// grid of thumbnails; the player is created only after opening a video.
 export default function CreatorContent({ videos }) {
     const [openVideo, setOpenVideo] = useState(null);
 
@@ -50,10 +63,7 @@ export default function CreatorContent({ videos }) {
             <div className="content-grid">
                 {videos.map(video => (
                     <button key={video.id} className="content-tile" onClick={() => setOpenVideo(video)}>
-                        <div className="content-thumb">
-                            <img src={video.thumbnailUrl} alt={video.title} loading="lazy" referrerPolicy="no-referrer" />
-                            <span className="content-duration">{formatDuration(video.durationSeconds)}</span>
-                        </div>
+                        <ContentThumbnail video={video} />
                         <EmotionStrip video={video} />
                         {video.emotionRefreshRequired && <span className="form-label">Refresh required</span>}
                         <p className="content-title">{video.title}</p>

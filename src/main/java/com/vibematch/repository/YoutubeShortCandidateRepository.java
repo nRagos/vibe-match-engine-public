@@ -129,7 +129,8 @@ public interface YoutubeShortCandidateRepository extends JpaRepository<YoutubeSh
     @Query("""
             SELECT c FROM YoutubeShortCandidate c
             WHERE c.youtubeAccount.creator.id = :creatorId
-              AND c.analysisState = :state
+                AND (c.analysisState = :state OR c.previousAnalysis IS NOT NULL
+                     OR (c.sourceSnapshot IS NOT NULL AND c.analysedAt IS NOT NULL))
             ORDER BY c.publishedAt ASC, c.youtubeVideoId ASC
             """)
     List<YoutubeShortCandidate> findAnalysedForProfileRebuild(

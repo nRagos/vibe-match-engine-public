@@ -70,6 +70,13 @@ public class YoutubeShortCandidate {
     @Column(name = "imentiv_audio_job_id", length = 128)
     private String imentivAudioJobId;
 
+    /** Gabriel: resume the same paid video job after a reconnect or process restart. */
+    @Column(name = "imentiv_video_job_id", length = 128)
+    private String imentivVideoJobId;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "imentiv_video_job_metadata")
+    private com.vibematch.dto.imentiv.ImentivVideoJob imentivVideoJobMetadata;
+
     /** Stable YouTube video identifier used to de-duplicate repeated channel scans. */
     @Column(name = "youtube_video_id", nullable = false, length = 32)
     private String youtubeVideoId;
@@ -211,4 +218,6 @@ public class YoutubeShortCandidate {
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column
     private com.vibematch.dto.youtube.EmotionAnalysisSnapshot previousAnalysis;
+    /** Original evidence time belonging to the last complete, retained reading. */
+    private Instant previousAnalysedAt;
 }

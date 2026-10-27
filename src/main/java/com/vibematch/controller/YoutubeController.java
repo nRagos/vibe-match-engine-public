@@ -181,10 +181,13 @@ public class YoutubeController {
      * as server-sent events instead of returning a single response once everything completes.
      * <p>
      * This is in addition to, not a replacement for, the synchronous POST endpoint above;
-     * both trigger the same concurrent Gemini/Imentiv analysis and persist the same result.
+     * both wait for Gemini before choosing companion sources or full Imentiv fallback,
+     * and persist the same result.
      * Events: {@code analysis-started}, {@code gemini-complete} or {@code gemini-skipped},
      * {@code imentiv-complete} or
-     * {@code imentiv-skipped}, then {@code aggregation-complete}, or {@code analysis-failed}
+     * {@code imentiv-skipped}, plus the corresponding text events. Full fallback adds
+     * {@code imentiv-fallback-started} and {@code imentiv-visual-complete} or
+     * {@code imentiv-visual-skipped}, then {@code aggregation-complete}, or {@code analysis-failed}
      * in place of whichever events had not yet been sent when a fatal error occurred.
      * </p>
      *

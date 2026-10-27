@@ -4,6 +4,8 @@ import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { formatPercent, formatScore } from "./formatters";
 import { explanationGaps, plainSummary, verdict } from "./matchExplanation";
+import { availableEvidenceSources, textSourceMeaning } from "./analysisSources";
+import { formatAnalysisTime } from "./explainability";
 
 // Filesystem wants raw base64, but FileReader hands back a "data:<mime>;base64,..." URL
 function blobToBase64(blob) {
@@ -92,6 +94,22 @@ function hasCampaignScore(creator, campaignName) {
     return Boolean(campaignName) && typeof creator.vibeMatchScore === 'number' && Number.isFinite(creator.vibeMatchScore);
 }
 
+// Gabriel: a saved score keeps its own evidence, even after a newer creator analysis.
+function evidenceRows(creator, matched) {
+    const coverage = matched ? creator.matchExplanation?.evidenceCoverage : creator.evidenceCoverage;
+    if (!coverage) return [['Evidence', 'Not recorded for this result']];
+    return [
+        ['Contributing videos', coverage.contributingVideoCount],
+        ['Last contributing analysis', formatAnalysisTime(coverage.lastAnalysedAt)],
+        ...availableEvidenceSources(coverage).map(source => [`${source.label} - ${source.provider}`,
+            `${coverage.sourceVideoCounts[source.key]} of ${coverage.contributingVideoCount} videos. ${source.key === 'imentivText' ? textSourceMeaning(coverage.sourceInputKinds?.imentivText) : source.meaning}`]),
+    ];
+}
+
+function evidenceSummary(creator, matched) {
+    return evidenceRows(creator, matched).map(([label, value]) => `${label}: ${value}`).join(' | ');
+}
+
 export function exportAsTxt(creators, campaignName = 'campaign') {
     const lines = creators.map(c => {
         const platforms = (c.platforms ?? [])
@@ -104,6 +122,7 @@ export function exportAsTxt(creators, campaignName = 'campaign') {
             `CREATOR: ${c.name}`,
             `Age: ${orDash(c.age)} | Gender: ${orDash(c.gender)} | Country: ${orDash(c.country)}`,
             `Vibe Match Score: ${formatScore(c.vibeMatchScore)}`,
+            evidenceSummary(c, true),
             `Platforms:`,
             platforms,
             `Emotions:`,
@@ -123,6 +142,7 @@ export function exportAsCsv(creators, campaignName = 'campaign') {
         'Name', 'Age', 'Gender', 'Country', 'Vibe Match Score',
         'Platforms',
         ...emotionKeys,
+        'Analysis evidence',
     ];
 
     const rows = creators.map(c => {
@@ -137,6 +157,7 @@ export function exportAsCsv(creators, campaignName = 'campaign') {
             formatScore(c.vibeMatchScore),
             platforms,
             ...emotionKeys.map(k => recordedEmotion(c.emotionalProfile?.[k])),
+            evidenceSummary(c, true),
         ]);
     });
 
@@ -318,6 +339,7 @@ function addCreatorPage(doc, { creator, gaps }, rank, threshold, autoTable) {
     const metrics = [
         ...platformLines,
         creator.emotionalAlignmentScore != null ? `Emotional alignment: ${formatPercent(creator.emotionalAlignmentScore)}` : null,
+        ...evidenceRows(creator, true).map(([label, value]) => `${label}: ${value}`),
     ].filter(Boolean);
     metrics.forEach((line) => { y = paragraph(doc, line, y, { size: 9 }); });
 
@@ -426,7 +448,8 @@ export function exportProfileAsTxt(creator, heatmap = null, campaignName = null)
         subScores.forEach(([label, value]) => lines.push(`  ${label}: ${value}`));
     }
 
-    lines.push('Platforms:', platforms, 'Emotional Profile:', emotions);
+    lines.push('Platforms:', platforms, 'Emotional Profile:', emotions,
+        'Analysis evidence:', ...evidenceRows(creator, hasCampaignScore(creator, campaignName)).map(([label, value]) => `  ${label}: ${value}`));
 
     const history = postHistoryRows(heatmap);
     if (history) {
@@ -486,6 +509,7 @@ export function exportProfileAsCsv(creator, heatmap = null, campaignName = null)
     ];
 
     const blocks = [[csvRow(summaryHeaders), csvRow(summaryRow)].join('\r\n')];
+    blocks.push([['Analysis evidence', 'Recorded coverage'], ...evidenceRows(creator, matched)].map(csvRow).join('\r\n'));
 
     // block two: the per-post emotion matrix, when we have one
     const history = postHistoryRows(heatmap);
@@ -544,6 +568,7 @@ export async function exportProfileAsXlsx(creator, heatmap = null, campaignName 
         ...(heatmap?.arcShape ? [['Emotional Arc', heatmap.arcShape]] : []),
         ...(heatmap?.peakEmotion ? [['Peak Emotion', heatmap.peakEmotion]] : []),
         ...emotionEntries(creator).map(([key, value]) => [key.toUpperCase(), value == null ? "Not measured" : formatPercent(value)]),
+        ...evidenceRows(creator, hasCampaignScore(creator, campaignName)),
     ];
     profileRows.forEach(([field, value]) => profileSheet.addRow({ field, value }));
 
@@ -611,6 +636,7 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
             key: k,
             width: 14,
         })),
+        { header: 'Analysis evidence', key: 'analysisEvidence', width: 80 },
     ];
 
     // yellow header row to match the app design
@@ -631,6 +657,7 @@ export async function exportAsXlsx(creators, campaignName = 'campaign') {
                 .map(platformSummary)
                 .join(' | '),
             ...emotionKeys.reduce((acc, k) => ({ ...acc, [k]: recordedEmotion(c.emotionalProfile?.[k]) }), {}),
+            analysisEvidence: evidenceSummary(c, true),
         });
     });
 

@@ -49,8 +49,9 @@ class MergedAnalysisPipelineTest {
         }
     }
 
-    @Test void completedImentivSignalsDoNotWaitForOrPublishALateGeminiResult() {
+    @Test void companionSignalsWaitForTheFinalGeminiResult() throws Exception {
         var release=new CountDownLatch(1);var started=new CountDownLatch(1);
+        var caller=Executors.newSingleThreadExecutor();
         try (var close = new Close(service())) {
             when(audio.isEnabled()).thenReturn(true);
             when(gemini.analyse(eq(id),anyString(),anyLong())).thenAnswer(invocation -> {
@@ -62,10 +63,14 @@ class MergedAnalysisPipelineTest {
                 assertTrue(started.await(2,TimeUnit.SECONDS));return voice;
             });
             var events=new CopyOnWriteArrayList<String>();
-            assertTimeoutPreemptively(Duration.ofSeconds(3),()->close.service.analyse(id,false,(event,data)->events.add(event)));
-            verify(persistence).completeDetailed(eq(id),isNull(),eq(voice),any(),eq(attempt));
-            assertTrue(events.contains("gemini-skipped"));assertFalse(events.contains("gemini-complete"));
-        } finally {release.countDown();}
+            var result=caller.submit(()->close.service.analyse(id,false,(event,data)->events.add(event)));
+            assertTrue(started.await(2,TimeUnit.SECONDS));
+            verifyNoInteractions(audio,text,transcript);
+            assertFalse(result.isDone());
+            release.countDown();result.get(3,TimeUnit.SECONDS);
+            verify(persistence).completeDetailed(eq(id),isNotNull(),eq(voice),any(),eq(attempt));
+            assertTrue(events.contains("gemini-complete"));assertFalse(events.contains("gemini-skipped"));
+        } finally {release.countDown();caller.shutdownNow();}
     }
 
     @Test void partialFallbackNeverInventsUnmeasuredEmotions() {

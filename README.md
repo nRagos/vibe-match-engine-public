@@ -281,23 +281,41 @@ Creator videos are discovered through YouTube Data API v3 and analysed from thei
 public YouTube watch URLs. The backend does not download, proxy, or store YouTube
 video files; only the transcript service fetches a Short's audio to transcribe it.
 
-Each candidate Short is analysed by up to three concurrent signals:
+Each candidate Short waits for the configured Gemini model chain before choosing
+one of two analysis paths:
 
-- **Gemini** reads the visual track from the public watch URL.
-- **Imentiv audio** reads speech and prosody (needs `IMENTIV_API_KEY`).
-- **Imentiv text** reads the Short's transcript when `TRANSCRIPT_SERVICE_URL` is
+- **Gemini succeeds:** Gemini supplies the video reading, then Imentiv audio
+  reads vocal expression and Imentiv text reads the Short's transcript when `TRANSCRIPT_SERVICE_URL` is
   set, and Gemini's content summary otherwise (needs `IMENTIV_API_KEY`). Videos
   without speech skip the transcript path.
+- **Gemini is unavailable or returns unusable scores:** one Imentiv video job
+  requests facial, voice and spoken-transcript text analysis for the whole video
+  at one frame per second. Linked audio and text results are read from that job;
+  no separate audio or text jobs are purchased for this path.
 
-The signals are blended per emotion with base weights of Gemini 0.60, Imentiv
+The signals are blended per emotion with base weights of visual 0.60, Imentiv
 audio 0.40 and Imentiv text 0.20, renormalised over the sources that actually
-measured that emotion. The Short's stored scores are this blend.
+measured that emotion. Gemini and Imentiv facial analysis exclusively share the
+visual slot. The Short's stored scores are this blend. Facial and voice mappings
+cover six emotion axes; trust and anticipation come from measured text or Gemini
+scores. Neutral and contempt do not become invented emotion strengths.
 
-The models cover for one another. Gemini falls back to other models as described
-above. If Gemini fails, or is still running once both Imentiv analyses have
-finished, the analysis completes from the Imentiv readings and any late Gemini
-result is discarded. If Imentiv fails, Gemini completes the analysis alone. An
-analysis fails only when no source produced a reading.
+Gemini uses its bounded model chain as described above. Full Imentiv fallback
+also applies when all Gemini models are cooling down or Gemini is unconfigured.
+Invalid input and cancellation do not start paid fallback. Attempts have a
+540-second deadline, including at most 300 seconds of Imentiv polling. The saved
+video job is reused after interruption; an uncertain submission blocks automatic
+resubmission to avoid duplicate charges. Authentication, credit and rejected-media
+errors stop that attempt. Setting `IMENTIV_VIDEO_FALLBACK_ENABLED=false` disables
+the video path and retains the existing companion-source behaviour.
+
+Missing readings remain null. Partial analyses are displayed, but only complete
+eight-emotion readings contribute to a matching profile. An incomplete refresh
+preserves the last complete profile and its original evidence time. Accepted
+results, timeline, profile evidence and matching invalidation are committed
+together. Facial observations describe the content, without identifying the
+creator or inferring personality. No raw media, face images or transcript text
+are added to storage.
 
 Configure the API keys in `.env`:
 
@@ -307,9 +325,18 @@ GEMINI_API_KEY=your_gemini_api_key
 YOUTUBE_MAX_UPLOADS_PER_SYNC=10
 # Optional -- audio and text analysis disabled when blank
 IMENTIV_API_KEY=your_imentiv_api_key_here
+IMENTIV_VIDEO_FALLBACK_ENABLED=true
+IMENTIV_VIDEO_PROCESSING_FPS=1
 # Optional -- text analysis uses Gemini's summary when blank
 TRANSCRIPT_SERVICE_URL=http://localhost:8000
 ```
+
+The opt-in `LiveImentivVideoFallbackTest` uses only the disposable local database
+`emotion_fallback_live` on port 55432. Enable it with
+`VIBEMATCH_LIVE_FULL_FALLBACK=true` and run that test alone. It injects three
+offline Gemini failures, permits at most one new Imentiv video submission and
+reuses its persisted job on subsequent checks. It never calls separate audio or
+text submission services. Keep the database between checks to retain that fence.
 
 Open `http://localhost:5173/analysecreator` to choose an existing creator or
 enter a new creator, find every likely Short among their latest 10 uploads, and

@@ -105,6 +105,46 @@ class YoutubeAnalysisPersistenceConcurrencyTest {
         });
     }
 
+    @Test void videoSubmissionMetadataSurvivesAStaleRequestAndRejectsAnExpiredWorker() {
+        UUID id = fixture();
+        withOpenRequest(request -> {
+            var original = transactions.execute(tx -> service.claim(id));
+            var job = new com.vibematch.dto.imentiv.ImentivVideoJob("retained-video", "linked-audio", "linked-text",
+                    "PROCESSING", Instant.now(), Instant.now());
+            independent(() -> service.recordVideoJob(id, original.attemptId(), job));
+            assertNull(request.find(YoutubeShortCandidate.class, id).getImentivVideoJobId());
+            transactions.executeWithoutResult(tx -> service.markFailed(id, original.attemptId(), new RuntimeException("Disconnected")));
+            var next = CompletableFuture.supplyAsync(() -> transactions.execute(tx -> service.claim(id))).join();
+            assertThrows(com.vibematch.service.youtube.YoutubeConflictException.class,
+                    () -> transactions.executeWithoutResult(tx -> service.recordVideoJob(id, original.attemptId(),
+                            new com.vibematch.dto.imentiv.ImentivVideoJob("obsolete", null, null, "SUBMITTED", null, null))));
+            independent(() -> {
+                assertEquals(job, service.existingVideoJob(id));
+                assertEquals(next.attemptId(), candidates.findById(id).orElseThrow().getAttemptId());
+            });
+        });
+    }
+
+    @Test void concurrentClaimsAllowOnlyOneWorkerToReachPaidSubmission() throws Exception {
+        UUID id = fixture();
+        var claimed = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var first = CompletableFuture.supplyAsync(() -> transactions.execute(tx -> {
+            var claim = service.claim(id);claimed.countDown();
+            try { assertTrue(release.await(5, java.util.concurrent.TimeUnit.SECONDS)); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt();throw new RuntimeException(interrupted); }
+            return claim;
+        }));
+        try {
+            assertTrue(claimed.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            var second = CompletableFuture.supplyAsync(() -> transactions.execute(tx -> service.claim(id)));
+            release.countDown();first.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            var conflict = assertThrows(java.util.concurrent.ExecutionException.class,
+                    () -> second.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertInstanceOf(YoutubeConflictException.class, conflict.getCause());
+        } finally { release.countDown(); }
+    }
+
     private void independent(Runnable work) {
         CompletableFuture.runAsync(() -> transactions.executeWithoutResult(tx -> work.run())).join();
     }

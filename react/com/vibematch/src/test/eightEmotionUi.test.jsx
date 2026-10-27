@@ -148,4 +148,21 @@ describe("video timeline",()=>{
         fireEvent.pointerDown(scrubber,{button:0,pointerId:1,clientX:150});fireEvent.pointerCancel(scrubber,{pointerId:1});
         expect(player.seekTo).not.toHaveBeenCalled();expect(player.playVideo).toHaveBeenCalledOnce();
     });
+    it.each([-1,2,5])("keeps a non-playing video paused after pointer and keyboard seeks (state %s)",async initialState=>{
+        fetchVideoTimeline.mockResolvedValueOnce({status:"READY",durationSeconds:60,intervals});
+        let playback=initialState;
+        const player={getCurrentTime:()=>20,getPlayerState:()=>playback,
+            pauseVideo:vi.fn(()=>{if(playback===1) playback=2;}),playVideo:vi.fn(),
+            seekTo:vi.fn(()=>{playback=1;})};
+        render(<VideoVibeTimeline video={{id:`paused-seek-${initialState}`,durationSeconds:60}} playerRef={{current:player}} time={20} playing={false} onSeek={vi.fn()}/>);
+        const scrubber=await screen.findByRole("slider");
+        scrubber.getBoundingClientRect=()=>({left:0,width:300});scrubber.setPointerCapture=vi.fn();scrubber.releasePointerCapture=vi.fn();
+        fireEvent.pointerDown(scrubber,{button:0,pointerId:1,clientX:150});
+        fireEvent.pointerUp(scrubber,{pointerId:1,clientX:150});
+        expect(playback).toBe(2);expect(player.playVideo).not.toHaveBeenCalled();
+        playback=initialState;
+        fireEvent.keyDown(scrubber,{key:"ArrowRight"});
+        expect(playback).toBe(2);expect(player.seekTo).toHaveBeenLastCalledWith(21,true);
+        expect(player.playVideo).not.toHaveBeenCalled();
+    });
 });

@@ -42,6 +42,8 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
     const duration = loaded?.durationSeconds || video.durationSeconds;
     const position = preview ?? clampTime(time, duration);
     const reading = timelineReading(bins, position);
+    const visualLabel = loaded?.visualProvider === "imentivVisual" ? "Imentiv facial expressions" : "Gemini video";
+    const visualAvailable = bins.some(bin => Object.values(bin.visualScores ?? bin.geminiScores ?? {}).some(value => typeof value === "number" && Number.isFinite(value)));
     const present = [...new Set(bins.filter(bin => bin.reading).map(bin => bin.reading.emotion))];
     const colour = reading ? EMOTION_COLOURS[reading.emotion] : "var(--border)";
 
@@ -69,6 +71,15 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
             },
         }, true);
     }
+    function seek(target, paused) {
+        const player = playerRef.current;
+        if (paused && player?.seekToPaused) player.seekToPaused(target);
+        else {
+            player?.seekTo(target, true);
+            if (paused) player?.pauseVideo();
+        }
+        onSeek(target);
+    }
     function finish(event, cancelled = false) {
         const drag = gesture.current;
         if (!drag) return;
@@ -77,7 +88,7 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
         const target = cancelled ? drag.time : drag.moved ? dragTime(drag.time, event.clientX - drag.x, drag.width, duration)
             : clickTime(drag.time, event.clientX, drag.left, drag.width, duration);
         setPreview(null);
-        if (!cancelled) { playerRef.current?.seekTo(target, true); onSeek(target); }
+        if (!cancelled) seek(target, !drag.playing);
         if (drag.playing) playerRef.current?.playVideo();
     }
     function keySeek(event) {
@@ -88,7 +99,8 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
         else if (event.key === "End") target = duration;
         else return;
         event.preventDefault(); event.stopPropagation(); target = clampTime(target, duration);
-        playerRef.current?.seekTo(target, true); onSeek(target);
+        const wasPlaying = [1, 3].includes(playerRef.current?.getPlayerState());
+        seek(target, !wasPlaying);
     }
     return <section className="video-vibe-timeline" aria-label="Video vibe timeline">
         <div className="vibe-timeline-heading">
@@ -96,7 +108,7 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
             <span className="vibe-timeline-time">{formatVideoTime(position)} / {formatVideoTime(duration)}</span>
         </div>
         {["READY", "PARTIAL"].includes(loaded?.status) ? <>
-            {loaded.status === "PARTIAL" && <p role="status" className="vibe-timeline-caption">Partial timeline · Imentiv voice only. VibeMatch scores have not been updated.</p>}
+            {loaded.status === "PARTIAL" && <p role="status" className="vibe-timeline-caption">Partial timeline · {visualAvailable ? `${visualLabel} and available voice readings` : "Imentiv voice only"}. VibeMatch scores have not been updated.</p>}
             <div className="vibe-timeline-reading"><span className="vibe-timeline-dot" style={{ background: colour }} />
                 <strong>{reading?.emotion || "No timed reading"}</strong>
                 {reading && <span>{Math.round(reading.intensity * 100)}% - {reading.intensity >= .65 ? "Strong" : reading.intensity >= .3 ? "Moderate" : "Subtle"}</span>}
@@ -129,9 +141,9 @@ export default function VideoVibeTimeline({ video, playerRef, time, playing, onS
             </div>
             <div className="vibe-timeline-legend">{present.map(emotion => <span key={emotion}><i style={{ background: EMOTION_COLOURS[emotion] }} />{emotion}</span>)}</div>
             <p className="vibe-timeline-caption">Estimated every 2 seconds · Drag to preview, release to seek.</p>
-            <p className="vibe-timeline-caption">{!reading ? "No timed reading here" : loaded.status === "PARTIAL" ? "Voice estimate"
-                : reading.hasVideoReading && reading.hasAudioReading ? "Video + voice estimate" : reading.hasAudioReading ? "Voice estimate"
-                : reading.hasVideoReading ? "Video estimate" : "Timed emotion estimate"} · Whole-video text is excluded from timestamps.</p>
+            <p className="vibe-timeline-caption">{!reading ? "No timed reading here"
+                : reading.hasVideoReading && reading.hasAudioReading ? `${visualLabel} + voice estimate` : reading.hasAudioReading ? "Imentiv voice estimate"
+                : reading.hasVideoReading ? `${visualLabel} estimate` : "Timed emotion estimate"} · Whole-video text is excluded from timestamps.</p>
             {loaded.status === "PARTIAL" && <button className="btn-secondary" type="button" disabled={busy || loaded.analysisState === "ANALYSING"} onClick={refresh}>{busy ? "Refreshing analysis…" : loaded.analysisState === "ANALYSING" ? "Analysis in progress…" : "Retry full analysis"}</button>}
         </> : <div className="vibe-timeline-empty">
             <p>{loaded?.analysisState === "ANALYSING" ? "Analysis is still running. Reopen this video to check progress."
