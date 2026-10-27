@@ -4,7 +4,6 @@ import { ExitButton } from "../components/screen elements/Exit";
 import RainbowWord from "../components/screen elements/RainbowWord";
 import {
     analyseWithStream,
-    analyseYoutubeCandidates,
     apiErrorMessage,
     fetchCreators,
     syncYoutubeChannel,
@@ -37,9 +36,11 @@ export default function AnalyseCreatorPage() {
     const [candidates, setCandidates] = useState([]);
     const [candidate, setCandidate] = useState(null);
     const [analysis, setAnalysis] = useState(null);
+    const [analysisIndex, setAnalysisIndex] = useState(0);
+    const [reconnecting, setReconnecting] = useState(false);
     const [error, setError] = useState("");
 
-    // real time multimodal progress for the latest candidate, driven by the SSE stream
+    // Live multimodal progress for the current Short, driven by the SSE stream
     const [multimodalStage, setMultimodalStage] = useState("idle");
     const [geminiScores, setGeminiScores] = useState(null);
     const [geminiSkipped, setGeminiSkipped] = useState(false);
@@ -119,6 +120,7 @@ export default function AnalyseCreatorPage() {
     function resetResult() {
         operationRef.current?.abort();
         setStatus(INITIAL_STATUS);
+        setAnalysisIndex(0);
         setCandidates([]);
         setCandidate(null);
         setAnalysis(null);
@@ -129,6 +131,7 @@ export default function AnalyseCreatorPage() {
     function resetMultimodalState() {
         eventSourceRef.current?.close();
         eventSourceRef.current = null;
+        setReconnecting(false);
         setMultimodalStage("idle");
         setGeminiScores(null);
         setGeminiSkipped(false);
@@ -154,6 +157,8 @@ export default function AnalyseCreatorPage() {
     function openMultimodalStream(candidateId, signal) {
         signal.throwIfAborted();
         eventSourceRef.current?.close();
+        setAnalysis(null);
+        setReconnecting(false);
         setMultimodalStage("processing");
         setGeminiScores(null);
         setGeminiSkipped(false);
@@ -178,6 +183,7 @@ export default function AnalyseCreatorPage() {
             signal.addEventListener("abort", cancel, { once: true });
             const callbacks = {
                 onStarted: () => setMultimodalStage("processing"),
+                onReconnecting: () => setReconnecting(true),
                 onGeminiComplete: (data) => {
                     setGeminiScores(data.scores);
                     setGeminiElapsedMs(data.elapsedMs);
@@ -211,6 +217,7 @@ export default function AnalyseCreatorPage() {
                     setTextSkipReason(data.reason);
                 },
                 onAggregationComplete: (data) => {
+                    setReconnecting(false);
                     // Cached replay and the final snapshot are authoritative if progress was missed.
                     if (data.providerScores) {
                         const statuses = data.sourceStatuses ?? {};
@@ -235,6 +242,7 @@ export default function AnalyseCreatorPage() {
                     resolve(data);
                 },
                 onFailed: (data) => {
+                    setReconnecting(false);
                     setError(data.error || data.message || "Analysis stream failed.");
                     setMultimodalStage("idle");
                     signal.removeEventListener("abort", cancel);
@@ -252,9 +260,18 @@ export default function AnalyseCreatorPage() {
         (imentivScores || imentivSkipped) && (textScores || textSkipped) && !aggregatedScores
         ? "all-models-done" : multimodalStage;
 
+    function analyseInOrder(videos, signal) {
+        return analyseCandidateSequence(videos, (id, index) => {
+            setCandidate(videos.find(video => video.id === id));
+            setAnalysisIndex(index + 1);
+            return openMultimodalStream(id, signal);
+        }, signal);
+    }
+
     async function startAnalysis(event) {
         event.preventDefault();
         setError("");
+        setAnalysisIndex(0);
         setCandidates([]);
         setCandidate(null);
         setAnalysis(null);
@@ -276,7 +293,6 @@ export default function AnalyseCreatorPage() {
         operationRef.current?.abort();
         const operation = new AbortController();
         operationRef.current = operation;
-        let discoveredCandidates = [];
         try {
             setStatus("DISCOVERING");
             const syncResult = await syncYoutubeChannel({
@@ -290,7 +306,7 @@ export default function AnalyseCreatorPage() {
 
             // newer sync responses return every likely Short. keep the legacy
             // latest-only field as a compatibility fallback for older backends.
-            discoveredCandidates = syncResult.shortCandidates?.length
+            const discoveredCandidates = syncResult.shortCandidates?.length
                 ? syncResult.shortCandidates
                 : (syncResult.latestShortCandidate ? [syncResult.latestShortCandidate] : []);
             if (discoveredCandidates.length === 0) {
@@ -305,22 +321,18 @@ export default function AnalyseCreatorPage() {
             setCandidate(latestCandidate);
             setStatus("ANALYSING");
 
-            const result = await analyseCandidateSequence(discoveredCandidates, analyseYoutubeCandidates, id => openMultimodalStream(id, operation.signal), operation.signal);
+            const result = await analyseInOrder(discoveredCandidates, operation.signal);
             setAnalysis(result);
             setStatus("COMPLETE");
         } catch (requestError) {
             if (operation.signal.aborted) return;
-            // retain discovered candidates when Gemini fails so retry can skip
-            // another YouTube channel scan and avoid spending quota twice.
-            if (discoveredCandidates.length > 0) {
-                setCandidate(discoveredCandidates[discoveredCandidates.length - 1]);
-            }
+            // Retain discovery and the failed candidate so retry can reuse saved work.
             setStatus("FAILED");
             setError(apiErrorMessage(requestError, requestError.message || "Creator analysis failed."));
         }
     }
 
-    // discovery already succeeded at this point, so retry only repeats the batch
+    // discovery already succeeded at this point, so retry only repeats the ordered
     // analysis and leaves the YouTube sync/quota-consuming step alone.
     async function retryAnalysis() {
         if (candidates.length === 0) {
@@ -332,7 +344,7 @@ export default function AnalyseCreatorPage() {
         const operation = new AbortController();
         operationRef.current = operation;
         try {
-            const result = await analyseCandidateSequence(candidates, analyseYoutubeCandidates, id => openMultimodalStream(id, operation.signal), operation.signal);
+            const result = await analyseInOrder(candidates, operation.signal);
             setCandidate(candidates[candidates.length - 1]);
             setAnalysis(result);
             setStatus("COMPLETE");
@@ -459,7 +471,7 @@ export default function AnalyseCreatorPage() {
 
                 <button className="btn-primary btn-primary--card2 analyse-submit" type="submit" disabled={working}>
                     {status === "DISCOVERING" && "FINDING RECENT SHORTS..."}
-                    {status === "ANALYSING" && `ANALYSING ${candidates.length} SHORT${candidates.length === 1 ? "" : "S"}...`}
+                    {status === "ANALYSING" && `ANALYSING SHORT ${analysisIndex} OF ${candidates.length}...`}
                     {!working && "ANALYSE CREATOR →"}
                 </button>
             </form>
@@ -489,6 +501,8 @@ export default function AnalyseCreatorPage() {
                     analysis={analysis}
                     status={status}
                     batchSize={candidates.length}
+                    analysisIndex={analysisIndex}
+                    reconnecting={reconnecting}
                     multimodalStage={resolvedMultimodalStage}
                     geminiScores={geminiScores}
                     geminiSkipped={geminiSkipped}
@@ -518,6 +532,8 @@ function CandidateResult({
     analysis,
     status,
     batchSize,
+    analysisIndex,
+    reconnecting,
     multimodalStage,
     geminiScores,
     geminiSkipped,
@@ -551,14 +567,16 @@ function CandidateResult({
                     <img src={candidate.thumbnailUrl} alt="" className="candidate-thumbnail" />
                 )}
                 <div>
-                    <p className="form-label">LATEST OF {batchSize} SHORT{batchSize === 1 ? "" : "S"}</p>
+                    <p className="form-label">{status === "COMPLETE" ? `LATEST OF ${batchSize} SHORT${batchSize === 1 ? "" : "S"}`
+                        : `SHORT ${analysisIndex} OF ${batchSize}`}</p>
                     <h2>{candidate.title}</h2>
                     {/* was a bare <a> with no class - the global `a { text-decoration: none;
                         color: inherit }` rule made it completely invisible as a link */}
                     <a href={candidate.watchUrl} target="_blank" rel="noreferrer" className="link-external">
                         Watch on YouTube ↗
                     </a>
-                    {status === "ANALYSING" && <p>{fallbackStarted ? "Analysing facial expressions, voice and spoken text."
+                    {status === "ANALYSING" && <p>{reconnecting ? "Connection interrupted. Checking the saved analysis; you can keep this page open."
+                        : fallbackStarted ? "Analysing facial expressions, voice and spoken text."
                         : geminiScores ? "Analysing vocal expression and text." : "Gemini is analysing the video."}</p>}
                 </div>
             </article>
@@ -586,7 +604,7 @@ function CandidateResult({
                 />
             )}
 
-            {analysis && (
+            {analysis && status === "COMPLETE" && (
                 <>
                     {batchSize > 1 && (
                         <article className="analysis-notice">

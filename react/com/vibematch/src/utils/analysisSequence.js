@@ -1,16 +1,19 @@
 /**
- * Orders older-candidate analysis before streaming the latest video.
- * Deduplication keeps the latest candidate out of the batch, and cancellation is
- * checked between stages before starting any further provider work.
+ * Streams each candidate in publication order, avoiding a silent, long-running
+ * batch request. Cancellation is checked before starting further provider work.
  *
  * @author Gabriel Chetty
  */
-export async function analyseCandidateSequence(candidates, analyseBatch, streamLatest, signal) {
+export async function analyseCandidateSequence(candidates, streamCandidate, signal) {
     signal?.throwIfAborted();
     if (!candidates.length) throw new Error("No videos to analyse.");
-    const latest = candidates[candidates.length - 1];
-    const older = [...new Set(candidates.slice(0, -1).map(video => video.id))].filter(id => id !== latest.id);
-    if (older.length) await analyseBatch(older);
-    signal?.throwIfAborted();
-    return streamLatest(latest.id);
+    const unique = candidates.filter((candidate, index) =>
+        candidates.findLastIndex(video => video.id === candidate.id) === index);
+    let result;
+    for (const [index, candidate] of unique.entries()) {
+        signal?.throwIfAborted();
+        result = await streamCandidate(candidate.id, index, unique.length);
+        signal?.throwIfAborted();
+    }
+    return result;
 }

@@ -81,6 +81,7 @@ describe("fallback stream contracts", () => {
         expect(callbacks.onImentivVisualSkipped).toHaveBeenCalledWith({ reason: "NO_FACES" });
         expect(callbacks.onImentivComplete).toHaveBeenCalledWith({ scores: facial });
         expect(callbacks.onTextSkipped).toHaveBeenCalledWith({ reason: "NO_SPEECH" });
+        stream.close();
     });
 
     it("reconciles a cached fallback snapshot and keeps missing content measurements honest", async () => {
