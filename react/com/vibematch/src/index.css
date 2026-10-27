@@ -2049,7 +2049,28 @@ a {
     flex-direction: column;
     padding: 1.5rem;
     gap: 1rem;
+    /* fixed top/bottom means this never grows past the viewport - without this
+       the 7 themes + guided tour row just ran off the bottom of the screen with
+       no way to reach them. header stays put (own flex item below), everything
+       else scrolls */
+    overflow: hidden;
     animation: drawer-in 0.2s ease;
+}
+
+/* everything under the header - the part that actually scrolls. min-height:0
+   is the part that's easy to forget: without it a flex child won't shrink
+   below its content size, so overflow-y:auto never gets anything to do */
+.settings-drawer-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    /* a little breathing room above the scrollbar so the last row isn't flush
+       against it */
+    padding-right: 0.25rem;
+    margin-right: -0.25rem;
 }
 
 @keyframes drawer-in {
@@ -2070,6 +2091,7 @@ a {
     justify-content: space-between;
     padding-bottom: 0.75rem;
     border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
 }
 
 /* one card per theme in the picker */

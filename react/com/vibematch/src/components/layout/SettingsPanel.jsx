@@ -43,40 +43,46 @@ export default function SettingsPanel({ open, onClose, onStartTour }) {
                     </button>
                 </div>
 
-                {/* collapsible section - the row is the toggle, the chevron flips when open */}
-                <button
-                    className="settings-section-toggle"
-                    type="button"
-                    aria-expanded={themesOpen}
-                    aria-controls="settings-themes"
-                    onClick={() => setThemesOpen(o => !o)}
-                >
-                    <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                        <Palette size={16} /> THEMES
-                    </span>
-                    <ChevronDown size={16} className={themesOpen ? "chevron chevron--open" : "chevron"} />
-                </button>
+                {/* everything below the header scrolls as one unit - with 7 themes plus
+                    the tour row this reliably runs taller than the drawer on anything
+                    but a tall screen, and the header above needs to stay put rather
+                    than scroll away with the close button */}
+                <div className="settings-drawer-body">
+                    {/* collapsible section - the row is the toggle, the chevron flips when open */}
+                    <button
+                        className="settings-section-toggle"
+                        type="button"
+                        aria-expanded={themesOpen}
+                        aria-controls="settings-themes"
+                        onClick={() => setThemesOpen(o => !o)}
+                    >
+                        <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                            <Palette size={16} /> THEMES
+                        </span>
+                        <ChevronDown size={16} className={themesOpen ? "chevron chevron--open" : "chevron"} />
+                    </button>
 
-                {themesOpen && (
-                    <div id="settings-themes">
-                        <ThemeOptions />
-                    </div>
-                )}
+                    {themesOpen && (
+                        <div id="settings-themes">
+                            <ThemeOptions />
+                        </div>
+                    )}
 
-                {/* not a fold-out like themes - this one just hands off straight to the tour */}
-                <button
-                    className="settings-section-toggle"
-                    type="button"
-                    onClick={onStartTour}
-                >
-                    <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                        <Compass size={16} /> GUIDED TOUR
-                    </span>
-                </button>
+                    {/* not a fold-out like themes - this one just hands off straight to the tour */}
+                    <button
+                        className="settings-section-toggle"
+                        type="button"
+                        onClick={onStartTour}
+                    >
+                        <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                            <Compass size={16} /> GUIDED TOUR
+                        </span>
+                    </button>
 
-                <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", lineHeight: 1.5 }}>
-                    Choose a theme to personalise your workspace. Your choice is saved on this device.
-                </p>
+                    <p style={{ fontFamily: "var(--custom-badge)", fontSize: "11px", color: "var(--text)", lineHeight: 1.5 }}>
+                        Choose a theme to personalise your workspace. Your choice is saved on this device.
+                    </p>
+                </div>
             </aside>
         </>
     );
