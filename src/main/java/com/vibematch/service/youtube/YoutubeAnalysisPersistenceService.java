@@ -199,6 +199,15 @@ public class YoutubeAnalysisPersistenceService {
         if (candidate.getAnalysisState() != YoutubeAnalysisState.ANALYSED) throw new YoutubeConflictException("Analysis has not completed.");
         return response(candidate);
     }
+    @Transactional(readOnly=true)
+    public YoutubeAnalysisStatusResponse analysisStatus(UUID id) {
+        var candidate = detailed(id);
+        String state = candidate.getAnalysisState().name();
+        if (candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSING && (candidate.getAnalysisStartedAt() == null
+                || !candidate.getAnalysisStartedAt().isAfter(clock.instant().minusSeconds(600)))) state = "INTERRUPTED";
+        return new YoutubeAnalysisStatusResponse(id, state, candidate.getAnalysisStartedAt(), candidate.getFailureDetails(),
+                candidate.getAnalysisState() == YoutubeAnalysisState.ANALYSED ? response(candidate) : null);
+    }
     @Transactional
     public void recordAudioJobId(UUID id, UUID attempt, String jobId) {
         if (jobId == null || jobId.isBlank() || jobId.length() > 128) throw new IllegalArgumentException("Invalid audio job identifier");

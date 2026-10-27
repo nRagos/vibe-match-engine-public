@@ -16,7 +16,6 @@ import com.vibematch.service.youtube.YoutubeCommentService;
 import com.vibematch.service.youtube.YoutubeStreamingAnalysisService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,9 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * REST boundary for YouTube channel discovery, Short-candidate queries, and emotion analysis.
@@ -55,8 +52,11 @@ public class YoutubeController {
     @GetMapping("/short-candidates/{candidateId}/timeline")
     public com.vibematch.dto.youtube.VideoTimeline timeline(@PathVariable UUID candidateId) { return analysisPersistence.timeline(candidateId); }
 
-    /** {@link SseEmitter} timeout: 10 minutes, generous enough for Imentiv's polling queue. */
-    private static final long STREAM_TIMEOUT_MS = 600_000L;
+    /** Polling this snapshot never claims an analysis or submits another provider job. */
+    @GetMapping("/short-candidates/{candidateId}/analysis")
+    public com.vibematch.dto.youtube.YoutubeAnalysisStatusResponse analysisStatus(@PathVariable UUID candidateId) {
+        return analysisPersistence.analysisStatus(candidateId);
+    }
 
     private final YoutubeChannelSyncService channelSyncService;
     private final YoutubeCandidateQueryService candidateQueryService;
@@ -194,30 +194,13 @@ public class YoutubeController {
      * @param candidateId candidate to analyse
      * @return an open event stream; the connection closes once analysis completes or fails
      */
-    @GetMapping("/short-candidates/{candidateId}/analyse-stream")
-    public SseEmitter analyseStream(@PathVariable UUID candidateId, @RequestParam(defaultValue = "false") boolean refresh) {
-        SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
-
-        CompletableFuture.runAsync(() -> {
-            try {
-                emitter.send(SseEmitter.event()
-                        .name("analysis-started")
-                        .data(Map.of(
-                                "candidateId", candidateId.toString(),
-                                "models", List.of("gemini", "imentiv"))));
-
-                streamingAnalysisService.analyseWithProgress(candidateId, emitter, refresh);
-
-                emitter.complete();
-            } catch (Exception ex) {
-                try {
-                    String message = com.vibematch.service.youtube.AnalysisFailureDetails.message(ex);
-                    emitter.send(SseEmitter.event().name("analysis-failed").data(Map.of("error", message)));
-                    emitter.complete();
-                } catch (Exception disconnected) { emitter.completeWithError(disconnected); }
-            }
-        });
-
-        return emitter;
+    @GetMapping(value = "/short-candidates/{candidateId}/analyse-stream", produces = "text/event-stream")
+    public org.springframework.http.ResponseEntity<SseEmitter> analyseStream(@PathVariable UUID candidateId, @RequestParam(defaultValue = "false") boolean refresh) {
+        var emitter = new SseEmitter(600_000L);
+        streamingAnalysisService.start(candidateId, emitter, refresh);
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Cache-Control", "no-cache, no-transform")
+                .header("X-Accel-Buffering", "no")
+                .body(emitter);
     }
 }

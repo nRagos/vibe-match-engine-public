@@ -59,70 +59,108 @@ export async function analyseYoutubeCandidates(candidateIds) {
     return response.data;
 }
 
-// GET /api/v1/youtube/short-candidates/{id}/analyse-stream: real time progress for the
-// same Gemini-first analysis and Imentiv fallback used by the synchronous endpoints.
-// Returns the open EventSource so the caller can close it once it is no longer needed.
+// A dropped stream switches to read-only polling. Never reopen this GET automatically:
+// it starts analysis, and reopening a refresh could submit another provider job.
 export function analyseWithStream(candidateId, callbacks, refresh = false) {
-    const url = `${API_BASE}/youtube/short-candidates/${candidateId}/analyse-stream${refresh ? "?refresh=true" : ""}`;
-    const eventSource = new EventSource(url);
+    const baseUrl = `${API_BASE}/youtube/short-candidates/${candidateId}`;
+    const eventSource = new EventSource(`${baseUrl}/analyse-stream${refresh ? "?refresh=true" : ""}`);
+    const closeTransport = eventSource.close.bind(eventSource);
+    const statusRequest = new AbortController();
+    let closed = false;
+    let recovering = false;
+    let pollTimer;
+    let recoveryTimer;
+    let requestedAt;
 
-    eventSource.addEventListener("analysis-started", (e) => {
-        callbacks.onStarted?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("gemini-complete", (e) => {
-        callbacks.onGeminiComplete?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("gemini-skipped", (e) => {
-        callbacks.onGeminiSkipped?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("imentiv-fallback-started", (e) => {
-        callbacks.onImentivFallbackStarted?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("imentiv-visual-complete", (e) => {
-        callbacks.onImentivVisualComplete?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("imentiv-visual-skipped", (e) => {
-        callbacks.onImentivVisualSkipped?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("imentiv-complete", (e) => {
-        callbacks.onImentivComplete?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("imentiv-skipped", (e) => {
-        callbacks.onImentivSkipped?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("text-complete", (e) => {
-        callbacks.onTextComplete?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("text-skipped", (e) => {
-        callbacks.onTextSkipped?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("aggregation-complete", (e) => {
-        callbacks.onAggregationComplete?.(JSON.parse(e.data));
-    });
-
-    eventSource.addEventListener("analysis-failed", (e) => {
-        callbacks.onFailed?.(JSON.parse(e.data));
-        eventSource.close();
-    });
-
-    eventSource.onerror = () => {
-        callbacks.onFailed?.({ message: "Connection to analysis stream lost." });
-        eventSource.close();
+    function close() {
+        if (closed) return;
+        closed = true;
+        clearTimeout(streamTimer);
+        clearTimeout(pollTimer);
+        clearTimeout(recoveryTimer);
+        statusRequest.abort();
+        closeTransport();
+    }
+    function fail(message) {
+        if (closed) return;
+        close();
+        callbacks.onFailed?.({ message });
+    }
+    function complete(result) {
+        if (closed) return;
+        close();
+        callbacks.onAggregationComplete?.(result);
+    }
+    async function pollStatus() {
+        try {
+            const { data } = await axios.get(`${baseUrl}/analysis`, { signal: statusRequest.signal, timeout: 10_000 });
+            if (closed) return;
+            if (data.analysisState === "ANALYSED" && data.result) {
+                // A refresh must never recover the snapshot that preceded this request.
+                if (refresh && !requestedAt) {
+                    fail("The connection closed before the refresh could be confirmed. Reopen this video to check its saved analysis.");
+                    return;
+                }
+                if (!refresh || Date.parse(data.result.analysedAt) >= Date.parse(requestedAt)) {
+                    complete(data.result);
+                    return;
+                }
+            }
+            if (["FAILED", "INTERRUPTED"].includes(data.analysisState)
+                    && (!refresh || !requestedAt || Date.parse(data.analysisStartedAt) >= Date.parse(requestedAt))) {
+                fail(data.failureDetails || "Analysis was interrupted. Retry to resume the saved provider job.");
+                return;
+            }
+        } catch (failure) {
+            if (closed) return;
+            if ([400, 401, 403, 404].includes(failure.response?.status)) {
+                fail(apiErrorMessage(failure, "Could not check the saved analysis. Reopen this creator and try again."));
+                return;
+            }
+            // Temporary network/server failures do not resubmit analysis or hide saved work.
+        }
+        if (!closed) pollTimer = setTimeout(pollStatus, 3_000);
+    }
+    function recover() {
+        if (closed || recovering) return;
+        recovering = true;
+        closeTransport();
+        clearTimeout(streamTimer);
+        callbacks.onReconnecting?.();
+        recoveryTimer = setTimeout(() => fail("The connection could not be restored. Retry to check or resume the saved analysis."), 600_000);
+        void pollStatus();
+    }
+    const streamTimer = setTimeout(recover, 600_000);
+    eventSource.close = close;
+    const events = {
+        "analysis-started": "onStarted",
+        "gemini-complete": "onGeminiComplete",
+        "gemini-skipped": "onGeminiSkipped",
+        "imentiv-fallback-started": "onImentivFallbackStarted",
+        "imentiv-visual-complete": "onImentivVisualComplete",
+        "imentiv-visual-skipped": "onImentivVisualSkipped",
+        "imentiv-complete": "onImentivComplete",
+        "imentiv-skipped": "onImentivSkipped",
+        "text-complete": "onTextComplete",
+        "text-skipped": "onTextSkipped",
     };
-
+    for (const [event, callback] of Object.entries(events)) {
+        eventSource.addEventListener(event, e => {
+            if (closed) return;
+            const data = JSON.parse(e.data);
+            if (event === "analysis-started") requestedAt = data.requestedAt;
+            callbacks[callback]?.(data);
+        });
+    }
+    eventSource.addEventListener("aggregation-complete", e => complete(JSON.parse(e.data)));
+    eventSource.addEventListener("analysis-failed", e => {
+        if (closed) return;
+        close();
+        callbacks.onFailed?.(JSON.parse(e.data));
+    });
+    eventSource.onerror = recover;
     return eventSource;
 }
-
 // prefer the backend's actionable detail, then its general message, before the
 // caller's context-specific fallback
 export function apiErrorMessage(error, fallback) {

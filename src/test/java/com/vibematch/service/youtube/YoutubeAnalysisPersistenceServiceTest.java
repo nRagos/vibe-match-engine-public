@@ -34,6 +34,35 @@ class YoutubeAnalysisPersistenceServiceTest {
     private YoutubeVideoEmotionAnalysisResult gemini(YoutubeShortCandidate candidate) {
         return new YoutubeVideoEmotionAnalysisResult(candidate.getId(),"test-model","test-prompt",new PlutchikScores(.8,.8,0,0,0,0,0,0),"joy",1,List.of(),List.of(),"Summary");
     }
+    @Test void recoveryStatusDoesNotClaimOrMutateRunningOrFailedWork() {
+        var current = candidate("running", "2026-10-02T00:00:00Z");
+        current.setAnalysisStartedAt(Instant.parse("2026-10-23T23:59:00Z"));
+        assertEquals("ANALYSING", service.analysisStatus(current.getId()).analysisState());
+        assertNull(service.analysisStatus(current.getId()).result());
+        current.setAnalysisState(YoutubeAnalysisState.FAILED);
+        current.setFailureDetails("Provider quota exhausted");
+        var failed = service.analysisStatus(current.getId());
+        assertEquals("FAILED", failed.analysisState());
+        assertEquals("Provider quota exhausted", failed.failureDetails());
+        assertNull(failed.result());
+        verify(candidates, never()).saveAndFlush(any());
+    }
+    @Test void recoveryStatusMarksAnExpiredWorkerInterruptedWithoutStartingAnotherAttempt() {
+        var current = candidate("expired", "2026-10-02T00:00:00Z");
+        current.setAnalysisStartedAt(Instant.parse("2026-10-23T23:50:00Z"));
+        assertEquals("INTERRUPTED", service.analysisStatus(current.getId()).analysisState());
+        assertEquals(YoutubeAnalysisState.ANALYSING, current.getAnalysisState());
+        verify(candidates, never()).saveAndFlush(any());
+    }
+    @Test void recoveryReturnsTheSameAuthoritativeSnapshotAsCompletedAnalysis() {
+        var current = candidate("completed", "2026-10-02T00:00:00Z");
+        current.setAnalysisState(YoutubeAnalysisState.ANALYSED);
+        current.setAnalysedAt(Instant.parse("2026-10-23T23:59:00Z"));
+        var status = service.analysisStatus(current.getId());
+        assertEquals("ANALYSED", status.analysisState());
+        assertEquals(service.getCompletedResult(current.getId()), status.result());
+        verify(candidates, never()).saveAndFlush(any());
+    }
     @Test void partialFallbackKeepsItsReadingsButDoesNotCreateASyntheticEightEmotionProfile() {
         var current=candidate("partial","2026-10-02T00:00:00Z");
         var voice=new ProviderEmotionResult(new ContentEmotionOutput("voice",ContentSignalType.AUDIO_ANALYSIS,current.getPublishedAt(),Map.of(ProfileEmotions.JOY,.7),1),"voice-job",List.of(),List.of());
