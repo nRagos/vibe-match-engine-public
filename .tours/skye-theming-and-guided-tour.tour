@@ -1,0 +1,166 @@
+{
+  "title": "Skye: Theming and guided tour (5 min)",
+  "description": "Skye's 5-minute UI walkthrough: themes first, then the guided tour. Spoken lines are the quoted blocks; (click) cues aren't read out. Steps marked 'live' happen in the browser. The last two steps are Q&A prep and a pre-flight checklist.",
+  "steps": [
+    {
+      "title": "0:00 · Intro (live)",
+      "description": "**On screen:** the running app on Home, Classic theme, Settings panel closed.\n\n> Hi, I'm Skye. VibeMatch matches brands' campaigns with YouTube Shorts creators, by comparing the emotions a campaign is going for with the emotions in a creator's recent videos. I built most of the React frontend, and today I'm showing two features from the Settings panel: theming, and the guided tour."
+    },
+    {
+      "title": "0:20 · Switch themes live (live)",
+      "description": "**On screen:** the app. Click the gear icon (top right), then **THEMES** to expand it, then **Dark**, then **Cyber**. Leave the panel open.\n\n> First, theming. I'll click the gear icon, open Themes, and pick Dark _(click)_... then Cyber _(click)_. The whole app changes colour instantly. What I like is how little actually happens when I click."
+    },
+    {
+      "title": "0:40 · One attribute, plus an event for React",
+      "file": "react/com/vibematch/src/utils/theme.js",
+      "selection": {
+        "start": {
+          "line": 20,
+          "character": 1
+        },
+        "end": {
+          "line": 30,
+          "character": 2
+        }
+      },
+      "line": 30,
+      "description": "**On screen:** `applyTheme` in `utils/theme.js`.\n\n> Clicking a card calls applyTheme. Line 22 is the key one: it sets one attribute, data-theme, on the html element. Then it saves the choice to localStorage, the browser's built-in storage, inside a try/catch because private browsing can block that. Line 28 fires a custom event for React. CSS notices the attribute change on its own, but React doesn't."
+    },
+    {
+      "title": "1:00 · useTheme",
+      "file": "react/com/vibematch/src/utils/theme.js",
+      "selection": {
+        "start": {
+          "line": 33,
+          "character": 1
+        },
+        "end": {
+          "line": 41,
+          "character": 2
+        }
+      },
+      "line": 41,
+      "description": "**On screen:** `useTheme` in `utils/theme.js`.\n\n> So useTheme, a custom hook, which is a reusable bit of React logic, listens for that event and keeps the current theme in state."
+    },
+    {
+      "title": "1:15 · A theme is just overrides",
+      "file": "react/com/vibematch/src/index.css",
+      "selection": {
+        "start": {
+          "line": 157,
+          "character": 1
+        },
+        "end": {
+          "line": 167,
+          "character": 21
+        }
+      },
+      "line": 167,
+      "description": "**On screen:** the `:root[data-theme=\"dark\"]` block in `index.css`.\n\n> So where do the colours actually live? Every colour in the app is a CSS custom property, which is basically a variable in CSS. A theme is just a block that overrides the defaults: when data-theme is dark, use these values instead. Components already read those variables, so the colours change without React needing to re-render the app."
+    },
+    {
+      "title": "1:40 · Colourblind themes live (live)",
+      "description": "**On screen:** the app, Settings panel still open. Click **Protanopia**, then click the dim backdrop to close the panel so all four home cards and the \"vibe\" word are in full view.\n\n> There are also three colourblind themes, for red, green and blue-yellow colour blindness. Watch the home cards and the word \"vibe\" as I pick Protanopia _(click)_. The original pastel cards nearly merged under colour blindness, so these themes swap in colours that are about 2.4 times further apart."
+    },
+    {
+      "title": "2:05 · Measured, not guessed",
+      "file": "react/com/vibematch/src/index.css",
+      "selection": {
+        "start": {
+          "line": 310,
+          "character": 1
+        },
+        "end": {
+          "line": 315,
+          "character": 2
+        }
+      },
+      "line": 315,
+      "description": "**On screen:** the rule that makes the rainbow \"vibe\" word plain in the colourblind themes.\n\n> None of this was guessed by eye. The theme colours start from the Okabe-Ito palette, which is designed for colour blindness, and were checked with simulation models. This rule makes the rainbow \"vibe\" word plain, because these themes avoid relying on colour alone. Four pastels still can't fully separate, so every card also has an icon, a title and text.\n\n_The colour-maths comments are at index.css lines 256-278 (palette and checks) and 377-393 (the home cards, 0.06 to 0.15)._"
+    },
+    {
+      "title": "2:30 · The scroll fix (cut first if running long)",
+      "file": "react/com/vibematch/src/index.css",
+      "selection": {
+        "start": {
+          "line": 2063,
+          "character": 1
+        },
+        "end": {
+          "line": 2074,
+          "character": 2
+        }
+      },
+      "line": 2074,
+      "description": "**On screen:** `.settings-drawer-body`. Point at `min-height: 0;` on line 2065.\n\n> One small fix in the same panel: the header stays pinned and only the body scrolls. The subtle part is min-height zero. Without it, the body won't shrink to fit, so it never scrolls."
+    },
+    {
+      "title": "2:45 · Remembered on refresh (live)",
+      "description": "**On screen:** the app. Refresh the page (Ctrl+R, or Cmd+R on a Mac). It comes back in Protanopia.\n\n> And if I refresh, it remembers. main.jsx applies the saved theme before React even starts, so there's no flash of the default theme first.\n\n_The code is main.jsx lines 8-9, if anyone asks to see it._"
+    },
+    {
+      "title": "2:55 · Run the tour live (live)",
+      "description": "**On screen:** the app on Home. Gear icon, then **GUIDED TOUR**, then **Show me around**. Press **Next** three times (the halo glides across the nav), press the left arrow key once, then click **Skip**.\n\n> Second feature, same panel: the guided tour. Clicking Guided Tour closes the panel and starts it. Each step spotlights one part of the page, and watch how the highlight glides from one target to the next. I can also use the arrow keys, and skip at any point."
+    },
+    {
+      "title": "3:25 · Steps are data, and the tour knows the page",
+      "file": "react/com/vibematch/src/components/screen elements/GuidedTour.jsx",
+      "selection": {
+        "start": {
+          "line": 241,
+          "character": 1
+        },
+        "end": {
+          "line": 244,
+          "character": 106
+        }
+      },
+      "line": 244,
+      "description": "**On screen:** the route lookup in `GuidedTour.jsx`.\n\n> The steps are just data. STEP_SETS, from line 15, is an object keyed by page route: Home has ten steps, and four other pages have their own. Each step points at its target with a CSS selector, usually a data-tour attribute. Here, the tour looks up the page you're on, and an unknown page falls back to the home tour."
+    },
+    {
+      "title": "3:50 · Following the target",
+      "file": "react/com/vibematch/src/components/screen elements/GuidedTour.jsx",
+      "selection": {
+        "start": {
+          "line": 258,
+          "character": 1
+        },
+        "end": {
+          "line": 284,
+          "character": 35
+        }
+      },
+      "line": 284,
+      "description": "**On screen:** the tracking effect. Point at `requestAnimationFrame` near the bottom, then at the half-pixel checks inside `setRect`.\n\n> Following the target is the interesting bit. Instead of scroll and resize listeners, this uses requestAnimationFrame, which runs a function just before the browser draws each frame. Every frame, it measures the target's position with getBoundingClientRect. If nothing has moved more than half a pixel, it returns the previous value, so React skips the re-render rather than re-rendering sixty times a second."
+    },
+    {
+      "title": "4:15 · The 9999px halo",
+      "file": "react/com/vibematch/src/index.css",
+      "selection": {
+        "start": {
+          "line": 2161,
+          "character": 1
+        },
+        "end": {
+          "line": 2171,
+          "character": 2
+        }
+      },
+      "line": 2171,
+      "description": "**On screen:** `.tour-halo`. Point at the `box-shadow` line, then the `transition` lines.\n\n> The spotlight itself is one CSS trick. The halo is a box 8 pixels bigger than the target, with a box-shadow spreading 9999 pixels out. That shadow dims the whole page except the box itself, which leaves a bright hole. Transitions on left, top, width and height make it glide between steps.\n\n_The explanation comment is just above, lines 2146-2152._"
+    },
+    {
+      "title": "4:40 · Wrap-up (live)",
+      "description": "**On screen:** the app, back on Home with the tour closed.\n\n> So both features share two ideas. They're data-driven: the theme list and the tour steps are plain data the components render. And they're built with accessibility in mind: colourblind themes, keyboard controls, and our shared focus hook, which Gabriel wrote. Thanks, happy to take questions."
+    },
+    {
+      "title": "If they ask...",
+      "description": "_Not part of the talk. Each answer is about 15-20 seconds._\n\n**Why CSS variables instead of a React context for theming?** A context change re-renders every component that reads it. With variables, the browser just re-applies the styles, so a switch is one attribute change. It also lets main.jsx (lines 8-9) apply the theme before React exists, which a context can't do. React only needs the theme name in one place, the picker's tick, and useTheme covers that.\n\n**What happens if localStorage is blocked?** Both the read and the write are wrapped in try/catch (utils/theme.js lines 6-14 and 20-30), so nothing crashes. You start on the default theme, and a theme you pick still applies for that visit. It just isn't remembered next time.\n\n**How did you pick the colourblind colours?** I started from the Okabe-Ito palette, which was designed to stay distinguishable under colour blindness. Then I checked them with the Brettel, Viénot and Machado simulation models, and aimed for at least 4.5:1 text contrast, the usual WCAG minimum for body text. For the home cards, the simulated colour difference went from about 0.06 to about 0.15. The working is in the comments at index.css lines 256-278 and 377-393.\n\n**Why requestAnimationFrame instead of scroll and resize listeners?** The target can also move when fonts or images load or an animation shifts the layout, and those don't fire either event. Measuring every frame catches all of it. It stays cheap because state only changes when something moves more than half a pixel, and the effect's cleanup cancels the loop when the step changes or the tour closes (GuidedTour.jsx lines 258-284).\n\n**Do these work for keyboard users?** Yes. The theme cards are a proper radio group with a roving tabIndex, meaning only one card sits in the Tab order and the arrow keys, Home and End move between them (ThemeOptions.jsx lines 32-43, 83-91, 98-111). In the tour, left and right arrows step through (GuidedTour.jsx lines 286-305). The tour card is a dialog with a live \"step X of Y\" label (lines 351-357), and it uses our shared useDialogFocus hook, which Gabriel wrote: it keeps Tab inside the card, closes on Escape and puts focus back afterwards.\n\n**Why is the tour unmounted rather than hidden when it's closed?** TopNav.jsx (lines 74-75) only renders it while tourOpen is true. So every start is a fresh component on step one, with no reset logic to write or get wrong, and while it's closed its animation loop isn't running at all."
+    },
+    {
+      "title": "Pre-flight checklist",
+      "description": "_Not part of the talk._\n\n- Start the frontend: `npm run dev` from `react/com/vibematch`.\n- Start the Spring backend on port 8080 too if you can. Without it the home campaign snapshot may show empty or error states, so don't linger there.\n- App on Home, scrolled to the top, Settings panel closed, theme set to **Classic**.\n- Browser zoom at 100%, DevTools closed, notifications muted.\n- At your presenting window size, open the Settings panel and check the home cards and the \"vibe\" word are still visible behind it.\n- This tour opens each file at the right lines, so you don't need go-to-line. The scroll fix is now at index.css line 2063 and the halo at 2161 (the PDF's 2026 and 2147 have moved).\n- Do one timed dry run. If it runs over, drop the scroll-fix step first.\n- If the tour misbehaves mid-demo, press Escape to close it and carry on with the code.\n- Say it right: Okabe-Ito is \"oh-KAH-beh EE-toh\", STEP_SETS is \"step sets\".\n- The run ends in Protanopia, so switch back to Classic before a second run."
+    }
+  ]
+}
