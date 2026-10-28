@@ -1,13 +1,9 @@
 {
-  "title": "Kendall: Transcript service and mobile (5 min)",
-  "description": "Kendall's 5-minute presentation walkthrough: the FastAPI transcript service, then getting VibeMatch onto phones. Spoken lines are the quoted blocks. The last two steps are Q&A prep and a pre-flight checklist, not part of the talk.",
+  "title": "Kendall: Transcript service and mobile",
+  "description": "Kendall's code: the FastAPI transcript service, then the Android app and frontend deployment.",
   "steps": [
     {
-      "title": "0:00 · Intro",
-      "description": "**On screen:** an architecture diagram (React → Spring Boot → FastAPI → Imentiv). This one works if you don't have a slide:\n\n```\nReact web app / Android app\n        │\nSpring Boot backend ── YoutubeTranscriptService (Karabo)\n        │  POST /api/v1/transcript\nFastAPI transcript service (Kendall)\n        │  transcript text\nImentiv text emotion analysis\n```\n\n> Hi, I'm Kendall. I built the transcript service, the part of VibeMatch that turns a creator's YouTube video into text we can analyse for emotion. Here's where it sits. The React app talks to our Spring Boot backend. The backend calls my FastAPI service for the transcript, and that text goes on to Imentiv for emotion analysis. Karabo wrote the Java side that calls my service."
-    },
-    {
-      "title": "0:25 · Where it started",
+      "title": "Content separator (first version)",
       "file": "fastapi-service/app/services/content_separator.py",
       "selection": {
         "start": {
@@ -20,10 +16,10 @@
         }
       },
       "line": 76,
-      "description": "**On screen:** `content_separator.py`, the video branch of `separate()`.\n\n> My first version was a content separator. You uploaded a video, and it saved every tenth frame with OpenCV, pulled out the audio, and transcribed it with Whisper, with timestamps. Once the app moved to analysing creators' public YouTube links, there was no uploaded file to split, and Imentiv covers the video side. We only needed the text, so I rebuilt it as a smaller service that does just that.\n\n_The every-tenth-frame setting is FRAME_SAMPLE_EVERY_N_FRAMES on line 29._"
+      "description": "First version: splits an uploaded video into sampled frames, audio and a timestamped Whisper transcript. The app no longer calls it."
     },
     {
-      "title": "0:55 · Why a separate Python service",
+      "title": "Transcript service pipeline",
       "file": ".github/workflows/transcript_service.yml",
       "selection": {
         "start": {
@@ -36,10 +32,10 @@
         }
       },
       "line": 16,
-      "description": "**On screen:** the transcript service's own GitHub Actions workflow.\n\n> Why a separate Python service and not more Java? Whisper and yt-dlp are Python libraries. Keeping the machine learning out of the main backend means the heavy work runs on its own server and can be deployed and scaled on its own. It has its own Docker container, its own Azure web app and its own GitHub Actions pipeline."
+      "description": "Builds the FastAPI service as a Docker image and deploys it to its own Azure Web App."
     },
     {
-      "title": "1:15 · ...and it's optional",
+      "title": "Optional by configuration",
       "file": "src/main/java/com/vibematch/service/youtube/YoutubeTranscriptService.java",
       "selection": {
         "start": {
@@ -52,10 +48,10 @@
         }
       },
       "line": 55,
-      "description": "**On screen:** Karabo's Java client. A blank URL switches the service off.\n\n> It's also optional. If the service isn't configured, the backend switches transcripts off and can fall back to Gemini's video summary."
+      "description": "Java client (Karabo). A blank `transcript.base-url` disables transcript-based analysis."
     },
     {
-      "title": "1:25 · The fallback chain",
+      "title": "Fallback chain",
       "file": "fastapi-service/app/services/transcript_extractor.py",
       "selection": {
         "start": {
@@ -68,10 +64,10 @@
         }
       },
       "line": 188,
-      "description": "**On screen:** `_resolve_text` in `transcript_extractor.py`.\n\n> The core of it is a fallback chain. First it checks for captions the creator uploaded. Those are punctuated and need no download, so they're the fastest and the best. If there are none, it downloads the audio and runs Whisper. If Whisper fails, it uses YouTube's auto-generated captions as a last resort, and the response includes a warning. Auto-captions have no punctuation, which makes the emotion analysis worse."
+      "description": "Creator captions, then Whisper on the downloaded audio, then auto-generated captions with a warning."
     },
     {
-      "title": "1:55 · The rate-limit gotcha",
+      "title": "Caption languages",
       "file": "fastapi-service/app/services/transcript_extractor.py",
       "selection": {
         "start": {
@@ -84,10 +80,10 @@
         }
       },
       "line": 66,
-      "description": "**On screen:** `CAPTION_LANGUAGES`, with the comment above explaining why.\n\n> One thing that caught me out: asking for every English caption track also pulls in hundreds of auto-translated ones, and YouTube rate-limits you straight away. So it only asks for four exact language codes."
+      "description": "Exact language codes only, so auto-translated tracks aren't requested."
     },
     {
-      "title": "2:10 · Validation: YouTube links only",
+      "title": "YouTube links only",
       "file": "fastapi-service/app/services/transcript_extractor.py",
       "selection": {
         "start": {
@@ -100,10 +96,10 @@
         }
       },
       "line": 61,
-      "description": "**On screen:** `ALLOWED_HOSTS` and the video ID patterns.\n\n> On validation, it only accepts YouTube links, and it pulls out the eleven-character video ID with a regex, so you can't point it at another site.\n\n_The check itself is extract_video_id, lines 97-113._"
+      "description": "Allowed hosts and the patterns that extract the 11-character video ID."
     },
     {
-      "title": "2:20 · Validation: three allowed sources",
+      "title": "Request model",
       "file": "fastapi-service/app/routers/transcript.py",
       "selection": {
         "start": {
@@ -116,10 +112,10 @@
         }
       },
       "line": 26,
-      "description": "**On screen:** the `TranscriptRequest` model. Point at the `Literal` on line 18.\n\n> Pydantic only allows three values for the source field."
+      "description": "Pydantic request model. `source` is limited to three values with `Literal`."
     },
     {
-      "title": "2:25 · Validation: safe file download",
+      "title": "Safe file download",
       "file": "fastapi-service/app/routers/transcript.py",
       "selection": {
         "start": {
@@ -132,10 +128,10 @@
         }
       },
       "line": 71,
-      "description": "**On screen:** the file download endpoint.\n\n> The file download endpoint checks the ID before it touches the disk, so it can't be used to read other files."
+      "description": "The video ID is checked before any file path is built."
     },
     {
-      "title": "2:30 · Validation: limits and clear errors",
+      "title": "Duration and live-stream guard",
       "file": "fastapi-service/app/services/transcript_extractor.py",
       "selection": {
         "start": {
@@ -148,10 +144,10 @@
         }
       },
       "line": 197,
-      "description": "**On screen:** `_guard_duration`.\n\n> Live streams and videos over 200 seconds are rejected. Bad input returns a 422, YouTube failures return a 502, and errors like YouTube's bot check become messages that tell you what to do.\n\n_The 200-second cap is set in the Dockerfile (line 44); the code's own default is 1800. 422/502 are in transcript.py lines 37-40, and the friendly messages are _explain, lines 344-359._"
+      "description": "Rejects live streams and videos over `YOUTUBE_MAX_DURATION_SEC`."
     },
     {
-      "title": "2:45 · Object-oriented design",
+      "title": "Result and error types",
       "file": "fastapi-service/app/services/transcript_extractor.py",
       "selection": {
         "start": {
@@ -164,10 +160,10 @@
         }
       },
       "line": 35,
-      "description": "**On screen:** `TranscriptError`, the `TranscriptResult` dataclass and the start of `TranscriptExtractor`.\n\n> For the design, one class, TranscriptExtractor, hides yt-dlp and Whisper behind a single public extract method. Results come back as a TranscriptResult dataclass and failures as a custom TranscriptError.\n\n_extract() is on line 115; everything else in the class starts with an underscore._"
+      "description": "`TranscriptError`, the `TranscriptResult` dataclass, and the `TranscriptExtractor` class."
     },
     {
-      "title": "3:00 · Lazy-loaded model",
+      "title": "Lazy-loaded Whisper model",
       "file": "fastapi-service/app/services/transcript_extractor.py",
       "selection": {
         "start": {
@@ -180,10 +176,10 @@
         }
       },
       "line": 319,
-      "description": "**On screen:** `_load_whisper`.\n\n> The Whisper model is private state that only loads the first time it's needed. The API router knows nothing about YouTube.\n\n_The router just calls extractor.extract(...) at transcript.py line 32._"
+      "description": "The model loads on first use and is kept as private state."
     },
     {
-      "title": "3:10 · Making it cheap",
+      "title": "Image size",
       "file": "fastapi-service/Dockerfile",
       "selection": {
         "start": {
@@ -196,10 +192,10 @@
         }
       },
       "line": 29,
-      "description": "**On screen:** the `Dockerfile`, torch install and Whisper weights.\n\n> Getting it to run cheaply took the most work. The default PyTorch install comes with GPU libraries our server doesn't have. I install the CPU-only build, which saves about two gigabytes, and remove a GPU compiler worth another 900 megabytes. The Whisper model is built into the image, so a restart doesn't download it again."
+      "description": "CPU-only torch, triton removed, Whisper weights built into the image."
     },
     {
-      "title": "3:35 · The thread finding",
+      "title": "Thread limit",
       "file": "fastapi-service/Dockerfile",
       "selection": {
         "start": {
@@ -212,10 +208,10 @@
         }
       },
       "line": 40,
-      "description": "**On screen:** `OMP_NUM_THREADS=1` and the measured result in the comment.\n\n> The biggest finding was that PyTorch was starting eight threads on a one-core server. Limiting it to one thread took the same 45-second Short from not finishing after ten minutes to 24 seconds."
+      "description": "Torch limited to one thread on the 1-vCPU App Service."
     },
     {
-      "title": "3:50 · Onto phones: the back button",
+      "title": "Android back button",
       "file": "react/com/vibematch/src/App.jsx",
       "selection": {
         "start": {
@@ -228,10 +224,10 @@
         }
       },
       "line": 36,
-      "description": "**On screen:** the Android back-button handler in `App.jsx`. Switch to the phone or emulator here if you have one.\n\n> My other piece was getting VibeMatch onto phones. I used Capacitor to turn the web app into an Android app, then fixed the problems that came with that. The back button closed the app instead of going back,"
+      "description": "Goes back through history, and only exits when there's nowhere left to go."
     },
     {
-      "title": "4:05 · Exports and the notch",
+      "title": "Exports on Android",
       "file": "react/com/vibematch/src/utils/exportCreators.js",
       "selection": {
         "start": {
@@ -244,10 +240,26 @@
         }
       },
       "line": 42,
-      "description": "**On screen:** the native branch of `triggerDownload`: write the file, then open the share sheet.\n\n> exporting a shortlist didn't work on Android, and some controls were hidden under the phone's notch.\n\n_The notch fix is the safe-area padding in index.css, lines 546-549._"
+      "description": "Writes the file to the cache and opens the share sheet, since the WebView ignores `<a download>`."
     },
     {
-      "title": "4:15 · Auto-deploy with Firebase",
+      "title": "Notch safe area",
+      "file": "react/com/vibematch/src/index.css",
+      "selection": {
+        "start": {
+          "line": 546,
+          "character": 1
+        },
+        "end": {
+          "line": 549,
+          "character": 51
+        }
+      },
+      "line": 549,
+      "description": "The top bar grows into the status bar with `env(safe-area-inset-top)`."
+    },
+    {
+      "title": "Firebase Hosting deploy",
       "file": ".github/workflows/frontend_firebase.yml",
       "selection": {
         "start": {
@@ -260,10 +272,10 @@
         }
       },
       "line": 14,
-      "description": "**On screen:** the Firebase Hosting workflow.\n\n> Then I set up Firebase Hosting with GitHub Actions. Pushing to main redeploys the site,"
+      "description": "Frontend changes pushed to main are built and deployed to getvibematch.web.app."
     },
     {
-      "title": "4:25 · Why the app updates itself",
+      "title": "App loads the hosted site",
       "file": "react/com/vibematch/capacitor.config.json",
       "selection": {
         "start": {
@@ -276,10 +288,10 @@
         }
       },
       "line": 8,
-      "description": "**On screen:** `server.url` and `errorPath` in `capacitor.config.json`.\n\n> and because the Android app loads that site, it updates without anyone reinstalling it. If there's no connection, it shows an offline page. It runs on Firebase's free plan, while the update service we looked at would have cost fourteen dollars a month.\n\n_The offline page is react/com/vibematch/public/offline.html._"
+      "description": "`server.url` points the Android app at the Firebase site. `errorPath` shows offline.html without a connection."
     },
     {
-      "title": "4:40 · CORS in one place (cut if running long)",
+      "title": "CORS origins",
       "file": "src/main/java/com/vibematch/config/SecurityConfig.java",
       "selection": {
         "start": {
@@ -292,19 +304,7 @@
         }
       },
       "line": 77,
-      "description": "**On screen:** the allowed-origins list in `SecurityConfig`.\n\n> I also moved our CORS rules into one list in the security config, instead of four separate annotations."
-    },
-    {
-      "title": "4:45 · Close",
-      "description": "**On screen:** the app, or back to the diagram.\n\n> So: one service that turns any public YouTube link into clean text, with a fallback at every step, and an app that reaches users' phones and keeps itself up to date. I'll hand over to [next speaker]."
-    },
-    {
-      "title": "If they ask...",
-      "description": "_Not part of the talk. Each answer is about 15 seconds._\n\n**Why not the YouTube Data API for captions?** Its caption download only works for videos you own, so it can't read a creator's captions.\n\n**Does it scale?** Honestly, not yet. Requests are synchronous, so one Whisper run ties up the service for 25-40 seconds, and nothing is cached by video ID. Next steps would be a cache keyed by video ID, an async job queue, and a bigger server tier with the thread count raised to match (Dockerfile lines 34-40).\n\n**What if YouTube blocks the server?** There are cookie and proxy settings for that (transcript_extractor.py lines 249-262), and _explain (lines 344-359) turns the bot check and 429s into clear messages. Karabo also bumped yt-dlp and added deno on 26 Oct so it can solve YouTube's challenges.\n\n**Why Whisper 'base'?** It's small (about 140 MB) and runs on one CPU core in about 25-40 seconds per Short. Bigger models are more accurate but much slower on CPU.\n\n**How did you test it?** The Java client has YoutubeTranscriptServiceTest. There are no Python tests in fastapi-service yet, so say that plainly if asked."
-    },
-    {
-      "title": "Pre-flight checklist",
-      "description": "_Not part of the talk._\n\n- Check the `vibematch-transcript` Azure app is running before you say it's live.\n- Check the latest **Build and deploy frontend to Firebase Hosting** run passed. It was failing on 24 Oct.\n- The \"updates without reinstalling\" line only holds for phones on the APK that loads getvibematch.web.app. Check whoever demos has that version.\n- For a live transcript demo, use FastAPI's `/docs` page with a Short that has creator captions, so it returns in seconds. The Whisper path takes 25-40 seconds.\n- Do one timed dry run. If it runs over, drop the CORS step first."
+      "description": "One allowed-origins list for local dev, the hosted sites and the Capacitor WebViews."
     }
   ]
 }
