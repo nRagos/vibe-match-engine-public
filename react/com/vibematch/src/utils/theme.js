@@ -23,7 +23,7 @@ export function applyTheme(id) {
     try {
         localStorage.setItem(STORAGE_KEY, theme);
     } catch {
-        // couldn't remember it - the theme still applies for this visit, just not the next one
+        
     }
     window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: theme }));
     return theme;
